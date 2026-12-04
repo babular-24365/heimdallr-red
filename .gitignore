@@ -1,0 +1,13 @@
+# Local site/engagement config: AP names, BSSIDs, IPs, scope. Never commit.
+heimdallr-ops.json
+*.local.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Captures, logs, and engagement overwatch sidecars
+*.pcap
+*.pcapng
+*.jsonl

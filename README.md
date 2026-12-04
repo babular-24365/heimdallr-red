@@ -1,0 +1,46 @@
+# Heimdallr Red
+
+A companion to [Heimdallr](https://github.com/babular-24365/heimdallr) for the **offensive**
+(Ulfberht) edition of [Ragnar](https://github.com/PierreGode/Ragnar). It reuses the same Seeed XIAO
+ESP32-C5 sensor — unchanged firmware — as a passive **overwatch radio**: a second, independent
+receiver that watches the air while the Pi attacks, so an operator can see whether an attack landed,
+which targets enforce PMF, and what a client did after it was kicked. Telemetry the Pi's single
+onboard radio can't gather while it's transmitting or carrying the uplink.
+
+Where Heimdallr (Blue) answers *"who is attacking me?"*, Heimdallr Red answers *"is my attack working,
+and where should I aim next?"* Same hardware, same telemetry stream, opposite meaning.
+
+> **Status: exploratory.** Nothing is built yet. This repo currently holds the design
+> ([docs/OVERWATCH.md](docs/OVERWATCH.md)) and a bridge scaffold. See the design doc's phased plan for
+> what to build first.
+
+## Authorization
+
+The overwatch sensor **only listens** — it never transmits. But it's deployed to observe **active
+frame injection**, so it's bound by the same rule as the rest of Ulfberht: **authorized security
+testing only**, on an isolated test SSID or gear you control, or inside a documented engagement whose
+scope you entered. The sensor must never be wired to bypass Ragnar's active-phase opt-in.
+
+## How it relates to the other pieces
+
+| Piece | Repo / source | Role here |
+|---|---|---|
+| XIAO sensor + firmware | [heimdallr](https://github.com/babular-24365/heimdallr) (Blue) | Reused **unchanged** — streams management-frame detail over USB. |
+| Ops-mode bridge | this repo, `bridge/heimdallr_ops/` | Reinterprets that stream as attack telemetry, scopes it to the active engagement. |
+| Ragnar Ulfberht | [PierreGode/Ragnar](https://github.com/PierreGode/Ragnar) | The offensive Kali-based edition the sensor rides alongside. |
+
+Because the firmware is unchanged, the overwatch role needs **no reflash** — it reuses the sensor
+you already have.
+
+## Layout
+
+```
+docs/OVERWATCH.md         the design: what Ulfberht does, what the XIAO adds, how it attaches
+bridge/heimdallr_ops/     ops-mode bridge scaffold (stubs — not yet implemented)
+bridge/README.md          how the ops-mode bridge is meant to run
+```
+
+## Licence
+
+MIT (see [LICENSE](LICENSE)) for this repo's own code and docs. It does not cover Ragnar or Ulfberht
+source, which stays under Ragnar's own licence.
