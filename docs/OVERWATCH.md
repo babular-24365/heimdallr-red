@@ -10,10 +10,24 @@ On the defensive edition, Heimdallr answers "who is attacking me?" On Ulfberht, 
 sensor and the same firmware answer "is my attack working, and where should I aim next?"
 Same hardware, same telemetry, opposite meaning.
 
-**Status:** Proposal, 2026-12-03. Nothing built. This documents the design decisions and
-the real Ulfberht code surfaces it would attach to, the way the Blue repo's `docs/DESIGN.md`
-does for the defensive side. The sensing role needs **no firmware change** — relevant while
-the firmware reflash is parked.
+**Status:** Design 2026-12-03; **phases 2–3 built 2026-12-08** (bridge v0.1.0 — edition detect,
+threat→telemetry relabel + classification, engagement scope + sidecar, landed/PMF-held verdict; 13
+tests). Phases 4–5 (panel, report) and 6 (playbook action) remain. This documents the design decisions
+and the real Ulfberht code surfaces it attaches to, the way the Blue repo's `docs/DESIGN.md` does for
+the defensive side. The sensing role needs **no firmware change** — relevant while the firmware reflash
+is parked.
+
+**Integration contract (2026-12-09, agreed with Blue — see docs/RED-TO-BLUE.md).** The verdict is
+sourced from Blue's **findings log**, not raw frames: `handshake_harvest` on the target = *landed*;
+`deauth_flood` without harvest = *PMF held (no-op)*; no flood in the window = *no-signal*. Blue 0.19.0's
+**end-of-flood summary** finding (`"ended": true`, with `frames`/`duration_s`/`peak`/`started`) is the
+authoritative true flood size (lands ~30–60 s after the attack ends); `OverwatchSummary`'s frame-summed
+`count` is the live running figure before it. Sensor pinning will use a **focus-request file** Blue
+polls (fields: `engagement_id`, `channel`, `secs`, optional `bssid`, plus a release) — and Blue tags
+findings with `engagement_id` so Overwatch correlates by id, not time. **20 MHz caveat:** on wide 5 GHz
+channels the client side may be unheard, so a no-reaction result there is labelled "no reaction observed
+(sensor is 20 MHz)", not a confident "PMF held". The raw `df` stream (`sub`/`ch`/`prot`/`count`) still
+feeds the per-frame overwatch sidecar.
 
 **Authorization:** The overwatch sensor is passive and only listens. But it rides alongside
 live frame injection, so it is bound by the same rule as the rest of Ulfberht: authorized
@@ -255,13 +269,17 @@ in the Blue repo's `docs/DESIGN.md` §1 applies here too).
 
 1. **Smoke test.** Run the existing bridge on the Ulfberht Pi; confirm the sensor enumerates and the
    stream is clean on the Kali base (option 3 path, throwaway).
-2. **Ops mode.** Add edition detection and the threat→telemetry relabel; prove it on a bench SSID by
-   generating a known deauth from the Pi and seeing the XIAO report it as an in-scope landed attack.
-3. **Engagement correlation + sidecar.** Learn the active run's target, tag in-scope / collateral /
-   reaction, write `data/engagements/<id>.overwatch.jsonl`.
-4. **Overwatch panel.** Live view on the Engagements/Pentest tab.
+2. ✅ **Ops mode (built, v0.1.0).** `edition.py` detects the edition; `ops_mode.classify` / `to_telemetry`
+   relabel a frame about the target as *attack* vs *reaction* vs *collateral*. Verified against
+   synthetic bench frames (`bridge/tests/`).
+3. ✅ **Engagement correlation + sidecar (built, v0.1.0).** `engagement.py` learns the run's id/BSSID/
+   channel (`from_params`, or provisional `current_engagement`); `ops_mode.run` tags each frame and
+   writes `data/engagements/<id>.overwatch.jsonl`, returning an `OverwatchSummary` whose `verdict()` is
+   `landed` / `no-op` / `no-signal` — the bench's deauth-plus-reaction discriminator. `channel_pin()`
+   returns the engagement channel to park the sensor on (the hop-dilution fix).
+4. **Overwatch panel.** Live view on the Engagements/Pentest tab (reads `stream()` + the sidecar). ← next
 5. **Report section.** Fold observed effect into `GET /api/ulfberht/report/<id>`.
 6. **(Optional) playbook action.** Expose the validator as a `command`-step tool; pursue the allowlist
    change upstream.
 
-Steps 1–4 are self-contained and need no upstream change. They are the ones worth building first.
+Steps 1–4 are self-contained and need no upstream change. Phases 2–3 are done; phase 4 is next.
