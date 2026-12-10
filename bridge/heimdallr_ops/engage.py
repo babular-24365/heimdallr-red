@@ -42,7 +42,7 @@ import time
 from typing import Callable, List, Optional
 
 from .engagement import ActiveEngagement
-from . import reader
+from . import reader, wireless
 
 APS_FILE = "/var/lib/heimdallr/aps.json"
 BROADCAST = "ff:ff:ff:ff:ff:ff"
@@ -174,7 +174,8 @@ def validate(engagement: ActiveEngagement, client: Optional[str], *, mode: str,
 # --------------------------------------------------------------------------- confirm text
 
 def confirmation_text(engagement: ActiveEngagement, ssid: Optional[str], client: Optional[str],
-                      *, mode: str, count: int, iface: str, broadcast: bool = False) -> str:
+                      *, mode: str, count: int, iface: str, broadcast: bool = False,
+                      adapter: Optional[str] = None) -> str:
     """The warn + confirm prompt. The SSID line is the guard: the operator reads the
     familiar network name and aborts if it is a wrong target (D4)."""
     name = ssid if ssid else "(unknown — not yet heard by the sensor)"
@@ -182,7 +183,9 @@ def confirmation_text(engagement: ActiveEngagement, ssid: Optional[str], client:
         attack = "directed deauth, CONTINUOUS until stopped"
     else:
         attack = "deauth x%d" % count
-    how = {"auto": "auto (aireplay-ng on %s)" % iface,
+    auto_how = ("auto (prepare %s as monitor; aireplay-ng on %s)" % (adapter, iface)
+                if adapter else "auto (aireplay-ng on %s)" % iface)
+    how = {"auto": auto_how,
            "manual": "manual (you fire)",
            "playbook": "playbook (Ragnar wireless playbook; nothing fired now)"}[mode]
     lines = [
@@ -299,6 +302,7 @@ def write_record(record: dict, record_dir: str = DEFAULT_RECORD_DIR) -> str:
 def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *,
                    mode: str = "auto", broadcast: bool = False,
                    count: int = DEFAULT_COUNT, iface: str = DEFAULT_IFACE,
+                   adapter: Optional[str] = None,
                    dwell_s: float = DEFAULT_DWELL_S, fire_secs: int = DEFAULT_FIRE_SECS,
                    assume_yes: bool = False,
                    aps_path: str = APS_FILE, focus_path: str = reader.FOCUS_REQUEST,
@@ -346,18 +350,30 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
 
     # --- auto / manual: confirm, then fire ---
     out(confirmation_text(engagement, ssid, client, mode=mode, count=count, iface=iface,
-                          broadcast=broadcast))
+                          broadcast=broadcast, adapter=adapter))
     approved = True if assume_yes else (confirm or _ask_confirm)(
         "proceed with this engagement? [y/N]: ")
     if not approved:
         out("aborted — nothing fired.")
         return {"status": "aborted", "ssid": ssid}
 
-    reader.request_focus(engagement, path=focus_path)
+    monitor_state = None
+    if mode == "auto" and adapter:
+        try:
+            out("preparing %s for monitor mode on channel %s..." % (adapter, engagement.channel))
+            monitor_state = wireless.prepare_monitor(adapter, engagement.channel)
+            iface = adapter
+        except (OSError, RuntimeError) as exc:
+            out("interface setup failed: %s" % exc)
+            return {"status": "fire-failed", "error": str(exc)}
+
     fired = False
     fire_failure = None
     run_started_at = None
+    focus_requested = False
     try:
+        reader.request_focus(engagement, path=focus_path)
+        focus_requested = True
         if mode == "auto":
             argv = aireplay_argv(engagement.bssid, client, count, iface, fire_secs, broadcast)
             out("firing: %s" % " ".join(argv))
@@ -394,7 +410,18 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
             report = reader.assess(engagement, frames_path=frames_path,
                                    findings_path=findings_path, since=run_started_at)
     finally:
-        reader.release_focus(focus_path)
+        try:
+            if focus_requested:
+                reader.release_focus(focus_path)
+        finally:
+            if monitor_state is not None:
+                try:
+                    wireless.restore_monitor(monitor_state)
+                    out("restored wireless interface %s to %s%s" % (
+                        monitor_state.name, monitor_state.kind,
+                        " (up)" if monitor_state.was_up else " (down)"))
+                except RuntimeError as exc:
+                    out("warning: %s" % exc)
 
     record = engagement_record(engagement, report, mode=mode, ssid=ssid, client=client,
                                broadcast=broadcast, count=count, fired=fired)

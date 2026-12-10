@@ -33,6 +33,16 @@ scope you entered. The sensor must never be wired to bypass Ragnar's active-phas
 Because the firmware is unchanged, the overwatch role needs **no reflash** — it reuses the sensor
 you already have.
 
+## Auto engagement interface
+
+In `ops engage --mode auto`, Red can prepare a selected wireless adapter for the engagement. If
+neither `--adapter` nor `--iface` is supplied, it lists managed/monitor interfaces and prompts for
+one. `--adapter wlan1` temporarily changes that adapter to monitor mode, tunes it to the selected
+target channel, then restores its previous interface mode, channel, and up/down state when the run
+ends. This requires `iw`, `ip`, and sufficient privileges. Drivers may reject monitor mode or a
+channel; in that case Red reports setup failure and does not fire. Use `--iface wlan1mon` to use a
+monitor interface that you prepared yourself, without Red changing its mode.
+
 ## Layout
 
 ```

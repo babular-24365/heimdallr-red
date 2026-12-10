@@ -81,7 +81,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="auto = Red fires; manual = you fire; playbook = emit a Ragnar playbook")
     pe.add_argument("--count", type=int, default=engage.DEFAULT_COUNT,
                     help="deauth bursts (0 = continuous; cap %d)" % engage.MAX_COUNT)
-    pe.add_argument("--iface", default=engage.DEFAULT_IFACE, help="monitor interface for auto mode")
+    pe.add_argument("--adapter", help="wireless adapter to prepare temporarily for auto mode")
+    pe.add_argument("--iface", help="use an already prepared monitor interface for auto mode")
     pe.add_argument("--dwell", type=float, default=engage.DEFAULT_DWELL_S,
                     help="seconds to wait after firing for the reconnect + harvest")
     pe.add_argument("--fire-secs", type=int, default=engage.DEFAULT_FIRE_SECS, dest="fire_secs",
@@ -138,9 +139,32 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 2
 
         eng = ActiveEngagement.from_params(args.id, bssid=args.bssid, channel=args.channel)
+        if args.adapter and args.iface:
+            print("error: choose --adapter (temporary monitor setup) or --iface (already monitor mode)",
+                  file=sys.stderr)
+            return 2
+        if args.adapter and args.mode != "auto":
+            print("error: --adapter is only used with --mode auto", file=sys.stderr)
+            return 2
+        adapter = args.adapter
+        iface = args.iface
+        if args.mode == "auto" and not adapter and not iface:
+            try:
+                interfaces = engage.wireless.list_interfaces()
+            except (OSError, RuntimeError) as exc:
+                print("could not list wireless interfaces: %s" % exc, file=sys.stderr)
+                return 2
+            adapter = engage.wireless.choose_adapter(interfaces)
+            if adapter is None:
+                return 1
+        if adapter:
+            iface = adapter
+        elif not iface:
+            iface = engage.DEFAULT_IFACE
         result = engage.run_engagement(
             eng, client=args.client, broadcast=args.broadcast, mode=args.mode, count=args.count,
-            iface=args.iface, dwell_s=args.dwell, fire_secs=args.fire_secs, assume_yes=args.yes,
+            iface=iface, adapter=adapter, dwell_s=args.dwell, fire_secs=args.fire_secs,
+            assume_yes=args.yes,
             aps_path=args.aps, record_dir=args.record_dir, playbook_out=args.playbook_out)
         return {"invalid": 2, "aborted": 1, "fire-failed": 2}.get(result["status"], 0)
 

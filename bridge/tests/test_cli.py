@@ -37,6 +37,9 @@ def test_engage_resolves_unique_ssid_to_bssid_and_channel(tmp_path, monkeypatch)
         return {"status": "aborted"}
 
     monkeypatch.setattr(cli.engage, "run_engagement", fake_run)
+    monkeypatch.setattr(cli.engage.wireless, "list_interfaces",
+                        lambda: [{"name": "wlan1", "type": "managed"}])
+    monkeypatch.setattr(cli.engage.wireless, "choose_adapter", lambda _items: "wlan1")
     result = main(["engage", "--id", "ssid-1", "--ssid", "LabNet", "--aps", str(aps),
                    "--client", "02:00:00:a1:4c:ea"])
 
@@ -61,6 +64,9 @@ def test_engage_prompts_when_ssid_matches_multiple_radios(tmp_path, monkeypatch,
         return {"status": "aborted"}
 
     monkeypatch.setattr(cli.engage, "run_engagement", fake_run)
+    monkeypatch.setattr(cli.engage.wireless, "list_interfaces",
+                        lambda: [{"name": "wlan1", "type": "managed"}])
+    monkeypatch.setattr(cli.engage.wireless, "choose_adapter", lambda _items: "wlan1")
     monkeypatch.setattr("builtins.input", lambda _prompt: "2")
     result = main(["engage", "--id", "ssid-2", "--ssid", "LabNet", "--aps", str(aps),
                    "--client", "02:00:00:a1:4c:ea"])
