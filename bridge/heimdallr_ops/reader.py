@@ -131,25 +131,32 @@ def in_scope(record: dict, engagement: ActiveEngagement) -> bool:
     return target in (_mac(record.get("bssid")), _mac(record.get("src")), _mac(record.get("target")))
 
 
-def _in_window(record: dict, since: Optional[float], *, timestamp: str = "ts") -> bool:
-    """Keep records whose event time is at or after this run's start.
+def _in_window(record: dict, since: Optional[float], until: Optional[float] = None,
+               *, timestamp: str = "ts") -> bool:
+    """Keep records whose event time falls within this run's time bounds.
 
     Blue can write an ended flood summary well after its frames were observed. Those
     summaries carry ``started`` for the event time, so callers should use it instead
     of the later write timestamp when deciding which engagement owns the event.
     """
-    if since is None:
+    if since is None and until is None:
         return True
     ts = record.get(timestamp)
     if timestamp == "rx_ts" and ts is None:
         ts = record.get("ts")  # older bridge frame-log compatibility
     elif timestamp != "ts" and ts is None:
         ts = record.get("ts")
-    return isinstance(ts, (int, float)) and not isinstance(ts, bool) and ts >= since
+    if not isinstance(ts, (int, float)) or isinstance(ts, bool):
+        return False
+    if since is not None and ts < since:
+        return False
+    if until is not None and ts > until:
+        return False
+    return True
 
 
 def scan_findings(records: Iterable[dict], engagement: ActiveEngagement,
-                  since: Optional[float] = None) -> dict:
+                  since: Optional[float] = None, until: Optional[float] = None) -> dict:
     """Pull the verdict signals from the findings log: in-scope ``handshake_harvest``
     (the target dropped) and ``deauth_flood`` (live, and end-of-flood summaries with
     the authoritative size)."""
@@ -158,7 +165,7 @@ def scan_findings(records: Iterable[dict], engagement: ActiveEngagement,
     flood_summaries: list[dict] = []
     for r in records:
         event_time = "started" if r.get("detector") == FLOOD_DETECTOR and r.get("ended") else "ts"
-        if not _in_window(r, since, timestamp=event_time) or not in_scope(r, engagement):
+        if not _in_window(r, since, until, timestamp=event_time) or not in_scope(r, engagement):
             continue
         detector = r.get("detector")
         if detector == HARVEST_DETECTOR:
@@ -203,18 +210,19 @@ def assess(engagement: ActiveEngagement,
            frames_path: str = FRAMES_LOG,
            findings_path: str = FINDINGS_LOG,
            sidecar_path: Optional[str] = None,
-           since: Optional[float] = None) -> dict:
+           since: Optional[float] = None,
+           until: Optional[float] = None) -> dict:
     """Read the bridge's logs for this engagement and return a verdict report.
 
     Writes the per-frame Overwatch sidecar as a side effect (``run``). Reads the whole
     files once — call it after an engagement, or poll it during one.
     """
     scoped_frames = [r for r in iter_jsonl(frames_path)
-                     if r.get("t") == "df" and _in_window(r, since, timestamp="rx_ts")
+                     if r.get("t") == "df" and _in_window(r, since, until, timestamp="rx_ts")
                      and in_scope(r, engagement)]
     summary = ops_mode.run(scoped_frames, engagement,
                            sidecar_path=sidecar_path or engagement.sidecar_path())
-    scan = scan_findings(iter_jsonl(findings_path), engagement, since=since)
+    scan = scan_findings(iter_jsonl(findings_path), engagement, since=since, until=until)
     verdict, note = final_verdict(summary, scan, engagement.channel)
     report = {
         "engagement_id": engagement.engagement_id,
@@ -233,6 +241,8 @@ def assess(engagement: ActiveEngagement,
     }
     if since is not None:
         report["window_start"] = since
+    if until is not None:
+        report["window_end"] = until
     if note:
         report["note"] = note
     return report

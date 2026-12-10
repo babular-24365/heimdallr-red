@@ -162,15 +162,17 @@ def refresh_records(*, record_dir: str = "engagements", bssid: Optional[str] = N
             start = previous.get("window_start")
             eid = record.get("engagement_id")
             channel = record.get("channel")
+            end = record.get("ts")
             if (not eid or not isinstance(start, (int, float)) or isinstance(start, bool)
-                    or not target or not isinstance(channel, int)):
+                    or not target or not isinstance(channel, int)
+                    or not isinstance(end, (int, float)) or isinstance(end, bool)):
                 result["skipped"] += 1
                 continue
 
             engagement = ActiveEngagement.from_params(eid, bssid=target, channel=channel)
             updated_report = reader.assess(
                 engagement, frames_path=frames_path, findings_path=findings_path,
-                sidecar_path=os.devnull, since=float(start))
+                sidecar_path=os.devnull, since=float(start), until=float(end))
             record.update({
                 "verdict": updated_report.get("verdict"),
                 "true_count": updated_report.get("true_count"),
