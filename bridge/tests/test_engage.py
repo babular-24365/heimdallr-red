@@ -186,6 +186,28 @@ def test_run_auto_directed_pins_fires_assesses_records(tmp_path):
     assert saved["verdict"] == "landed" and saved["client"] == CLIENT and saved["broadcast"] is False
 
 
+def test_run_auto_fire_failure_skips_dwell_and_assessment(tmp_path, monkeypatch):
+    focus = str(tmp_path / "focus.json")
+    sleeps = []
+
+    def unexpected_assess(*_args, **_kwargs):
+        raise AssertionError("assessment must not run when the attack command failed")
+
+    monkeypatch.setattr(engage.reader, "assess", unexpected_assess)
+    res = engage.run_engagement(
+        _eng(), CLIENT, mode="auto", assume_yes=True, aps_path=_aps(tmp_path),
+        focus_path=focus, record_dir=str(tmp_path / "rec"), fire=lambda _argv: 1,
+        sleep=sleeps.append, out=lambda *_args: None)
+
+    assert res["status"] == "fire-failed"
+    assert res["report"]["verdict"] == "fire-error"
+    assert res["report"]["fire_returncode"] == 1
+    assert sleeps == []
+    assert json.loads((tmp_path / "focus.json").read_text()) == {"off": True}
+    saved = json.loads((tmp_path / "rec" / "eng-1.json").read_text())
+    assert saved["fired"] is False and saved["verdict"] == "fire-error"
+
+
 def test_run_auto_broadcast_fires_without_client(tmp_path):
     frames, findings = _logs(tmp_path, landed=False)
     focus = str(tmp_path / "focus.json")

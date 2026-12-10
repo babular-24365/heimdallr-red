@@ -142,7 +142,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             eng, client=args.client, broadcast=args.broadcast, mode=args.mode, count=args.count,
             iface=args.iface, dwell_s=args.dwell, fire_secs=args.fire_secs, assume_yes=args.yes,
             aps_path=args.aps, record_dir=args.record_dir, playbook_out=args.playbook_out)
-        return {"invalid": 2, "aborted": 1}.get(result["status"], 0)
+        return {"invalid": 2, "aborted": 1, "fire-failed": 2}.get(result["status"], 0)
 
     eng = ActiveEngagement.from_params(args.id, bssid=args.bssid, channel=args.channel)
 
