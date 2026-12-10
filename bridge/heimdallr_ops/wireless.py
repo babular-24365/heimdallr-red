@@ -28,6 +28,9 @@ def list_interfaces(run: Callable[[list[str]], subprocess.CompletedProcess] = _r
     interfaces = []
     current = None
     for line in result.stdout.splitlines():
+        if re.match(r"\s*(?:phy#\d+|Unnamed/non-netdev interface)", line):
+            current = None
+            continue
         match = re.match(r"\s*Interface\s+(\S+)", line)
         if match:
             current = {"name": match.group(1), "type": "unknown"}

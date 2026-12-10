@@ -19,14 +19,20 @@ def test_list_and_choose_interfaces_filters_non_wireless_modes():
 \t\tifindex 4
 \t\ttype managed
 phy#0
+\tUnnamed/non-netdev interface
+\t\twdev 0x2
+\t\ttype P2P-device
 \tInterface p2p-dev-wlan0
 \t\ttype P2P-device
+\tInterface wlan0
+\t\ttype managed
 """)
 
     interfaces = wireless.list_interfaces(run)
     assert interfaces == [
         {"name": "wlan1", "type": "managed"},
         {"name": "p2p-dev-wlan0", "type": "P2P-device"},
+        {"name": "wlan0", "type": "managed"},
     ]
     assert wireless.choose_adapter(interfaces, input_fn=lambda _p: "1", out=lambda *_: None) == "wlan1"
     assert calls == [["iw", "dev"]]
