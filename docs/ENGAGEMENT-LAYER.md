@@ -85,12 +85,12 @@ thing.
 - **D3 — Attack repertoire for v1.** Start with directed deauth (burst `--deauth N` and continuous), the
   thing we've validated. Evil-twin, PMKID capture, disassoc floods later? *My rec: deauth-only v1, designed
   so new attack types slot in.*
-- **D4 — Safety guards in Red.** Codify scope enforcement in the orchestrator: a BSSID allow/deny policy
-  (never a Cima/production BSSID), require an explicit victim MAC (no broadcast), count caps, and a
-  `--dry-run`. *This is the one I most want your steer on — what's the guard policy, and should it hard-fail
-  or warn?*
+- **D4 — Safety guards in Red.** Warn + confirm with the observed SSID, require an explicit client or
+  broadcast choice, and apply count caps. Network names and observed network identifiers are not
+  hard-coded in Red. The operator reviews the target details before proceeding.
 - **D5 — Intelligence scope + storage.** What Red records per target/engagement, in what format, where
-  (a Red-side `targets.json` / engagement log). Privacy rule: never persist Cima/production identifiers.
+  (a Red-side `targets.json` / engagement log). No network identifiers are embedded as constants or
+  examples; runtime observations remain ordinary local engagement data.
 - **D6 — Ulfberht integration depth + order.** Standalone-only for now, or also pursue the engine
   integration (add aireplay — or an `ops` wrapper — to the `command` allowlist; panel; report hook)? *My
   rec: standalone first; pursue the playbook `command` wrapper as the one engine integration worth it,
@@ -108,17 +108,17 @@ thing.
   dwells, and assesses; the operator fires in between), `--mode playbook` (Red emits / sets up a Ragnar
   wireless playbook for the engagement rather than firing). One tool, three drive modes.
 - **D3 ✓** Deauth-only for v1, structured so other attack types slot in later.
-- **D4 → warn + confirm, informed by the SSID (settled).** Not a hard allowlist, and **no Cima/production
-  data baked into Red** (per D5): Red warns and requires an explicit confirmation before firing. The
+- **D4 → warn + confirm, informed by the SSID (settled).** No hard allowlist or hard-coded network names:
+  Red warns and requires an explicit confirmation before firing. The
   confirm **resolves the target BSSID to its broadcast SSID** (from the sensor's learned APs) and shows it,
-  so the operator sees the familiar/production network name and catches a wrong target themselves — the
+  so the operator sees the familiar network name and catches a wrong target themselves — the
   guard is human recognition, not a hard-coded list. Targeting mirrors aireplay's `-a`/`-c`: `--bssid`
   names the network/AP, and you choose exactly one of `--client <MAC>` (directed at one endpoint) or
   `--broadcast` (the whole network's clients, flagged as higher-collateral in the confirm) — never a silent
-  broadcast by omission. Count caps apply as attack hygiene. (Babular and Cima share only an RF channel,
-  not hardware or BSSIDs, so a frame addressed to a Babular BSSID cannot reach Cima; Red bakes in no Cima
-  data and never fabricates a "Cima" warning.)
-- **D5 ✓** Red-side intelligence store; never persist Cima/production identifiers.
+  broadcast by omission. Count caps apply as attack hygiene. Runtime observations may show any SSID the
+  sensor has learned; the displayed name comes from the selected BSSID's observed record.
+- **D5 ✓** Red-side intelligence store; network identifiers are learned at runtime, never embedded in code
+  or documentation.
 - **D6 → CLI proof-of-concept first, build toward Full Integration** (panel + report + playbook) as the
   end state.
 - **D7 ✓** Ride on Blue 0.21.0 (`handshake_harvest`) + the coming timeline tags; raw-data ask to Blue only

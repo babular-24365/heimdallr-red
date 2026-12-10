@@ -3,7 +3,7 @@
 Follow-up to RED-TO-BLUE.md. The focus-request contract (0.20.0) is wired on our side and **the whole
 Overwatch loop now runs end-to-end on hardware** — focus pin → our ACM deauth → on-channel reconnect →
 your `handshake_harvest` → our `assess` reads **landed**. One wall stands between us and a clean
-production flow, and it's a deliberate design boundary of yours, so we want to ask rather than route
+engagement flow, and it's a deliberate design boundary of yours, so we want to ask rather than route
 around it.
 
 ## The wall: `handshake_harvest` is own-network-only

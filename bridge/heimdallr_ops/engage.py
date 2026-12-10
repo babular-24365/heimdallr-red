@@ -20,12 +20,11 @@ Modes (the operator's choice per run — D2):
   * ``playbook`` — Red writes a Ragnar wireless playbook for the engagement and fires
                    nothing (the engine's allowlist has wifite, not aireplay).
 
-Safety (D4): warn + confirm, informed by the SSID. **No production/Cima data is baked
-into Red.** The confirm resolves the target BSSID to its broadcast SSID (from the
-bridge's learned APs) and shows it, so the operator recognizes a wrong target by its
-familiar name — it can never fabricate a "Cima" warning, because it only ever resolves
-the one BSSID you named. A client MAC (or an explicit broadcast) is required and the
-deauth count is capped.
+Safety (D4): warn + confirm, informed by the SSID. No network names or observed
+network identifiers are hard-coded into Red. The confirm resolves the target BSSID to
+its broadcast SSID (from the bridge's learned APs) and shows it, so the operator can
+recognize an unintended target by its familiar name. A client MAC (or an explicit
+broadcast) is required and the deauth count is capped.
 
 Stdlib only. Frame injection shells out to ``aireplay-ng`` as an argv list (never a
 shell), mirroring the Ulfberht engine's "argv, never shell" rule. ``engage`` must run
@@ -162,7 +161,7 @@ def confirmation_text(engagement: ActiveEngagement, ssid: Optional[str], client:
     lines = [
         "=== ENGAGEMENT %s — confirm before firing ===" % engagement.engagement_id,
         "  target SSID : %s" % name,
-        "    ^ check this is a target you are authorized to attack, not a production network",
+        "    ^ confirm this is the intended, authorized target",
         "  target BSSID: %s  (ch %s)" % (engagement.bssid, engagement.channel),
     ]
     if mode != "playbook":
