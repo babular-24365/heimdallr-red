@@ -43,6 +43,63 @@ def _choose_ssid_radio(matches: list[dict]) -> Optional[dict]:
     return matches[int(answer) - 1]
 
 
+def _choose_ap(report: dict) -> Optional[dict]:
+    matches = report.get("aps") or []
+    if not matches:
+        print("No AP observations are available; run `ops recon` first.")
+        return None
+    print("Choose an observed AP radio:")
+    for index, item in enumerate(matches, 1):
+        age = item.get("age_seconds")
+        age_text = "%ss ago" % age if isinstance(age, int) else "time unknown"
+        print("  %d) %s | %s | ch %s | RSSI %s | heard %s" % (
+            index, item.get("ssid"), item.get("bssid"), item.get("channel") or "?",
+            item.get("rssi", "?"), age_text))
+    try:
+        answer = input("AP number (or q to cancel): ").strip().lower()
+    except EOFError:
+        answer = "q"
+    if answer == "q":
+        print("selection cancelled")
+        return None
+    if not answer.isdigit() or not 1 <= int(answer) <= len(matches):
+        print("invalid AP selection")
+        return None
+    return matches[int(answer) - 1]
+
+
+def _choose_client(ap: dict) -> Optional[tuple[Optional[str], bool]]:
+    clients = ap.get("clients_last_observed") or []
+    print("Choose a client last observed on this AP, or explicitly choose broadcast:")
+    print("Client entries are historical observations, not proof of current association.")
+    for index, item in enumerate(clients, 1):
+        age = item.get("age_seconds")
+        age_text = "%ss ago" % age if isinstance(age, int) else "time unknown"
+        print("  %d) %s | RSSI %s | last observed %s" % (
+            index, item.get("mac"), item.get("rssi", "?"), age_text))
+    print("  b) Broadcast to all clients on this AP")
+    print("  m) Enter a client MAC manually")
+    try:
+        answer = input("client number, b, m, or q to cancel: ").strip().lower()
+    except EOFError:
+        answer = "q"
+    if answer == "q":
+        print("selection cancelled")
+        return None
+    if answer == "b":
+        return None, True
+    if answer == "m":
+        try:
+            client = input("client MAC: ").strip()
+        except EOFError:
+            return None
+        return client, False
+    if answer.isdigit() and 1 <= int(answer) <= len(clients):
+        return clients[int(answer) - 1].get("mac"), False
+    print("invalid client selection")
+    return None
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="heimdallr_ops",
                                  description="Overwatch consumer for the Heimdallr bridge")
@@ -64,16 +121,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     pa.add_argument("--sidecar", help="override the overwatch sidecar path")
 
     p_recon = sub.add_parser("recon", help="show Heimdallr's passive AP/client inventory")
-    p_recon.add_argument("--aps", default=recon.APS_FILE, help="Blue bridge AP snapshot JSON")
+    p_recon.add_argument("--aps", default=recon.APS_FILE, help="bridge AP snapshot JSON")
     p_recon.add_argument("--clients", default=recon.CLIENTS_FILE,
-                         help="Blue bridge client snapshot JSON")
+                         help="bridge client snapshot JSON")
     p_recon.add_argument("--bssid", help="show one AP and clients last observed on it")
     p_recon.add_argument("--json", action="store_true", help="print the inventory as JSON")
 
     pe = sub.add_parser("engage", help="run one engagement end to end (pin, fire, assess, record)")
     _add_engagement(pe)
     pe.add_argument("--ssid", help="select a learned network name instead of --bssid")
-    pe.add_argument("--aps", default=engage.APS_FILE, help="Blue bridge AP snapshot JSON")
+    pe.add_argument("--aps", default=engage.APS_FILE, help="bridge AP snapshot JSON")
+    pe.add_argument("--clients", default=recon.CLIENTS_FILE,
+                    help="client observations used by guided selection")
     pe.add_argument("--client", help="target client/endpoint MAC (aireplay -c); directed shot")
     pe.add_argument("--broadcast", action="store_true",
                     help="target the whole network's clients (aireplay -a alone); higher collateral")
@@ -132,11 +191,39 @@ def main(argv: Optional[List[str]] = None) -> int:
             args.bssid = selected["bssid"]
             args.channel = selected.get("channel")
         elif not args.bssid:
-            print("error: provide one AP target with --bssid or --ssid", file=sys.stderr)
-            return 2
+            try:
+                inventory = recon.report_from_files(aps_path=args.aps, clients_path=args.clients)
+            except (OSError, ValueError) as exc:
+                print("could not read recon inventory: %s" % exc, file=sys.stderr)
+                return 2
+            selected = _choose_ap(inventory)
+            if selected is None:
+                return 1
+            args.bssid = selected["bssid"]
+            args.channel = selected.get("channel")
+        elif args.channel is None:
+            selected = engage.resolve_bssid_target(args.bssid, aps_path=args.aps)
+            if selected:
+                args.channel = selected.get("channel")
         if args.channel is None:
-            print("error: a target channel is required (or resolve it with --ssid)", file=sys.stderr)
+            print("error: a channel is required; choose an observed AP or provide --channel", file=sys.stderr)
             return 2
+
+        if args.mode != "playbook" and not args.client and not args.broadcast:
+            try:
+                inventory = recon.report_from_files(aps_path=args.aps, clients_path=args.clients,
+                                                    bssid=args.bssid)
+            except (OSError, ValueError) as exc:
+                print("could not read client observations: %s" % exc, file=sys.stderr)
+                return 2
+            selected_ap = next(iter(inventory.get("aps") or []), None)
+            if selected_ap is None:
+                print("error: no recon entry for this AP; use --client or --broadcast", file=sys.stderr)
+                return 2
+            scope = _choose_client(selected_ap)
+            if scope is None:
+                return 1
+            args.client, args.broadcast = scope
 
         eng = ActiveEngagement.from_params(args.id, bssid=args.bssid, channel=args.channel)
         if args.adapter and args.iface:

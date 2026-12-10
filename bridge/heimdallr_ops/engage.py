@@ -108,6 +108,28 @@ def resolve_ssid(bssid: str, aps_path: str = APS_FILE) -> Optional[str]:
     return None
 
 
+def resolve_bssid_target(bssid: str, aps_path: str = APS_FILE) -> Optional[dict]:
+    """Look up an observed AP radio by BSSID, including its channel and SSID."""
+    target = _norm_mac(bssid)
+    if not target or not _MAC_RE.fullmatch(target):
+        return None
+    try:
+        with open(aps_path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    for mac, ap in _iter_ap_records(data):
+        if mac == target:
+            return {
+                "bssid": target,
+                "ssid": ap.get("ssid"),
+                "channel": ap.get("ch"),
+                "rssi": ap.get("rssi"),
+                "last_seen": ap.get("last_seen"),
+            }
+    return None
+
+
 def resolve_ssid_targets(ssid: str, aps_path: str = APS_FILE) -> List[dict]:
     """Return AP radios matching an exact observed SSID.
 

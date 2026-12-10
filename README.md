@@ -43,6 +43,16 @@ ends. This requires `iw`, `ip`, and sufficient privileges. Drivers may reject mo
 channel; in that case Red reports setup failure and does not fire. Use `--iface wlan1mon` to use a
 monitor interface that you prepared yourself, without Red changing its mode.
 
+## Guided engagement selection
+
+Run `sudo python3 -m heimdallr_ops engage --id <new-id>` without `--bssid` or `--ssid` to
+choose an observed AP radio from recon. If no client scope is supplied, Red offers clients last
+observed on that AP, broadcast, or manual MAC entry. In auto mode, it then offers a wireless
+interface. The final confirmation shows the SSID, BSSID/channel, client scope, attack count, and
+adapter before Red changes interface mode or fires. Client observations are historical; they do not
+prove current association. The explicit `--bssid`/`--ssid`, `--client`/`--broadcast`, `--adapter`,
+and `--iface` options remain available.
+
 ## Layout
 
 ```

@@ -1,4 +1,4 @@
-"""Read-only inventory of APs and clients passively observed by Heimdallr (Blue).
+"""Read-only inventory of APs and clients passively observed by Heimdallr.
 
 This command reads the bridge's learned ``aps.json`` and ``clients.json`` files.
 It does not start a scan, change bridge state, or initiate an engagement. Client
@@ -32,7 +32,7 @@ def _mac(value: object) -> Optional[str]:
 
 
 def _records(data: object, *, kind: str) -> dict[str, dict]:
-    """Return a normalized MAC-keyed view of Blue's persisted book format."""
+    """Return a normalized MAC-keyed view of the bridge's persisted book format."""
     if not isinstance(data, dict):
         return {}
     result: dict[str, dict] = {}
@@ -107,7 +107,7 @@ def recon_report(aps_data: object, clients_data: object, *, bssid: Optional[str]
 def report_from_files(*, aps_path: str = APS_FILE, clients_path: str = CLIENTS_FILE,
                       bssid: Optional[str] = None,
                       clock: Callable[[], float] = time.time) -> dict:
-    """Read Blue's AP/client snapshots and return a read-only recon report."""
+    """Read the bridge's AP/client snapshots and return a read-only recon report."""
     return recon_report(_read_json(aps_path), _read_json(clients_path), bssid=bssid, now=clock())
 
 
