@@ -277,7 +277,7 @@ def render_text(report: dict) -> str:
         ])
         radios = [radio for radio in (item.get("same_ssid_radios_observed") or [])
                   if radio.get("bssid") != item.get("bssid")]
-        if len(radios) > 1:
+        if radios:
             lines.append("  Other radios observed with this SSID:")
             for radio in radios:
                 lines.append("    %s | ch %s (%s) | %s | PMF %s | RSSI %s | runs %s (%s)" % (
