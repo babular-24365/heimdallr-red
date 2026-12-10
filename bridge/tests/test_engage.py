@@ -15,6 +15,7 @@ TARGET = "02:00:00:62:3a:44"   # Example_NoPMF, ch 157 (5 GHz) — the AP (airep
 CH = 157
 CLIENT = "02:00:00:a1:4c:ea"   # one endpoint on it (aireplay -c)
 SSID = "Example_NoPMF"
+RUN_START = 1796824782.0
 
 
 def _eng(bssid=TARGET, channel=CH, eid="eng-1"):
@@ -47,7 +48,8 @@ def _logs(tmp_path, landed=True):
     frames = tmp_path / "frames.jsonl"
     findings = tmp_path / "findings.jsonl"
     frames.write_text("\n".join(json.dumps(r) for r in [_df(count=40), _df(count=15)]) + "\n")
-    findings.write_text(json.dumps({"detector": "handshake_harvest", "bssid": TARGET}) + "\n"
+    findings.write_text(json.dumps({"detector": "handshake_harvest", "bssid": TARGET,
+                                    "ts": 1796824782.1}) + "\n"
                         if landed else "")
     return str(frames), str(findings)
 
@@ -151,6 +153,23 @@ def test_run_invalid_fires_nothing(tmp_path):
     assert not (tmp_path / "focus.json").exists()
 
 
+def test_run_rejects_reused_engagement_id_before_firing(tmp_path):
+    record_dir = tmp_path / "rec"
+    record_dir.mkdir()
+    (record_dir / "eng-1.json").write_text("{}")
+    focus = str(tmp_path / "focus.json")
+    calls = []
+
+    res = engage.run_engagement(
+        _eng(), CLIENT, mode="auto", focus_path=focus, record_dir=str(record_dir),
+        fire=lambda argv: calls.append(argv) or 0, out=lambda *_args: None)
+
+    assert res["status"] == "invalid"
+    assert "new --id" in res["errors"][0]
+    assert calls == []
+    assert not (tmp_path / "focus.json").exists()
+
+
 def test_run_aborted_fires_nothing(tmp_path):
     focus = str(tmp_path / "focus.json")
     calls = []
@@ -176,7 +195,8 @@ def test_run_auto_directed_pins_fires_assesses_records(tmp_path):
     res = engage.run_engagement(
         _eng(), CLIENT, mode="auto", count=10, iface="wlan1mon", assume_yes=True,
         aps_path=_aps(tmp_path), focus_path=focus, frames_path=frames, findings_path=findings,
-        record_dir=str(tmp_path / "rec"), fire=fire, sleep=lambda s: None, out=lambda *a: None)
+        record_dir=str(tmp_path / "rec"), fire=fire, sleep=lambda s: None,
+        clock=lambda: RUN_START, out=lambda *a: None)
 
     assert res["status"] == "done" and res["report"]["verdict"] == "landed"
     assert calls == [["aireplay-ng", "--deauth", "10", "-a", TARGET, "-c", CLIENT, "wlan1mon"]]
@@ -230,7 +250,8 @@ def test_run_manual_waits_then_assesses(tmp_path):
     res = engage.run_engagement(
         _eng(), CLIENT, mode="manual", assume_yes=True, aps_path=_aps(tmp_path), focus_path=focus,
         frames_path=frames, findings_path=findings, record_dir=str(tmp_path / "rec"),
-        prompt_fire=lambda *a: waited.append(a), sleep=lambda s: None, out=lambda *a: None)
+        prompt_fire=lambda *a: waited.append(a), sleep=lambda s: None,
+        clock=lambda: RUN_START, out=lambda *a: None)
     assert res["status"] == "done" and len(waited) == 1
     assert json.loads((tmp_path / "focus.json").read_text()) == {"off": True}
 

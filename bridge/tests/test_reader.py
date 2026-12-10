@@ -131,6 +131,29 @@ def test_assess_no_signal_when_logs_empty(tmp_path):
     assert report["verdict"] == "no-signal" and report["true_count"] == 0
 
 
+def test_assess_ignores_records_before_engagement_window(tmp_path):
+    frames = tmp_path / "frames.jsonl"
+    findings = tmp_path / "findings.jsonl"
+    run_start = 1796824782.0
+    old_frame = _df(count=100)
+    old_frame["ts"] = run_start - 1
+    fresh_frame = _df(count=15)
+    stale_harvest = {"detector": "handshake_harvest", "bssid": TARGET,
+                     "engagement_id": "eng-1", "ts": run_start - 1}
+    fresh_flood = {"detector": "deauth_flood", "bssid": TARGET,
+                   "ended": True, "frames": 15, "ts": run_start + 1}
+    _write_jsonl(frames, [old_frame, fresh_frame])
+    _write_jsonl(findings, [stale_harvest, fresh_flood])
+
+    report = reader.assess(_eng(), frames_path=str(frames), findings_path=str(findings),
+                           sidecar_path=str(tmp_path / "sc.jsonl"), since=run_start)
+
+    assert report["verdict"] == "no-op"
+    assert report["true_count"] == 15
+    assert report["harvests"] == 0
+    assert report["window_start"] == run_start
+
+
 def test_assess_2ghz_no_op_has_no_note(tmp_path):
     # On 2.4 GHz a no-reaction flood is a confident PMF-held (no 20 MHz caveat).
     frames = tmp_path / "frames.jsonl"

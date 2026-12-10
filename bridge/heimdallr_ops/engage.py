@@ -308,6 +308,7 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
                    fire: Optional[Callable[[List[str]], int]] = None,
                    prompt_fire: Optional[Callable[..., None]] = None,
                    sleep: Callable[[float], None] = time.sleep,
+                   clock: Callable[[], float] = time.time,
                    out: Callable[..., None] = print) -> dict:
     """Run one engagement end to end. Returns a result dict with a ``status`` of
     ``invalid`` / ``aborted`` / ``playbook`` / ``done`` and the relevant fields.
@@ -320,6 +321,13 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
         for e in errors:
             out("error: %s" % e)
         return {"status": "invalid", "errors": errors}
+
+    if mode != "playbook":
+        record_path = os.path.join(record_dir, "%s.json" % engagement.engagement_id)
+        if os.path.exists(record_path):
+            error = "engagement id already has a record (%s); use a new --id for each run" % record_path
+            out("error: %s" % error)
+            return {"status": "invalid", "errors": [error]}
 
     ssid = resolve_ssid(engagement.bssid, aps_path)
 
@@ -348,10 +356,12 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
     reader.request_focus(engagement, path=focus_path)
     fired = False
     fire_failure = None
+    run_started_at = None
     try:
         if mode == "auto":
             argv = aireplay_argv(engagement.bssid, client, count, iface, fire_secs, broadcast)
             out("firing: %s" % " ".join(argv))
+            run_started_at = clock()
             try:
                 rc = (fire or _run_argv)(argv)
             except OSError as exc:
@@ -374,14 +384,15 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
                 out("attack command succeeded; dwelling %ss for the reconnect..." % int(dwell_s))
                 sleep(dwell_s)
                 report = reader.assess(engagement, frames_path=frames_path,
-                                       findings_path=findings_path)
+                                       findings_path=findings_path, since=run_started_at)
         else:  # manual
             (prompt_fire or _prompt_manual_fire)(engagement, client, count, broadcast)
             fired = True
+            run_started_at = clock()
             out("dwelling %ss for the reconnect..." % int(dwell_s))
             sleep(dwell_s)
             report = reader.assess(engagement, frames_path=frames_path,
-                                   findings_path=findings_path)
+                                   findings_path=findings_path, since=run_started_at)
     finally:
         reader.release_focus(focus_path)
 

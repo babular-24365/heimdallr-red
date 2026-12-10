@@ -131,7 +131,16 @@ def in_scope(record: dict, engagement: ActiveEngagement) -> bool:
     return target in (_mac(record.get("bssid")), _mac(record.get("src")), _mac(record.get("target")))
 
 
-def scan_findings(records: Iterable[dict], engagement: ActiveEngagement) -> dict:
+def _in_window(record: dict, since: Optional[float]) -> bool:
+    """Keep only timestamped records observed at or after this run's start."""
+    if since is None:
+        return True
+    ts = record.get("ts")
+    return isinstance(ts, (int, float)) and not isinstance(ts, bool) and ts >= since
+
+
+def scan_findings(records: Iterable[dict], engagement: ActiveEngagement,
+                  since: Optional[float] = None) -> dict:
     """Pull the verdict signals from the findings log: in-scope ``handshake_harvest``
     (the target dropped) and ``deauth_flood`` (live, and end-of-flood summaries with
     the authoritative size)."""
@@ -139,7 +148,7 @@ def scan_findings(records: Iterable[dict], engagement: ActiveEngagement) -> dict
     floods = 0
     flood_summaries: list[dict] = []
     for r in records:
-        if not in_scope(r, engagement):
+        if not _in_window(r, since) or not in_scope(r, engagement):
             continue
         detector = r.get("detector")
         if detector == HARVEST_DETECTOR:
@@ -183,17 +192,18 @@ def final_verdict(summary, scan: dict, channel: Optional[int]) -> tuple[str, Opt
 def assess(engagement: ActiveEngagement,
            frames_path: str = FRAMES_LOG,
            findings_path: str = FINDINGS_LOG,
-           sidecar_path: Optional[str] = None) -> dict:
+           sidecar_path: Optional[str] = None,
+           since: Optional[float] = None) -> dict:
     """Read the bridge's logs for this engagement and return a verdict report.
 
     Writes the per-frame Overwatch sidecar as a side effect (``run``). Reads the whole
     files once — call it after an engagement, or poll it during one.
     """
     scoped_frames = [r for r in iter_jsonl(frames_path)
-                     if r.get("t") == "df" and in_scope(r, engagement)]
+                     if r.get("t") == "df" and _in_window(r, since) and in_scope(r, engagement)]
     summary = ops_mode.run(scoped_frames, engagement,
                            sidecar_path=sidecar_path or engagement.sidecar_path())
-    scan = scan_findings(iter_jsonl(findings_path), engagement)
+    scan = scan_findings(iter_jsonl(findings_path), engagement, since=since)
     verdict, note = final_verdict(summary, scan, engagement.channel)
     report = {
         "engagement_id": engagement.engagement_id,
@@ -210,6 +220,8 @@ def assess(engagement: ActiveEngagement,
         "collateral_frames": summary.collateral_frames,
         "reason_codes": dict(summary.reason_codes),
     }
+    if since is not None:
+        report["window_start"] = since
     if note:
         report["note"] = note
     return report
