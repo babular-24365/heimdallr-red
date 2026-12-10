@@ -152,6 +152,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                           help="directory of saved Red engagement records")
     p_report.add_argument("--bssid", help="show one target radio")
     p_report.add_argument("--json", action="store_true", help="print the report as JSON")
+    p_report.add_argument("--refresh", action="store_true",
+                          help="reassess saved runs from current bridge logs and update their records")
+    p_report.add_argument("--frames", default=reader.FRAMES_LOG, help="bridge frame log")
+    p_report.add_argument("--findings", default=reader.FINDINGS_LOG, help="bridge findings log")
 
     pe = sub.add_parser("engage", help="run one engagement end to end (pin, fire, assess, record)")
     _add_engagement(pe)
@@ -196,6 +200,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if args.cmd == "report":
+        if args.refresh:
+            try:
+                refreshed = target_report.refresh_records(
+                    record_dir=args.record_dir, bssid=args.bssid,
+                    frames_path=args.frames, findings_path=args.findings)
+            except (OSError, ValueError) as exc:
+                print("could not refresh engagement records: %s" % exc, file=sys.stderr)
+                return 2
+            print("Reassessed %d record(s); skipped %d without required metadata." % (
+                refreshed["updated"], refreshed["skipped"]))
+            for error in refreshed["errors"]:
+                print("refresh warning: %s" % error, file=sys.stderr)
         try:
             data = target_report.report_from_files(aps_path=args.aps, record_dir=args.record_dir,
                                                    bssid=args.bssid)

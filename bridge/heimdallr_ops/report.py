@@ -11,6 +11,8 @@ from datetime import datetime
 from typing import Callable, Optional
 
 from . import recon
+from . import reader
+from .engagement import ActiveEngagement
 
 _MAC_RE = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
 
@@ -129,6 +131,61 @@ def report_from_files(*, aps_path: str = recon.APS_FILE, record_dir: str = "enga
             except (OSError, ValueError):
                 invalid += 1
     return report_data(aps_data, records, bssid=bssid, now=clock(), invalid_records=invalid)
+
+
+def refresh_records(*, record_dir: str = "engagements", bssid: Optional[str] = None,
+                    frames_path: str = reader.FRAMES_LOG,
+                    findings_path: str = reader.FINDINGS_LOG,
+                    clock: Callable[[], float] = time.time) -> dict:
+    """Reassess saved runs against current bridge logs and atomically update records."""
+    target_filter = _mac(bssid) if bssid else None
+    if bssid and target_filter is None:
+        raise ValueError("BSSID must be a MAC address")
+    result = {"updated": 0, "skipped": 0, "errors": []}
+    if not os.path.isdir(record_dir):
+        return result
+
+    for name in sorted(os.listdir(record_dir)):
+        if not name.endswith(".json"):
+            continue
+        path = os.path.join(record_dir, name)
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                record = json.load(fh)
+            if not isinstance(record, dict):
+                result["skipped"] += 1
+                continue
+            target = _mac(record.get("target_bssid") or record.get("bssid"))
+            if target_filter and target != target_filter:
+                continue
+            previous = record.get("report") if isinstance(record.get("report"), dict) else {}
+            start = previous.get("window_start")
+            eid = record.get("engagement_id")
+            channel = record.get("channel")
+            if (not eid or not isinstance(start, (int, float)) or isinstance(start, bool)
+                    or not target or not isinstance(channel, int)):
+                result["skipped"] += 1
+                continue
+
+            engagement = ActiveEngagement.from_params(eid, bssid=target, channel=channel)
+            updated_report = reader.assess(
+                engagement, frames_path=frames_path, findings_path=findings_path,
+                sidecar_path=os.devnull, since=float(start))
+            record.update({
+                "verdict": updated_report.get("verdict"),
+                "true_count": updated_report.get("true_count"),
+                "harvests": updated_report.get("harvests"),
+                "report": updated_report,
+                "reassessed_at": clock(),
+            })
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(record, fh, indent=2)
+            os.replace(tmp, path)
+            result["updated"] += 1
+        except (OSError, ValueError, TypeError) as exc:
+            result["errors"].append("%s: %s" % (name, exc))
+    return result
 
 
 def render_text(report: dict) -> str:
