@@ -80,6 +80,22 @@ def request_focus(engagement: ActiveEngagement, secs: int = _SECS_DEFAULT,
     return req
 
 
+def request_sweep(engagement: ActiveEngagement, *, sweep_s: int = 5,
+                  secs: int = _SECS_DEFAULT, path: str = FOCUS_REQUEST) -> dict:
+    """Ask the bridge for a bounded sweep outside the sensor's normal channel plan."""
+    if not (engagement.engagement_id and _EID_RE.match(engagement.engagement_id)):
+        raise ValueError("engagement_id must be 1-64 of A-Z a-z 0-9 . _ : -")
+    if not isinstance(sweep_s, int) or isinstance(sweep_s, bool) or not 5 <= sweep_s <= 3600:
+        raise ValueError("sweep_s must be 5-3600")
+    secs = min(max(int(secs), _SECS_MIN), _SECS_MAX)
+    req = {"engagement_id": engagement.engagement_id, "scan_sweep_s": sweep_s,
+           "secs": secs}
+    if engagement.bssid:
+        req["bssid"] = engagement.bssid
+    _atomic_write_json(path, req)
+    return req
+
+
 def release_focus(path: str = FOCUS_REQUEST) -> None:
     """Release the pin. Writes ``{"off": true}`` (the bridge also accepts deleting the
     file); writing is safer than unlink when another engagement might be mid-write."""

@@ -53,6 +53,8 @@ MAX_COUNT = 128              # count cap (D4 attack hygiene)
 DEFAULT_DWELL_S = 30         # wait after firing for the client to reconnect + harvest to land
 DEFAULT_FIRE_SECS = 20       # how long a continuous (count 0) burst runs before it is stopped
 DEFAULT_RECORD_DIR = "engagements"   # Red-side engagement log (overridable)
+BRIDGE_STATUS_FILE = "/var/lib/heimdallr/status.json"
+MIN_SWEEP_BRIDGE = (0, 21, 1)
 
 MODES = ("auto", "manual", "playbook")
 
@@ -66,6 +68,18 @@ def _norm_mac(value: object) -> Optional[str]:
         return None
     mac = str(value).strip().lower()
     return mac or None
+
+
+def _bridge_supports_reconnect_scan(path: str = BRIDGE_STATUS_FILE) -> bool:
+    """Require the bridge release that implements bounded sweep requests."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            info = json.load(fh)
+        version = info.get("bridge_version")
+        match = re.match(r"^(\d+)\.(\d+)\.(\d+)", version) if isinstance(version, str) else None
+        return bool(match and tuple(int(part) for part in match.groups()) >= MIN_SWEEP_BRIDGE)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
 
 
 def _iter_ap_records(data: object):
@@ -160,7 +174,7 @@ def resolve_ssid_targets(ssid: str, aps_path: str = APS_FILE) -> List[dict]:
 
 def validate(engagement: ActiveEngagement, client: Optional[str], *, mode: str,
              count: int, iface: Optional[str], broadcast: bool = False,
-             reconnect_channel: Optional[int] = None) -> List[str]:
+             reconnect_channel: Optional[int] = None, reconnect_scan: bool = False) -> List[str]:
     """Blocking problems with an engagement request, as operator-readable strings.
     Empty list = good to go. These are hygiene checks, not a scope allowlist (D4)."""
     errors: List[str] = []
@@ -177,8 +191,14 @@ def validate(engagement: ActiveEngagement, client: Optional[str], *, mode: str,
         errors.append("reconnect channel must be valid (1-14 or 32-177)")
     elif reconnect_channel == engagement.channel:
         errors.append("reconnect channel must differ from the target channel")
-    if reconnect_channel is not None and mode == "playbook":
-        errors.append("--reconnect-channel is only available in auto or manual mode")
+    if reconnect_channel is not None and mode != "auto":
+        errors.append("--reconnect-channel is only available in auto mode")
+    if reconnect_channel is not None and reconnect_scan:
+        errors.append("choose --reconnect-channel or --reconnect-scan")
+    if reconnect_scan and mode != "auto":
+        errors.append("--reconnect-scan is only available in auto mode")
+    if (reconnect_scan or reconnect_channel is not None) and count < 2:
+        errors.append("cross-radio observation needs a finite count of at least 2")
     if mode != "playbook":
         if broadcast and client:
             errors.append("choose either --client <MAC> or --broadcast, not both")
@@ -205,7 +225,8 @@ def validate(engagement: ActiveEngagement, client: Optional[str], *, mode: str,
 def confirmation_text(engagement: ActiveEngagement, ssid: Optional[str], client: Optional[str],
                       *, mode: str, count: int, iface: str, broadcast: bool = False,
                       adapter: Optional[str] = None,
-                      reconnect_channel: Optional[int] = None) -> str:
+                      reconnect_channel: Optional[int] = None,
+                      reconnect_scan: bool = False) -> str:
     """The warn + confirm prompt. The SSID line is the guard: the operator reads the
     familiar network name and aborts if it is a wrong target (D4)."""
     name = ssid if ssid else "(unknown — not yet heard by the sensor)"
@@ -232,7 +253,9 @@ def confirmation_text(engagement: ActiveEngagement, ssid: Optional[str], client:
     lines.append("  attack      : %s" % attack)
     lines.append("  mode        : %s" % how)
     if reconnect_channel is not None:
-        lines.append("  sensor      : switch to ch %d after firing to observe reconnect" % reconnect_channel)
+        lines.append("  sensor      : switch to ch %d after initial burst; remaining deauths continue" % reconnect_channel)
+    if reconnect_scan:
+        lines.append("  sensor      : sweep other channels after initial burst; scan settings restore at end")
     lines.append("  ! This injects deauth frames. Confirm the SSID above before proceeding.")
     return "\n".join(lines)
 
@@ -299,6 +322,7 @@ def build_playbook(engagement: ActiveEngagement, *, name: Optional[str] = None) 
 def engagement_record(engagement: ActiveEngagement, report: dict, *, mode: str,
                       ssid: Optional[str], client: Optional[str], broadcast: bool, count: int,
                       fired: bool, reconnect_channel: Optional[int] = None,
+                      reconnect_scan: bool = False,
                       clock: Callable[[], float] = time.time) -> dict:
     """The structured result Red keeps for its target-intelligence layer (D5)."""
     return {
@@ -312,6 +336,7 @@ def engagement_record(engagement: ActiveEngagement, report: dict, *, mode: str,
         "broadcast": broadcast,
         "count": count,
         "reconnect_channel": reconnect_channel,
+        "reconnect_scan": reconnect_scan,
         "fired": fired,
         "verdict": report.get("verdict"),
         "true_count": report.get("true_count"),
@@ -338,6 +363,8 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
                    count: int = DEFAULT_COUNT, iface: str = DEFAULT_IFACE,
                    adapter: Optional[str] = None,
                    reconnect_channel: Optional[int] = None,
+                   reconnect_scan: bool = False,
+                   bridge_status_path: str = BRIDGE_STATUS_FILE,
                    dwell_s: float = DEFAULT_DWELL_S, fire_secs: int = DEFAULT_FIRE_SECS,
                    assume_yes: bool = False,
                    aps_path: str = APS_FILE, focus_path: str = reader.FOCUS_REQUEST,
@@ -356,7 +383,8 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
     flow is testable without hardware; their defaults do the real thing.
     """
     errors = validate(engagement, client, mode=mode, count=count, iface=iface,
-                      broadcast=broadcast, reconnect_channel=reconnect_channel)
+                      broadcast=broadcast, reconnect_channel=reconnect_channel,
+                      reconnect_scan=reconnect_scan)
     if errors:
         for e in errors:
             out("error: %s" % e)
@@ -370,6 +398,12 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
             return {"status": "invalid", "errors": [error]}
 
     ssid = resolve_ssid(engagement.bssid, aps_path)
+
+    if reconnect_scan and not _bridge_supports_reconnect_scan(bridge_status_path):
+        error = ("--reconnect-scan requires bridge 0.21.1 or newer; update the bridge and "
+                 "confirm its installed version before firing")
+        out("error: %s" % error)
+        return {"status": "invalid", "errors": [error]}
 
     # --- playbook mode: emit the playbook, fire nothing ---
     if mode == "playbook":
@@ -387,7 +421,7 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
     # --- auto / manual: confirm, then fire ---
     out(confirmation_text(engagement, ssid, client, mode=mode, count=count, iface=iface,
                           broadcast=broadcast, adapter=adapter,
-                          reconnect_channel=reconnect_channel))
+                          reconnect_channel=reconnect_channel, reconnect_scan=reconnect_scan))
     approved = True if assume_yes else (confirm or _ask_confirm)(
         "proceed with this engagement? [y/N]: ")
     if not approved:
@@ -417,18 +451,51 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
         reader.request_focus(reconnect_focus, path=focus_path)
         out("sensor switched to channel %d to observe the reconnect..." % reconnect_channel)
 
+    def start_reconnect_scan() -> None:
+        scan_secs = min(36000, max(10, int(dwell_s) + 60))
+        reader.request_sweep(engagement, sweep_s=5, secs=scan_secs, path=focus_path)
+        out("sensor began its bounded channel sweep (5 s outside-plan interval)...")
+
     try:
         reader.request_focus(engagement, path=focus_path)
         focus_requested = True
         if mode == "auto":
-            argv = aireplay_argv(engagement.bssid, client, count, iface, fire_secs, broadcast)
-            out("firing: %s" % " ".join(argv))
             run_started_at = clock()
-            try:
-                rc = (fire or _run_argv)(argv)
-            except OSError as exc:
-                rc = None
-                fire_failure = str(exc)
+            if reconnect_channel is not None or reconnect_scan:
+                first_count = max(1, count // 3)
+                rest_count = count - first_count
+                first_argv = aireplay_argv(engagement.bssid, client, first_count,
+                                           iface, fire_secs, broadcast)
+                out("firing initial burst: %s" % " ".join(first_argv))
+                try:
+                    rc = (fire or _run_argv)(first_argv)
+                except OSError as exc:
+                    rc = None
+                    fire_failure = str(exc)
+                if rc == 0:
+                    fired = True
+                    if reconnect_scan:
+                        start_reconnect_scan()
+                    else:
+                        focus_reconnect_channel()
+                    rest_argv = aireplay_argv(engagement.bssid, client, rest_count,
+                                              iface, fire_secs, broadcast)
+                    out("firing remaining directed burst: %s" % " ".join(rest_argv))
+                    try:
+                        rc = (fire or _run_argv)(rest_argv)
+                    except OSError as exc:
+                        rc = None
+                        fire_failure = str(exc)
+                else:
+                    fire_failure = fire_failure or "attack command exited with status %s" % rc
+            else:
+                argv = aireplay_argv(engagement.bssid, client, count, iface, fire_secs, broadcast)
+                out("firing: %s" % " ".join(argv))
+                try:
+                    rc = (fire or _run_argv)(argv)
+                except OSError as exc:
+                    rc = None
+                    fire_failure = str(exc)
             if rc != 0:
                 if fire_failure is None:
                     fire_failure = "attack command exited with status %s" % rc
@@ -443,7 +510,6 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
                 }
             else:
                 fired = True
-                focus_reconnect_channel()
                 out("attack command succeeded; dwelling %ss for the reconnect..." % int(dwell_s))
                 sleep(dwell_s)
                 report = reader.assess(engagement, frames_path=frames_path,
@@ -452,7 +518,6 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
             (prompt_fire or _prompt_manual_fire)(engagement, client, count, broadcast)
             fired = True
             run_started_at = clock()
-            focus_reconnect_channel()
             out("dwelling %ss for the reconnect..." % int(dwell_s))
             sleep(dwell_s)
             report = reader.assess(engagement, frames_path=frames_path,
@@ -473,7 +538,8 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
 
     record = engagement_record(engagement, report, mode=mode, ssid=ssid, client=client,
                                broadcast=broadcast, count=count, fired=fired,
-                               reconnect_channel=reconnect_channel)
+                               reconnect_channel=reconnect_channel,
+                               reconnect_scan=reconnect_scan)
     record_path = write_record(record, record_dir)
     out(json.dumps(report, indent=2))
     out("verdict: %s  (recorded: %s)" % (report.get("verdict"), record_path))

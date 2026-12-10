@@ -55,10 +55,13 @@ or fires. Client observations are historical; they do not prove current associat
 `--bssid`/`--ssid`, `--client`/`--broadcast`, `--count`, `--adapter`, and `--iface` options remain
 available.
 
-For a reconnect on a different radio channel, `--reconnect-channel <channel>` keeps the sensor on
-the target channel while firing, then retunes it to the reconnect channel during the dwell. This
-allows the bridge to observe a client reassociation on a sibling radio without missing the attack
-frames on the target channel.
+For a known sibling radio, `--reconnect-channel <channel>` captures the initial deauth burst on the
+target channel, retunes the sensor to the sibling channel, and continues the remaining directed
+bursts while listening there. For a radio on an unknown channel, `--reconnect-scan` enables the
+firmware's bounded sweep outside its normal channel plan after the initial burst. The bridge restores
+the previous sensor settings when the engagement ends. Reports distinguish APs first heard during
+the run from client join/roam events actually recorded in the bridge timeline; a sweep can discover
+an AP without observing a client's reassociation.
 
 ## Target report
 

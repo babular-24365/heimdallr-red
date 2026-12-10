@@ -16,6 +16,7 @@ from typing import Callable, Optional
 
 APS_FILE = "/var/lib/heimdallr/aps.json"
 CLIENTS_FILE = "/var/lib/heimdallr/clients.json"
+TIMELINE_FILE = "/var/lib/heimdallr/timeline.json"
 _MAC_RE = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
 
 
@@ -90,6 +91,7 @@ def recon_report(aps_data: object, clients_data: object, *, bssid: Optional[str]
             "security": ap.get("sec"),
             "pmf": ap.get("pmf"),
             "rssi": ap.get("rssi"),
+            "first_seen": ap.get("first_seen"),
             "last_seen": last_seen,
             "age_seconds": max(0, int(stamp - last_seen))
             if isinstance(last_seen, (int, float)) else None,

@@ -178,7 +178,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     pe.add_argument("--dwell", type=float, default=engage.DEFAULT_DWELL_S,
                     help="seconds to wait after firing for the reconnect + harvest")
     pe.add_argument("--reconnect-channel", type=int,
-                    help="after firing on the target channel, retune the sensor here during reconnect dwell")
+                    help="after the initial burst, retune the sensor here while remaining bursts continue")
+    pe.add_argument("--reconnect-scan", action="store_true",
+                    help="after the initial burst, sweep channels outside the sensor plan while remaining bursts continue")
     pe.add_argument("--fire-secs", type=int, default=engage.DEFAULT_FIRE_SECS, dest="fire_secs",
                     help="duration of a continuous (count 0) burst before it is stopped")
     pe.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
@@ -317,6 +319,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         result = engage.run_engagement(
             eng, client=args.client, broadcast=args.broadcast, mode=args.mode, count=count,
             iface=iface, adapter=adapter, reconnect_channel=args.reconnect_channel,
+            reconnect_scan=args.reconnect_scan,
             dwell_s=args.dwell, fire_secs=args.fire_secs,
             assume_yes=args.yes,
             aps_path=args.aps, record_dir=args.record_dir, playbook_out=args.playbook_out)

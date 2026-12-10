@@ -39,11 +39,13 @@ def _band(channel: object) -> str:
 
 
 def report_data(aps_data: object, records: list[dict], *, clients_data: object = None,
+                timeline_data: object = None,
                 bssid: Optional[str] = None,
                 now: Optional[float] = None, invalid_records: int = 0) -> dict:
     """Aggregate AP observations and engagement records by exact BSSID."""
     stamp = time.time() if now is None else float(now)
     observed = recon.recon_report(aps_data, clients_data or {}, now=stamp).get("aps", [])
+    timeline_devices = timeline_data if isinstance(timeline_data, dict) else {}
     target_filter = _mac(bssid) if bssid else None
     if bssid and target_filter is None:
         raise ValueError("BSSID must be a MAC address")
@@ -77,6 +79,8 @@ def report_data(aps_data: object, records: list[dict], *, clients_data: object =
                 "bssid": ap["bssid"], "channel": ap.get("channel"),
                 "band": _band(ap.get("channel")), "rssi": ap.get("rssi"),
                 "security": ap.get("security"), "pmf": _pmf(ap.get("pmf")),
+                "first_seen": ap.get("first_seen"),
+                "last_seen": ap.get("last_seen"),
                 "last_observed_age_seconds": ap.get("age_seconds"),
             }
             radio.update(radio_history.get(ap["bssid"], {
@@ -127,6 +131,52 @@ def report_data(aps_data: object, records: list[dict], *, clients_data: object =
         last = history[-1] if history else None
         reaction_observed = True if outcomes.get("landed", 0) else (False if history else None)
         sibling_radios = radios_by_ssid.get(ssid, []) if ssid else []
+        engagement_details = []
+        for run in history:
+            run_report = run.get("report") if isinstance(run.get("report"), dict) else {}
+            start = run_report.get("window_start")
+            end = run.get("ts")
+            client_mac = _mac(run.get("client"))
+            device = timeline_devices.get(client_mac, {}) if client_mac else {}
+            events = device.get("events", []) if isinstance(device, dict) else []
+            client_events = []
+            if isinstance(start, (int, float)) and isinstance(end, (int, float)):
+                for event in events if isinstance(events, list) else []:
+                    ts = event.get("ts") if isinstance(event, dict) else None
+                    if (not isinstance(ts, (int, float)) or not start <= ts <= end
+                            or event.get("kind") not in ("join", "roam")):
+                        continue
+                    client_events.append({
+                        "ts": ts, "kind": event.get("kind"),
+                        "bssid": _mac(event.get("bssid")), "from_bssid": _mac(event.get("from")),
+                        "channel": event.get("ch"), "ssid": event.get("ssid"),
+                    })
+            discoveries = []
+            if isinstance(start, (int, float)) and isinstance(end, (int, float)):
+                for radio in sibling_radios:
+                    first_seen = radio.get("first_seen")
+                    if (radio.get("bssid") != mac and isinstance(first_seen, (int, float))
+                            and start <= first_seen <= end):
+                        discoveries.append({
+                            "bssid": radio.get("bssid"), "channel": radio.get("channel"),
+                            "first_seen": first_seen,
+                        })
+            transitions = [event for event in client_events
+                           if event.get("bssid") and event.get("bssid") != mac
+                           and (event.get("from_bssid") == mac or event.get("ssid") == ssid)]
+            engagement_details.append({
+                "id": run.get("engagement_id"), "ts": run.get("ts"),
+                "client": run.get("client"), "broadcast": bool(run.get("broadcast")),
+                "mode": run.get("mode"), "count": run.get("count"),
+                "reconnect_channel": run.get("reconnect_channel"),
+                "reconnect_scan": bool(run.get("reconnect_scan")),
+                "fired": run.get("fired"), "verdict": run.get("verdict"),
+                "true_count": run.get("true_count"), "harvests": run.get("harvests"),
+                "client_events": client_events,
+                "radio_transition_observed": transitions,
+                "radios_first_heard": discoveries,
+            })
+
         result.append({
             "bssid": mac,
             "ssid": ssid or "(not observed)",
@@ -146,14 +196,7 @@ def report_data(aps_data: object, records: list[dict], *, clients_data: object =
                 "engagement_count": len(broadcast_history),
                 "outcomes": dict(sorted(broadcast_outcomes.items())),
             },
-            "engagements": [{
-                "id": r.get("engagement_id"), "ts": r.get("ts"),
-                "client": r.get("client"), "broadcast": bool(r.get("broadcast")),
-                "mode": r.get("mode"), "count": r.get("count"),
-                "reconnect_channel": r.get("reconnect_channel"),
-                "fired": r.get("fired"), "verdict": r.get("verdict"),
-                "true_count": r.get("true_count"), "harvests": r.get("harvests"),
-            } for r in history],
+            "engagements": engagement_details,
         })
 
     return {
@@ -167,6 +210,7 @@ def report_data(aps_data: object, records: list[dict], *, clients_data: object =
 
 def report_from_files(*, aps_path: str = recon.APS_FILE,
                       clients_path: str = recon.CLIENTS_FILE, record_dir: str = "engagements",
+                      timeline_path: str = recon.TIMELINE_FILE,
                       bssid: Optional[str] = None,
                       clock: Callable[[], float] = time.time) -> dict:
     with open(aps_path, "r", encoding="utf-8") as fh:
@@ -176,6 +220,11 @@ def report_from_files(*, aps_path: str = recon.APS_FILE,
             clients_data = json.load(fh)
     except FileNotFoundError:
         clients_data = {}
+    try:
+        with open(timeline_path, "r", encoding="utf-8") as fh:
+            timeline_data = json.load(fh)
+    except FileNotFoundError:
+        timeline_data = {}
     records = []
     invalid = 0
     if os.path.isdir(record_dir):
@@ -191,7 +240,8 @@ def report_from_files(*, aps_path: str = recon.APS_FILE,
                     invalid += 1
             except (OSError, ValueError):
                 invalid += 1
-    return report_data(aps_data, records, clients_data=clients_data, bssid=bssid,
+    return report_data(aps_data, records, clients_data=clients_data,
+                       timeline_data=timeline_data, bssid=bssid,
                        now=clock(), invalid_records=invalid)
 
 
@@ -307,8 +357,19 @@ def render_text(report: dict) -> str:
             scope = "broadcast" if run.get("broadcast") else (run.get("client") or "no client")
             reconnect_note = (" | reconnect listen ch %s" % run["reconnect_channel"]
                               if run.get("reconnect_channel") is not None else "")
+            if run.get("reconnect_scan"):
+                reconnect_note = " | reconnect channel sweep"
             lines.append("  %s | %s | %s | %s x%s%s | observed %s frames | harvests %s" % (
                 run.get("id") or "(unnamed)", when, scope, run.get("mode") or "?",
                 run.get("count", "?"), reconnect_note,
                 run.get("true_count", "?"), run.get("harvests", "?")))
+            for radio in run.get("radios_first_heard") or []:
+                lines.append("    AP first heard during run: %s | ch %s" % (
+                    radio.get("bssid"), radio.get("channel") or "?"))
+            for event in run.get("radio_transition_observed") or []:
+                lines.append("    client %s observed joining %s | ch %s" % (
+                    event.get("kind"), event.get("bssid"), event.get("channel") or "?"))
+            if (run.get("reconnect_scan") or run.get("reconnect_channel") is not None) \
+                    and not run.get("radio_transition_observed"):
+                lines.append("    client move: no join/roam event recorded during this run")
     return "\n".join(lines)
