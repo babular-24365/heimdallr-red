@@ -148,6 +148,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     p_report = sub.add_parser("report", help="summarize observed targets and saved engagements")
     p_report.add_argument("--aps", default=recon.APS_FILE, help="bridge AP snapshot JSON")
+    p_report.add_argument("--clients", default=recon.CLIENTS_FILE,
+                          help="bridge client snapshot JSON")
     p_report.add_argument("--record-dir", default=engage.DEFAULT_RECORD_DIR,
                           help="directory of saved Red engagement records")
     p_report.add_argument("--bssid", help="show one target radio")
@@ -213,8 +215,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             for error in refreshed["errors"]:
                 print("refresh warning: %s" % error, file=sys.stderr)
         try:
-            data = target_report.report_from_files(aps_path=args.aps, record_dir=args.record_dir,
-                                                   bssid=args.bssid)
+            data = target_report.report_from_files(
+                aps_path=args.aps, clients_path=args.clients,
+                record_dir=args.record_dir, bssid=args.bssid)
         except (OSError, ValueError) as exc:
             print("could not build target report: %s" % exc, file=sys.stderr)
             return 2

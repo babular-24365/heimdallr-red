@@ -18,7 +18,7 @@ Implemented in the CLI so far:
                 and saved per-run records
     report      combine observed AP properties with saved engagement outcomes
 
-Still to come: richer target intelligence and full Ulfberht integration.
+Still to come: full Ulfberht integration.
 
 Quick start (CLI, on the Ulfberht Pi)::
 

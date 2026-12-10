@@ -38,11 +38,12 @@ def _band(channel: object) -> str:
     return "unknown"
 
 
-def report_data(aps_data: object, records: list[dict], *, bssid: Optional[str] = None,
+def report_data(aps_data: object, records: list[dict], *, clients_data: object = None,
+                bssid: Optional[str] = None,
                 now: Optional[float] = None, invalid_records: int = 0) -> dict:
     """Aggregate AP observations and engagement records by exact BSSID."""
     stamp = time.time() if now is None else float(now)
-    observed = recon.recon_report(aps_data, {}, now=stamp).get("aps", [])
+    observed = recon.recon_report(aps_data, clients_data or {}, now=stamp).get("aps", [])
     target_filter = _mac(bssid) if bssid else None
     if bssid and target_filter is None:
         raise ValueError("BSSID must be a MAC address")
@@ -51,7 +52,7 @@ def report_data(aps_data: object, records: list[dict], *, bssid: Optional[str] =
     histories: dict[str, list[dict]] = defaultdict(list)
     for rec in records:
         target = _mac(rec.get("target_bssid") or rec.get("bssid"))
-        if not target or (target_filter and target != target_filter):
+        if not target:
             continue
         histories[target].append(rec)
 
@@ -59,14 +60,29 @@ def report_data(aps_data: object, records: list[dict], *, bssid: Optional[str] =
     if target_filter:
         targets &= {target_filter}
 
+    radio_history = {}
+    for radio_bssid, rows in histories.items():
+        radio_outcomes = Counter(str(row.get("verdict") or "unknown") for row in rows)
+        radio_history[radio_bssid] = {
+            "engagement_count": len(rows),
+            "outcomes": dict(sorted(radio_outcomes.items())),
+            "reaction_observed": True if radio_outcomes.get("landed", 0) else False,
+        }
+
     radios_by_ssid: dict[str, list[dict]] = defaultdict(list)
     for ap in observed:
         ssid = ap.get("ssid")
         if isinstance(ssid, str) and ssid and ssid not in ("(hidden)", "(unknown)"):
-            radios_by_ssid[ssid].append({
+            radio = {
                 "bssid": ap["bssid"], "channel": ap.get("channel"),
                 "band": _band(ap.get("channel")), "rssi": ap.get("rssi"),
-            })
+                "security": ap.get("security"), "pmf": _pmf(ap.get("pmf")),
+                "last_observed_age_seconds": ap.get("age_seconds"),
+            }
+            radio.update(radio_history.get(ap["bssid"], {
+                "engagement_count": 0, "outcomes": {}, "reaction_observed": None,
+            }))
+            radios_by_ssid[ssid].append(radio)
 
     result = []
     for mac in sorted(targets):
@@ -76,6 +92,38 @@ def report_data(aps_data: object, records: list[dict], *, bssid: Optional[str] =
         history = sorted(histories[mac], key=lambda r: (
             r.get("ts") if isinstance(r.get("ts"), (int, float)) else 0))
         outcomes = Counter(str(r.get("verdict") or "unknown") for r in history)
+        clients_last_observed = ap.get("clients_last_observed", [])
+        client_history: dict[str, list[dict]] = defaultdict(list)
+        broadcast_history = []
+        for run in history:
+            client = _mac(run.get("client"))
+            if run.get("broadcast"):
+                broadcast_history.append(run)
+            elif client:
+                client_history[client].append(run)
+        known_clients = {item.get("mac"): item for item in clients_last_observed}
+        client_summaries = []
+        for client_mac in sorted(set(known_clients) | set(client_history)):
+            rows = client_history.get(client_mac, [])
+            client_outcomes = Counter(str(row.get("verdict") or "unknown") for row in rows)
+            seen = known_clients.get(client_mac, {})
+            client_summaries.append({
+                "mac": client_mac,
+                "last_observed_age_seconds": seen.get("age_seconds"),
+                "last_observed_rssi": seen.get("rssi"),
+                "engagement_count": len(rows),
+                "outcomes": dict(sorted(client_outcomes.items())),
+                "harvests": sum(
+                    int(row.get("harvests") or 0) for row in rows
+                    if isinstance(row.get("harvests"), (int, float))),
+                "engagements": [{
+                    "id": row.get("engagement_id"), "ts": row.get("ts"),
+                    "verdict": row.get("verdict"), "count": row.get("count"),
+                    "true_count": row.get("true_count"), "harvests": row.get("harvests"),
+                } for row in rows],
+            })
+        broadcast_outcomes = Counter(str(row.get("verdict") or "unknown")
+                                     for row in broadcast_history)
         last = history[-1] if history else None
         reaction_observed = True if outcomes.get("landed", 0) else (False if history else None)
         sibling_radios = radios_by_ssid.get(ssid, []) if ssid else []
@@ -92,6 +140,12 @@ def report_data(aps_data: object, records: list[dict], *, bssid: Optional[str] =
             "outcomes": dict(sorted(outcomes.items())),
             "reaction_observed": reaction_observed,
             "same_ssid_radios_observed": sibling_radios,
+            "clients_last_observed": clients_last_observed,
+            "client_history": client_summaries,
+            "broadcast_history": {
+                "engagement_count": len(broadcast_history),
+                "outcomes": dict(sorted(broadcast_outcomes.items())),
+            },
             "engagements": [{
                 "id": r.get("engagement_id"), "ts": r.get("ts"),
                 "client": r.get("client"), "broadcast": bool(r.get("broadcast")),
@@ -104,17 +158,23 @@ def report_data(aps_data: object, records: list[dict], *, bssid: Optional[str] =
     return {
         "generated_at": stamp,
         "target_count": len(result),
-        "engagement_records": sum(len(rows) for rows in histories.values()),
+        "engagement_records": sum(len(histories.get(target, [])) for target in targets),
         "invalid_records": invalid_records,
         "targets": result,
     }
 
 
-def report_from_files(*, aps_path: str = recon.APS_FILE, record_dir: str = "engagements",
+def report_from_files(*, aps_path: str = recon.APS_FILE,
+                      clients_path: str = recon.CLIENTS_FILE, record_dir: str = "engagements",
                       bssid: Optional[str] = None,
                       clock: Callable[[], float] = time.time) -> dict:
     with open(aps_path, "r", encoding="utf-8") as fh:
         aps_data = json.load(fh)
+    try:
+        with open(clients_path, "r", encoding="utf-8") as fh:
+            clients_data = json.load(fh)
+    except FileNotFoundError:
+        clients_data = {}
     records = []
     invalid = 0
     if os.path.isdir(record_dir):
@@ -130,7 +190,8 @@ def report_from_files(*, aps_path: str = recon.APS_FILE, record_dir: str = "enga
                     invalid += 1
             except (OSError, ValueError):
                 invalid += 1
-    return report_data(aps_data, records, bssid=bssid, now=clock(), invalid_records=invalid)
+    return report_data(aps_data, records, clients_data=clients_data, bssid=bssid,
+                       now=clock(), invalid_records=invalid)
 
 
 def refresh_records(*, record_dir: str = "engagements", bssid: Optional[str] = None,
@@ -219,9 +280,26 @@ def render_text(report: dict) -> str:
         if len(radios) > 1:
             lines.append("  Other radios observed with this SSID:")
             for radio in radios:
-                lines.append("    %s | ch %s (%s) | RSSI %s" % (
+                lines.append("    %s | ch %s (%s) | %s | PMF %s | RSSI %s | runs %s (%s)" % (
                     radio["bssid"], radio.get("channel") or "?", radio.get("band"),
-                    radio.get("rssi", "?")))
+                    radio.get("security") or "unknown", radio.get("pmf") or "unknown",
+                    radio.get("rssi", "?"), radio.get("engagement_count", 0),
+                    ", ".join("%s %s" % pair for pair in radio.get("outcomes", {}).items()) or "none"))
+        if item.get("client_history"):
+            lines.append("  Directed client history (last-observed data may be stale):")
+            for client in item["client_history"]:
+                lines.append("    %s | last seen %s | directed runs %s (%s) | harvests during runs %s" % (
+                    client.get("mac"),
+                    ("%ss ago" % client["last_observed_age_seconds"])
+                    if isinstance(client.get("last_observed_age_seconds"), int) else "unknown",
+                    client.get("engagement_count", 0),
+                    ", ".join("%s %s" % pair for pair in client.get("outcomes", {}).items()) or "none",
+                    client.get("harvests", 0)))
+        broadcast = item.get("broadcast_history") or {}
+        if broadcast.get("engagement_count"):
+            lines.append("  Broadcast runs: %s (%s)" % (
+                broadcast["engagement_count"],
+                ", ".join("%s %s" % pair for pair in broadcast.get("outcomes", {}).items())))
         for run in item.get("engagements") or []:
             when = datetime.fromtimestamp(run["ts"]).astimezone().strftime("%Y-%m-%d %H:%M:%S") \
                 if isinstance(run.get("ts"), (int, float)) else "time unknown"

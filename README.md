@@ -57,10 +57,11 @@ available.
 
 ## Target report
 
-`sudo python3 -m heimdallr_ops report` combines the bridge's current AP observations with saved Red
-engagement records. It summarizes PMF, engagement outcomes, reactions observed, and other observed
-radios advertising the same SSID. Shared SSID is reported as an observation; it does not establish
-that a client roamed between radios. Use `--bssid` for one radio or `--json` for structured output.
+`sudo python3 -m heimdallr_ops report` combines the bridge's AP and client observations with saved
+Red engagement records. It summarizes PMF, per-radio outcomes, directed client history, and broadcast
+runs. Client data is last-observed history, not proof of current association. Radios advertising the
+same SSID are listed as observations; this does not establish that a client roamed between them. Use
+`--bssid` for one radio or `--json` for structured output.
 Add `--refresh` to reassess saved runs against the bridge logs currently available and update their
 saved records before printing. Older log lines that have rotated out cannot be reconstructed.
 
