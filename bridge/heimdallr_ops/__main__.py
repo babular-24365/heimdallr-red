@@ -78,6 +78,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("focus released")
         return 0
 
+    if args.cmd == "recon":
+        try:
+            report = recon.report_from_files(aps_path=args.aps, clients_path=args.clients,
+                                             bssid=args.bssid)
+        except (OSError, ValueError) as exc:
+            print("could not read recon data: %s" % exc, file=sys.stderr)
+            return 2
+        print(json.dumps(report, indent=2) if args.json else recon.render_text(report))
+        return 0
+
     eng = ActiveEngagement.from_params(args.id, bssid=args.bssid, channel=args.channel)
 
     if args.cmd == "focus":
@@ -93,16 +103,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         report = reader.assess(eng, frames_path=args.frames, findings_path=args.findings,
                                sidecar_path=args.sidecar)
         print(json.dumps(report, indent=2))
-        return 0
-
-    if args.cmd == "recon":
-        try:
-            report = recon.report_from_files(aps_path=args.aps, clients_path=args.clients,
-                                             bssid=args.bssid)
-        except (OSError, ValueError) as exc:
-            print("could not read recon data: %s" % exc, file=sys.stderr)
-            return 2
-        print(json.dumps(report, indent=2) if args.json else recon.render_text(report))
         return 0
 
     if args.cmd == "engage":
