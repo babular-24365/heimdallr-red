@@ -141,8 +141,10 @@ def _in_window(record: dict, since: Optional[float], *, timestamp: str = "ts") -
     if since is None:
         return True
     ts = record.get(timestamp)
-    if timestamp != "ts" and ts is None:
-        ts = record.get("ts")  # older bridge summary compatibility
+    if timestamp == "rx_ts" and ts is None:
+        ts = record.get("ts")  # older bridge frame-log compatibility
+    elif timestamp != "ts" and ts is None:
+        ts = record.get("ts")
     return isinstance(ts, (int, float)) and not isinstance(ts, bool) and ts >= since
 
 
@@ -208,7 +210,8 @@ def assess(engagement: ActiveEngagement,
     files once — call it after an engagement, or poll it during one.
     """
     scoped_frames = [r for r in iter_jsonl(frames_path)
-                     if r.get("t") == "df" and _in_window(r, since) and in_scope(r, engagement)]
+                     if r.get("t") == "df" and _in_window(r, since, timestamp="rx_ts")
+                     and in_scope(r, engagement)]
     summary = ops_mode.run(scoped_frames, engagement,
                            sidecar_path=sidecar_path or engagement.sidecar_path())
     scan = scan_findings(iter_jsonl(findings_path), engagement, since=since)

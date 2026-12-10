@@ -154,6 +154,23 @@ def test_assess_ignores_records_before_engagement_window(tmp_path):
     assert report["window_start"] == run_start
 
 
+def test_assess_uses_bridge_receive_time_when_sensor_clock_lags(tmp_path):
+    frames = tmp_path / "frames.jsonl"
+    findings = tmp_path / "findings.jsonl"
+    run_start = 1796927015.5565758
+    captured_during_run = _df(count=21)
+    captured_during_run.update(ts=1796926958.942, rx_ts=1796927015.96)
+    _write_jsonl(frames, [captured_during_run])
+    findings.write_text("")
+
+    report = reader.assess(_eng(), frames_path=str(frames), findings_path=str(findings),
+                           sidecar_path=str(tmp_path / "sc.jsonl"), since=run_start)
+
+    assert report["verdict"] == "no-op"
+    assert report["true_count"] == 21
+    assert report["target_deauths_live"] == 21
+
+
 def test_scan_findings_ignores_delayed_summary_for_flood_before_window():
     run_start = 1796927015.5565758
     delayed_old_flood = {
