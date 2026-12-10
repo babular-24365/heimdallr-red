@@ -150,6 +150,7 @@ def report_data(aps_data: object, records: list[dict], *, clients_data: object =
                 "id": r.get("engagement_id"), "ts": r.get("ts"),
                 "client": r.get("client"), "broadcast": bool(r.get("broadcast")),
                 "mode": r.get("mode"), "count": r.get("count"),
+                "reconnect_channel": r.get("reconnect_channel"),
                 "fired": r.get("fired"), "verdict": r.get("verdict"),
                 "true_count": r.get("true_count"), "harvests": r.get("harvests"),
             } for r in history],
@@ -304,7 +305,10 @@ def render_text(report: dict) -> str:
             when = datetime.fromtimestamp(run["ts"]).astimezone().strftime("%Y-%m-%d %H:%M:%S") \
                 if isinstance(run.get("ts"), (int, float)) else "time unknown"
             scope = "broadcast" if run.get("broadcast") else (run.get("client") or "no client")
-            lines.append("  %s | %s | %s | %s x%s | observed %s frames | harvests %s" % (
+            reconnect_note = (" | reconnect listen ch %s" % run["reconnect_channel"]
+                              if run.get("reconnect_channel") is not None else "")
+            lines.append("  %s | %s | %s | %s x%s%s | observed %s frames | harvests %s" % (
                 run.get("id") or "(unnamed)", when, scope, run.get("mode") or "?",
-                run.get("count", "?"), run.get("true_count", "?"), run.get("harvests", "?")))
+                run.get("count", "?"), reconnect_note,
+                run.get("true_count", "?"), run.get("harvests", "?")))
     return "\n".join(lines)

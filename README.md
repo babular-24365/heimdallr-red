@@ -55,6 +55,11 @@ or fires. Client observations are historical; they do not prove current associat
 `--bssid`/`--ssid`, `--client`/`--broadcast`, `--count`, `--adapter`, and `--iface` options remain
 available.
 
+For a reconnect on a different radio channel, `--reconnect-channel <channel>` keeps the sensor on
+the target channel while firing, then retunes it to the reconnect channel during the dwell. This
+allows the bridge to observe a client reassociation on a sibling radio without missing the attack
+frames on the target channel.
+
 ## Target report
 
 `sudo python3 -m heimdallr_ops report` combines the bridge's AP and client observations with saved

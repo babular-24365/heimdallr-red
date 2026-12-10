@@ -159,7 +159,8 @@ def resolve_ssid_targets(ssid: str, aps_path: str = APS_FILE) -> List[dict]:
 # --------------------------------------------------------------------------- validation
 
 def validate(engagement: ActiveEngagement, client: Optional[str], *, mode: str,
-             count: int, iface: Optional[str], broadcast: bool = False) -> List[str]:
+             count: int, iface: Optional[str], broadcast: bool = False,
+             reconnect_channel: Optional[int] = None) -> List[str]:
     """Blocking problems with an engagement request, as operator-readable strings.
     Empty list = good to go. These are hygiene checks, not a scope allowlist (D4)."""
     errors: List[str] = []
@@ -172,6 +173,12 @@ def validate(engagement: ActiveEngagement, client: Optional[str], *, mode: str,
         errors.append("a target BSSID is required (--bssid, aa:bb:cc:dd:ee:ff)")
     if not reader._valid_channel(engagement.channel):
         errors.append("a valid channel is required (--channel, 1-14 or 32-177)")
+    if reconnect_channel is not None and not reader._valid_channel(reconnect_channel):
+        errors.append("reconnect channel must be valid (1-14 or 32-177)")
+    elif reconnect_channel == engagement.channel:
+        errors.append("reconnect channel must differ from the target channel")
+    if reconnect_channel is not None and mode == "playbook":
+        errors.append("--reconnect-channel is only available in auto or manual mode")
     if mode != "playbook":
         if broadcast and client:
             errors.append("choose either --client <MAC> or --broadcast, not both")
@@ -197,7 +204,8 @@ def validate(engagement: ActiveEngagement, client: Optional[str], *, mode: str,
 
 def confirmation_text(engagement: ActiveEngagement, ssid: Optional[str], client: Optional[str],
                       *, mode: str, count: int, iface: str, broadcast: bool = False,
-                      adapter: Optional[str] = None) -> str:
+                      adapter: Optional[str] = None,
+                      reconnect_channel: Optional[int] = None) -> str:
     """The warn + confirm prompt. The SSID line is the guard: the operator reads the
     familiar network name and aborts if it is a wrong target (D4)."""
     name = ssid if ssid else "(unknown — not yet heard by the sensor)"
@@ -223,6 +231,8 @@ def confirmation_text(engagement: ActiveEngagement, ssid: Optional[str], client:
             lines.append("  client      : %s" % (client or "?"))
     lines.append("  attack      : %s" % attack)
     lines.append("  mode        : %s" % how)
+    if reconnect_channel is not None:
+        lines.append("  sensor      : switch to ch %d after firing to observe reconnect" % reconnect_channel)
     lines.append("  ! This injects deauth frames. Confirm the SSID above before proceeding.")
     return "\n".join(lines)
 
@@ -288,7 +298,8 @@ def build_playbook(engagement: ActiveEngagement, *, name: Optional[str] = None) 
 
 def engagement_record(engagement: ActiveEngagement, report: dict, *, mode: str,
                       ssid: Optional[str], client: Optional[str], broadcast: bool, count: int,
-                      fired: bool, clock: Callable[[], float] = time.time) -> dict:
+                      fired: bool, reconnect_channel: Optional[int] = None,
+                      clock: Callable[[], float] = time.time) -> dict:
     """The structured result Red keeps for its target-intelligence layer (D5)."""
     return {
         "engagement_id": engagement.engagement_id,
@@ -300,6 +311,7 @@ def engagement_record(engagement: ActiveEngagement, report: dict, *, mode: str,
         "client": client,
         "broadcast": broadcast,
         "count": count,
+        "reconnect_channel": reconnect_channel,
         "fired": fired,
         "verdict": report.get("verdict"),
         "true_count": report.get("true_count"),
@@ -325,6 +337,7 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
                    mode: str = "auto", broadcast: bool = False,
                    count: int = DEFAULT_COUNT, iface: str = DEFAULT_IFACE,
                    adapter: Optional[str] = None,
+                   reconnect_channel: Optional[int] = None,
                    dwell_s: float = DEFAULT_DWELL_S, fire_secs: int = DEFAULT_FIRE_SECS,
                    assume_yes: bool = False,
                    aps_path: str = APS_FILE, focus_path: str = reader.FOCUS_REQUEST,
@@ -342,7 +355,8 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
     The seams ``confirm`` / ``fire`` / ``prompt_fire`` / ``sleep`` are injectable so the
     flow is testable without hardware; their defaults do the real thing.
     """
-    errors = validate(engagement, client, mode=mode, count=count, iface=iface, broadcast=broadcast)
+    errors = validate(engagement, client, mode=mode, count=count, iface=iface,
+                      broadcast=broadcast, reconnect_channel=reconnect_channel)
     if errors:
         for e in errors:
             out("error: %s" % e)
@@ -372,7 +386,8 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
 
     # --- auto / manual: confirm, then fire ---
     out(confirmation_text(engagement, ssid, client, mode=mode, count=count, iface=iface,
-                          broadcast=broadcast, adapter=adapter))
+                          broadcast=broadcast, adapter=adapter,
+                          reconnect_channel=reconnect_channel))
     approved = True if assume_yes else (confirm or _ask_confirm)(
         "proceed with this engagement? [y/N]: ")
     if not approved:
@@ -393,6 +408,15 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
     fire_failure = None
     run_started_at = None
     focus_requested = False
+
+    def focus_reconnect_channel() -> None:
+        if reconnect_channel is None or reconnect_channel == engagement.channel:
+            return
+        reconnect_focus = ActiveEngagement.from_params(
+            engagement.engagement_id, channel=reconnect_channel)
+        reader.request_focus(reconnect_focus, path=focus_path)
+        out("sensor switched to channel %d to observe the reconnect..." % reconnect_channel)
+
     try:
         reader.request_focus(engagement, path=focus_path)
         focus_requested = True
@@ -419,6 +443,7 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
                 }
             else:
                 fired = True
+                focus_reconnect_channel()
                 out("attack command succeeded; dwelling %ss for the reconnect..." % int(dwell_s))
                 sleep(dwell_s)
                 report = reader.assess(engagement, frames_path=frames_path,
@@ -427,6 +452,7 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
             (prompt_fire or _prompt_manual_fire)(engagement, client, count, broadcast)
             fired = True
             run_started_at = clock()
+            focus_reconnect_channel()
             out("dwelling %ss for the reconnect..." % int(dwell_s))
             sleep(dwell_s)
             report = reader.assess(engagement, frames_path=frames_path,
@@ -446,7 +472,8 @@ def run_engagement(engagement: ActiveEngagement, client: Optional[str] = None, *
                     out("warning: %s" % exc)
 
     record = engagement_record(engagement, report, mode=mode, ssid=ssid, client=client,
-                               broadcast=broadcast, count=count, fired=fired)
+                               broadcast=broadcast, count=count, fired=fired,
+                               reconnect_channel=reconnect_channel)
     record_path = write_record(record, record_dir)
     out(json.dumps(report, indent=2))
     out("verdict: %s  (recorded: %s)" % (report.get("verdict"), record_path))
