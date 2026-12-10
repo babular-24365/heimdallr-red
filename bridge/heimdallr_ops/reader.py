@@ -131,11 +131,18 @@ def in_scope(record: dict, engagement: ActiveEngagement) -> bool:
     return target in (_mac(record.get("bssid")), _mac(record.get("src")), _mac(record.get("target")))
 
 
-def _in_window(record: dict, since: Optional[float]) -> bool:
-    """Keep only timestamped records observed at or after this run's start."""
+def _in_window(record: dict, since: Optional[float], *, timestamp: str = "ts") -> bool:
+    """Keep records whose event time is at or after this run's start.
+
+    Blue can write an ended flood summary well after its frames were observed. Those
+    summaries carry ``started`` for the event time, so callers should use it instead
+    of the later write timestamp when deciding which engagement owns the event.
+    """
     if since is None:
         return True
-    ts = record.get("ts")
+    ts = record.get(timestamp)
+    if timestamp != "ts" and ts is None:
+        ts = record.get("ts")  # older bridge summary compatibility
     return isinstance(ts, (int, float)) and not isinstance(ts, bool) and ts >= since
 
 
@@ -148,7 +155,8 @@ def scan_findings(records: Iterable[dict], engagement: ActiveEngagement,
     floods = 0
     flood_summaries: list[dict] = []
     for r in records:
-        if not _in_window(r, since) or not in_scope(r, engagement):
+        event_time = "started" if r.get("detector") == FLOOD_DETECTOR and r.get("ended") else "ts"
+        if not _in_window(r, since, timestamp=event_time) or not in_scope(r, engagement):
             continue
         detector = r.get("detector")
         if detector == HARVEST_DETECTOR:

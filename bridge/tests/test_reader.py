@@ -154,6 +154,19 @@ def test_assess_ignores_records_before_engagement_window(tmp_path):
     assert report["window_start"] == run_start
 
 
+def test_scan_findings_ignores_delayed_summary_for_flood_before_window():
+    run_start = 1796927015.5565758
+    delayed_old_flood = {
+        "detector": "deauth_flood", "bssid": TARGET, "ended": True, "frames": 320,
+        "started": 1796926958.942, "ts": 1796927062.963,
+    }
+
+    scan = reader.scan_findings([delayed_old_flood], _eng(), since=run_start)
+
+    assert scan["flood_summaries"] == []
+    assert scan["floods"] == 0
+
+
 def test_assess_2ghz_no_op_has_no_note(tmp_path):
     # On 2.4 GHz a no-reaction flood is a confident PMF-held (no 20 MHz caveat).
     frames = tmp_path / "frames.jsonl"
