@@ -10,9 +10,10 @@ onboard radio can't gather while it's transmitting or carrying the uplink.
 Where Heimdallr (Blue) answers *"who is attacking me?"*, Heimdallr Red answers *"is my attack working,
 and where should I aim next?"* Same hardware, same telemetry stream, opposite meaning.
 
-> **Status: exploratory.** Nothing is built yet. This repo currently holds the design
-> ([docs/OVERWATCH.md](docs/OVERWATCH.md)) and a bridge scaffold. See the design doc's phased plan for
-> what to build first.
+> **Status: proof of concept in progress.** The Red-side `ops engage` CLI and passive `ops recon` inventory
+> are being developed here. Recon reads Blue's learned AP/client snapshots and labels clients by last
+> observation; it does not scan or transmit. See [docs/ENGAGEMENT-LAYER.md](docs/ENGAGEMENT-LAYER.md) for the
+> agreed workflow and phase order.
 
 ## Authorization
 

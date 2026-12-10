@@ -19,7 +19,22 @@ heimdallr_ops/
   edition.py      detect the Ulfberht edition (/etc/ragnar-edition, GET /api/edition)
   engagement.py   learn the active engagement's id / BSSID / channel; name the sidecar
   ops_mode.py     relabel + classify frames, write data/engagements/<id>.overwatch.jsonl
+  recon.py        read-only view of Blue's learned APs and clients
 ```
+
+## Passive recon
+
+On the Ulfberht Pi, review what Blue has observed:
+
+```bash
+python3 -m heimdallr_ops recon
+python3 -m heimdallr_ops recon --bssid aa:bb:cc:dd:ee:ff
+python3 -m heimdallr_ops recon --json
+```
+
+The command reads Blue's existing `aps.json` and `clients.json` snapshots. It does not trigger a scan,
+modify the bridge, or start an engagement. Client entries are labeled as last observed; they do not
+confirm current association. Use `--aps` and `--clients` to read alternate snapshot files.
 
 ## What's intentionally not here
 

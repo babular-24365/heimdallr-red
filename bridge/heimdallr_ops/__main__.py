@@ -15,7 +15,7 @@ import json
 import sys
 from typing import List, Optional
 
-from . import __version__, reader
+from . import __version__, engage, reader, recon
 from .engagement import ActiveEngagement
 
 
@@ -45,6 +45,32 @@ def main(argv: Optional[List[str]] = None) -> int:
     pa.add_argument("--findings", default=reader.FINDINGS_LOG)
     pa.add_argument("--sidecar", help="override the overwatch sidecar path")
 
+    p_recon = sub.add_parser("recon", help="show Heimdallr's passive AP/client inventory")
+    p_recon.add_argument("--aps", default=recon.APS_FILE, help="Blue bridge AP snapshot JSON")
+    p_recon.add_argument("--clients", default=recon.CLIENTS_FILE,
+                         help="Blue bridge client snapshot JSON")
+    p_recon.add_argument("--bssid", help="show one AP and clients last observed on it")
+    p_recon.add_argument("--json", action="store_true", help="print the inventory as JSON")
+
+    pe = sub.add_parser("engage", help="run one engagement end to end (pin, fire, assess, record)")
+    _add_engagement(pe)
+    pe.add_argument("--client", help="target client/endpoint MAC (aireplay -c); directed shot")
+    pe.add_argument("--broadcast", action="store_true",
+                    help="target the whole network's clients (aireplay -a alone); higher collateral")
+    pe.add_argument("--mode", choices=engage.MODES, default="auto",
+                    help="auto = Red fires; manual = you fire; playbook = emit a Ragnar playbook")
+    pe.add_argument("--count", type=int, default=engage.DEFAULT_COUNT,
+                    help="deauth bursts (0 = continuous; cap %d)" % engage.MAX_COUNT)
+    pe.add_argument("--iface", default=engage.DEFAULT_IFACE, help="monitor interface for auto mode")
+    pe.add_argument("--dwell", type=float, default=engage.DEFAULT_DWELL_S,
+                    help="seconds to wait after firing for the reconnect + harvest")
+    pe.add_argument("--fire-secs", type=int, default=engage.DEFAULT_FIRE_SECS, dest="fire_secs",
+                    help="duration of a continuous (count 0) burst before it is stopped")
+    pe.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
+    pe.add_argument("--record-dir", default=engage.DEFAULT_RECORD_DIR, dest="record_dir",
+                    help="where to write the engagement record")
+    pe.add_argument("--playbook-out", dest="playbook_out", help="playbook mode output path")
+
     args = ap.parse_args(argv)
 
     if args.cmd == "release":
@@ -68,6 +94,23 @@ def main(argv: Optional[List[str]] = None) -> int:
                                sidecar_path=args.sidecar)
         print(json.dumps(report, indent=2))
         return 0
+
+    if args.cmd == "recon":
+        try:
+            report = recon.report_from_files(aps_path=args.aps, clients_path=args.clients,
+                                             bssid=args.bssid)
+        except (OSError, ValueError) as exc:
+            print("could not read recon data: %s" % exc, file=sys.stderr)
+            return 2
+        print(json.dumps(report, indent=2) if args.json else recon.render_text(report))
+        return 0
+
+    if args.cmd == "engage":
+        result = engage.run_engagement(
+            eng, client=args.client, broadcast=args.broadcast, mode=args.mode, count=args.count,
+            iface=args.iface, dwell_s=args.dwell, fire_secs=args.fire_secs, assume_yes=args.yes,
+            record_dir=args.record_dir, playbook_out=args.playbook_out)
+        return {"invalid": 2, "aborted": 1}.get(result["status"], 0)
 
     return 1
 
