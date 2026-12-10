@@ -25,6 +25,24 @@ def _add_engagement(p: argparse.ArgumentParser) -> None:
     p.add_argument("--channel", type=int, help="target channel (1-14 or 32-177)")
 
 
+def _choose_ssid_radio(matches: list[dict]) -> Optional[dict]:
+    print("This SSID is present on multiple AP radios; choose one BSSID/channel:")
+    for index, ap in enumerate(matches, 1):
+        print("  %d) %s  ch %s  RSSI %s" % (
+            index, ap["bssid"], ap.get("channel") or "?", ap.get("rssi", "?")))
+    try:
+        answer = input("radio number (or q to cancel): ").strip().lower()
+    except EOFError:
+        answer = "q"
+    if answer == "q":
+        print("selection cancelled")
+        return None
+    if not answer.isdigit() or not 1 <= int(answer) <= len(matches):
+        print("invalid radio selection")
+        return None
+    return matches[int(answer) - 1]
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="heimdallr_ops",
                                  description="Overwatch consumer for the Heimdallr bridge")
@@ -54,6 +72,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     pe = sub.add_parser("engage", help="run one engagement end to end (pin, fire, assess, record)")
     _add_engagement(pe)
+    pe.add_argument("--ssid", help="select a learned network name instead of --bssid")
+    pe.add_argument("--aps", default=engage.APS_FILE, help="Blue bridge AP snapshot JSON")
     pe.add_argument("--client", help="target client/endpoint MAC (aireplay -c); directed shot")
     pe.add_argument("--broadcast", action="store_true",
                     help="target the whole network's clients (aireplay -a alone); higher collateral")
@@ -88,6 +108,42 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(json.dumps(report, indent=2) if args.json else recon.render_text(report))
         return 0
 
+    if args.cmd == "engage":
+        if args.ssid and args.bssid:
+            print("error: choose either --ssid or --bssid", file=sys.stderr)
+            return 2
+        if args.ssid:
+            try:
+                matches = engage.resolve_ssid_targets(args.ssid, aps_path=args.aps)
+            except (OSError, ValueError) as exc:
+                print("could not resolve SSID from AP observations: %s" % exc, file=sys.stderr)
+                return 2
+            if args.channel is not None:
+                matches = [ap for ap in matches if ap.get("channel") == args.channel]
+            if not matches:
+                suffix = " on channel %s" % args.channel if args.channel is not None else ""
+                print("error: no AP radio found for SSID %r%s; use recon to review observed APs" % (
+                    args.ssid, suffix), file=sys.stderr)
+                return 2
+            selected = matches[0] if len(matches) == 1 else _choose_ssid_radio(matches)
+            if selected is None:
+                return 1
+            args.bssid = selected["bssid"]
+            args.channel = selected.get("channel")
+        elif not args.bssid:
+            print("error: provide one AP target with --bssid or --ssid", file=sys.stderr)
+            return 2
+        if args.channel is None:
+            print("error: a target channel is required (or resolve it with --ssid)", file=sys.stderr)
+            return 2
+
+        eng = ActiveEngagement.from_params(args.id, bssid=args.bssid, channel=args.channel)
+        result = engage.run_engagement(
+            eng, client=args.client, broadcast=args.broadcast, mode=args.mode, count=args.count,
+            iface=args.iface, dwell_s=args.dwell, fire_secs=args.fire_secs, assume_yes=args.yes,
+            aps_path=args.aps, record_dir=args.record_dir, playbook_out=args.playbook_out)
+        return {"invalid": 2, "aborted": 1}.get(result["status"], 0)
+
     eng = ActiveEngagement.from_params(args.id, bssid=args.bssid, channel=args.channel)
 
     if args.cmd == "focus":
@@ -104,13 +160,6 @@ def main(argv: Optional[List[str]] = None) -> int:
                                sidecar_path=args.sidecar)
         print(json.dumps(report, indent=2))
         return 0
-
-    if args.cmd == "engage":
-        result = engage.run_engagement(
-            eng, client=args.client, broadcast=args.broadcast, mode=args.mode, count=args.count,
-            iface=args.iface, dwell_s=args.dwell, fire_secs=args.fire_secs, assume_yes=args.yes,
-            record_dir=args.record_dir, playbook_out=args.playbook_out)
-        return {"invalid": 2, "aborted": 1}.get(result["status"], 0)
 
     return 1
 

@@ -112,8 +112,10 @@ thing.
   Red warns and requires an explicit confirmation before firing. The
   confirm **resolves the target BSSID to its broadcast SSID** (from the sensor's learned APs) and shows it,
   so the operator sees the familiar network name and catches a wrong target themselves — the
-  guard is human recognition, not a hard-coded list. Targeting mirrors aireplay's `-a`/`-c`: `--bssid`
-  names the network/AP, and you choose exactly one of `--client <MAC>` (directed at one endpoint) or
+  guard is human recognition, not a hard-coded list. `ops engage` accepts either `--bssid` or an exact
+  observed `--ssid`; when an SSID matches multiple AP radios, the operator chooses the BSSID/channel.
+  Targeting mirrors aireplay's `-a`/`-c`: the selected AP radio is the `-a` target, and you choose exactly
+  one of `--client <MAC>` (directed at one endpoint) or
   `--broadcast` (the whole network's clients, flagged as higher-collateral in the confirm) — never a silent
   broadcast by omission. Count caps apply as attack hygiene. Runtime observations may show any SSID the
   sensor has learned; the displayed name comes from the selected BSSID's observed record.

@@ -6,7 +6,8 @@ the attack in the chosen mode, read the Overwatch verdict, and record the result
 It turns the manual pin -> fire -> dwell -> assess -> release dance into one command.
 
 Targeting mirrors ``aireplay-ng``'s ``-a`` / ``-c`` (docs/ENGAGEMENT-LAYER.md D4):
-  * ``--bssid``  = the AP / wireless network (aireplay ``-a``). Always required.
+  * ``--bssid`` or ``--ssid`` = select one AP radio (aireplay ``-a``). An SSID that
+    maps to multiple radios requires an explicit operator choice.
   * ``--client`` = one specific client/endpoint on it (aireplay ``-c``). Directed shot.
   * ``--broadcast`` = the whole network's clients (aireplay with ``-a`` alone). Higher
     collateral, flagged loudly in the confirm. You pick exactly one of client/broadcast;
@@ -105,6 +106,32 @@ def resolve_ssid(bssid: str, aps_path: str = APS_FILE) -> Optional[str]:
             ssid = ap.get("ssid")
             return ssid if isinstance(ssid, str) and ssid else None
     return None
+
+
+def resolve_ssid_targets(ssid: str, aps_path: str = APS_FILE) -> List[dict]:
+    """Return AP radios matching an exact observed SSID.
+
+    Multiple radios can advertise the same SSID. Return each radio separately so
+    the CLI can require the operator to choose one BSSID/channel rather than silently
+    selecting a band or treating one SSID as multiple simultaneous targets.
+    """
+    if not isinstance(ssid, str) or not ssid:
+        raise ValueError("a non-empty SSID is required")
+    with open(aps_path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    found = {}
+    for bssid, ap in _iter_ap_records(data):
+        if not bssid or not _MAC_RE.fullmatch(bssid) or ap.get("ssid") != ssid:
+            continue
+        found[bssid] = {
+            "bssid": bssid,
+            "ssid": ssid,
+            "channel": ap.get("ch"),
+            "rssi": ap.get("rssi"),
+            "last_seen": ap.get("last_seen"),
+        }
+    return sorted(found.values(), key=lambda ap: (
+        ap["channel"] if isinstance(ap["channel"], int) else 999, ap["bssid"]))
 
 
 # --------------------------------------------------------------------------- validation
