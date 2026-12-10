@@ -4,8 +4,8 @@ Reinterprets the Heimdallr XIAO sensor's management-frame stream as *attack
 telemetry* on the offensive (Ulfberht) edition of Ragnar, scoped to the active
 engagement, instead of as threat findings.
 
-See ../../docs/OVERWATCH.md for the design and its phased plan. Implemented so far
-(phases 2–3, no upstream Ragnar change needed):
+See ../../docs/OVERWATCH.md and ../../docs/ENGAGEMENT-LAYER.md for the design and phased plan.
+Implemented in the CLI so far:
 
     edition     detect the Ulfberht edition (``/etc/ragnar-edition`` / GET /api/edition)
     engagement  learn the active engagement's id, BSSID and channel; name the sidecar
@@ -13,8 +13,12 @@ See ../../docs/OVERWATCH.md for the design and its phased plan. Implemented so f
                 verdict, and write the per-run overwatch sidecar
     reader      drive the focus-request file; read the bridge's tagged logs into a
                 verdict report (the Red side of the agreed seam)
+    recon       guided target and client selection from the bridge's passive inventory
+    engage      guided engagement flow with adapter setup, count selection, assessment,
+                and saved per-run records
+    report      combine observed AP properties with saved engagement outcomes
 
-Still to come: the live Overwatch panel (phase 4) and the report section (phase 5).
+Still to come: richer target intelligence and full Ulfberht integration.
 
 Quick start (CLI, on the Ulfberht Pi)::
 
@@ -34,4 +38,4 @@ Or in code::
     print(report["verdict"])                      # "landed" | "no-op" | "no-signal"
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

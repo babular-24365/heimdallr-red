@@ -1,0 +1,173 @@
+"""Combine observed AP radios with Red's saved engagement history."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from collections import Counter, defaultdict
+from datetime import datetime
+from typing import Callable, Optional
+
+from . import recon
+
+_MAC_RE = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
+
+
+def _mac(value: object) -> Optional[str]:
+    if value is None:
+        return None
+    result = str(value).strip().lower()
+    return result if _MAC_RE.fullmatch(result) else None
+
+
+def _pmf(value: object) -> str:
+    if isinstance(value, bool):
+        return "required" if value else "off"
+    if isinstance(value, int):
+        return {0: "off", 1: "optional", 2: "required"}.get(value, str(value))
+    return str(value or "unknown")
+
+
+def _band(channel: object) -> str:
+    if isinstance(channel, int):
+        return "2.4 GHz" if channel <= 14 else "5 GHz"
+    return "unknown"
+
+
+def report_data(aps_data: object, records: list[dict], *, bssid: Optional[str] = None,
+                now: Optional[float] = None, invalid_records: int = 0) -> dict:
+    """Aggregate AP observations and engagement records by exact BSSID."""
+    stamp = time.time() if now is None else float(now)
+    observed = recon.recon_report(aps_data, {}, now=stamp).get("aps", [])
+    target_filter = _mac(bssid) if bssid else None
+    if bssid and target_filter is None:
+        raise ValueError("BSSID must be a MAC address")
+
+    ap_by_bssid = {ap["bssid"]: ap for ap in observed}
+    histories: dict[str, list[dict]] = defaultdict(list)
+    for rec in records:
+        target = _mac(rec.get("target_bssid") or rec.get("bssid"))
+        if not target or (target_filter and target != target_filter):
+            continue
+        histories[target].append(rec)
+
+    targets = set(ap_by_bssid) | set(histories)
+    if target_filter:
+        targets &= {target_filter}
+
+    radios_by_ssid: dict[str, list[dict]] = defaultdict(list)
+    for ap in observed:
+        ssid = ap.get("ssid")
+        if isinstance(ssid, str) and ssid and ssid not in ("(hidden)", "(unknown)"):
+            radios_by_ssid[ssid].append({
+                "bssid": ap["bssid"], "channel": ap.get("channel"),
+                "band": _band(ap.get("channel")), "rssi": ap.get("rssi"),
+            })
+
+    result = []
+    for mac in sorted(targets):
+        ap = ap_by_bssid.get(mac, {})
+        ssid = ap.get("ssid") or next((r.get("target_ssid") for r in histories[mac]
+                                       if r.get("target_ssid")), None)
+        history = sorted(histories[mac], key=lambda r: (
+            r.get("ts") if isinstance(r.get("ts"), (int, float)) else 0))
+        outcomes = Counter(str(r.get("verdict") or "unknown") for r in history)
+        last = history[-1] if history else None
+        reaction_observed = True if outcomes.get("landed", 0) else (False if history else None)
+        sibling_radios = radios_by_ssid.get(ssid, []) if ssid else []
+        result.append({
+            "bssid": mac,
+            "ssid": ssid or "(not observed)",
+            "channel": ap.get("channel") or (last.get("channel") if last else None),
+            "band": _band(ap.get("channel") or (last.get("channel") if last else None)),
+            "security": ap.get("security"),
+            "pmf": _pmf(ap.get("pmf")),
+            "last_observed_age_seconds": ap.get("age_seconds"),
+            "engagement_count": len(history),
+            "last_engagement_ts": last.get("ts") if last else None,
+            "outcomes": dict(sorted(outcomes.items())),
+            "reaction_observed": reaction_observed,
+            "same_ssid_radios_observed": sibling_radios,
+            "engagements": [{
+                "id": r.get("engagement_id"), "ts": r.get("ts"),
+                "client": r.get("client"), "broadcast": bool(r.get("broadcast")),
+                "mode": r.get("mode"), "count": r.get("count"),
+                "fired": r.get("fired"), "verdict": r.get("verdict"),
+                "true_count": r.get("true_count"), "harvests": r.get("harvests"),
+            } for r in history],
+        })
+
+    return {
+        "generated_at": stamp,
+        "target_count": len(result),
+        "engagement_records": sum(len(rows) for rows in histories.values()),
+        "invalid_records": invalid_records,
+        "targets": result,
+    }
+
+
+def report_from_files(*, aps_path: str = recon.APS_FILE, record_dir: str = "engagements",
+                      bssid: Optional[str] = None,
+                      clock: Callable[[], float] = time.time) -> dict:
+    with open(aps_path, "r", encoding="utf-8") as fh:
+        aps_data = json.load(fh)
+    records = []
+    invalid = 0
+    if os.path.isdir(record_dir):
+        for name in sorted(os.listdir(record_dir)):
+            if not name.endswith(".json"):
+                continue
+            try:
+                with open(os.path.join(record_dir, name), "r", encoding="utf-8") as fh:
+                    value = json.load(fh)
+                if isinstance(value, dict):
+                    records.append(value)
+                else:
+                    invalid += 1
+            except (OSError, ValueError):
+                invalid += 1
+    return report_data(aps_data, records, bssid=bssid, now=clock(), invalid_records=invalid)
+
+
+def render_text(report: dict) -> str:
+    lines = ["Red target report", "Engagement outcomes are observed results, not guarantees about future attempts."]
+    lines.append("Targets: %d | saved engagements: %d | unreadable records: %d" % (
+        report.get("target_count", 0), report.get("engagement_records", 0),
+        report.get("invalid_records", 0)))
+    targets = report.get("targets") or []
+    if not targets:
+        lines.append("No matching AP observations or engagement records.")
+        return "\n".join(lines)
+    for item in targets:
+        lines.extend([
+            "",
+            "%s | %s | ch %s (%s)" % (item["ssid"], item["bssid"],
+                                        item.get("channel") or "?", item.get("band")),
+            "  Security: %s | PMF: %s | AP last observed: %s" % (
+                item.get("security") or "unknown", item.get("pmf") or "unknown",
+                ("%ss ago" % item["last_observed_age_seconds"])
+                if isinstance(item.get("last_observed_age_seconds"), int) else "unknown"),
+            "  Engagements: %d | outcomes: %s | reaction observed: %s" % (
+                item["engagement_count"],
+                ", ".join("%s %s" % pair for pair in item["outcomes"].items()) or "none",
+                "yes" if item["reaction_observed"] is True else
+                "no" if item["reaction_observed"] is False else "unknown"),
+        ])
+        radios = [radio for radio in (item.get("same_ssid_radios_observed") or [])
+                  if radio.get("bssid") != item.get("bssid")]
+        if len(radios) > 1:
+            lines.append("  Other radios observed with this SSID:")
+            for radio in radios:
+                lines.append("    %s | ch %s (%s) | RSSI %s" % (
+                    radio["bssid"], radio.get("channel") or "?", radio.get("band"),
+                    radio.get("rssi", "?")))
+        for run in item.get("engagements") or []:
+            when = datetime.fromtimestamp(run["ts"]).astimezone().strftime("%Y-%m-%d %H:%M:%S") \
+                if isinstance(run.get("ts"), (int, float)) else "time unknown"
+            scope = "broadcast" if run.get("broadcast") else (run.get("client") or "no client")
+            lines.append("  %s | %s | %s | %s x%s | observed %s frames | harvests %s" % (
+                run.get("id") or "(unnamed)", when, scope, run.get("mode") or "?",
+                run.get("count", "?"), run.get("true_count", "?"), run.get("harvests", "?")))
+    return "\n".join(lines)

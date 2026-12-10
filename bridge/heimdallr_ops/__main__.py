@@ -15,7 +15,7 @@ import json
 import sys
 from typing import List, Optional
 
-from . import __version__, engage, reader, recon
+from . import __version__, engage, reader, recon, report as target_report
 from .engagement import ActiveEngagement
 
 
@@ -100,6 +100,25 @@ def _choose_client(ap: dict) -> Optional[tuple[Optional[str], bool]]:
     return None
 
 
+def _choose_count(*, default: int = engage.DEFAULT_COUNT,
+                  fire_secs: int = engage.DEFAULT_FIRE_SECS) -> Optional[int]:
+    print("Deauthentication count: 1-%d bursts; 0 runs continuously for %d seconds." % (
+        engage.MAX_COUNT, fire_secs))
+    while True:
+        try:
+            answer = input("count [%d] (or q to cancel): " % default).strip().lower()
+        except EOFError:
+            answer = "q"
+        if answer == "q":
+            print("selection cancelled")
+            return None
+        if not answer:
+            return default
+        if answer.isdigit() and int(answer) <= engage.MAX_COUNT:
+            return int(answer)
+        print("enter 0-%d, or q to cancel" % engage.MAX_COUNT)
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="heimdallr_ops",
                                  description="Overwatch consumer for the Heimdallr bridge")
@@ -127,6 +146,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_recon.add_argument("--bssid", help="show one AP and clients last observed on it")
     p_recon.add_argument("--json", action="store_true", help="print the inventory as JSON")
 
+    p_report = sub.add_parser("report", help="summarize observed targets and saved engagements")
+    p_report.add_argument("--aps", default=recon.APS_FILE, help="bridge AP snapshot JSON")
+    p_report.add_argument("--record-dir", default=engage.DEFAULT_RECORD_DIR,
+                          help="directory of saved Red engagement records")
+    p_report.add_argument("--bssid", help="show one target radio")
+    p_report.add_argument("--json", action="store_true", help="print the report as JSON")
+
     pe = sub.add_parser("engage", help="run one engagement end to end (pin, fire, assess, record)")
     _add_engagement(pe)
     pe.add_argument("--ssid", help="select a learned network name instead of --bssid")
@@ -138,8 +164,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="target the whole network's clients (aireplay -a alone); higher collateral")
     pe.add_argument("--mode", choices=engage.MODES, default="auto",
                     help="auto = Red fires; manual = you fire; playbook = emit a Ragnar playbook")
-    pe.add_argument("--count", type=int, default=engage.DEFAULT_COUNT,
-                    help="deauth bursts (0 = continuous; cap %d)" % engage.MAX_COUNT)
+    pe.add_argument("--count", type=int, default=None,
+                    help="deauth bursts (0 = continuous; cap %d; guided default %d)" % (
+                        engage.MAX_COUNT, engage.DEFAULT_COUNT))
     pe.add_argument("--adapter", help="wireless adapter to prepare temporarily for auto mode")
     pe.add_argument("--iface", help="use an already prepared monitor interface for auto mode")
     pe.add_argument("--dwell", type=float, default=engage.DEFAULT_DWELL_S,
@@ -166,6 +193,16 @@ def main(argv: Optional[List[str]] = None) -> int:
             print("could not read recon data: %s" % exc, file=sys.stderr)
             return 2
         print(json.dumps(report, indent=2) if args.json else recon.render_text(report))
+        return 0
+
+    if args.cmd == "report":
+        try:
+            data = target_report.report_from_files(aps_path=args.aps, record_dir=args.record_dir,
+                                                   bssid=args.bssid)
+        except (OSError, ValueError) as exc:
+            print("could not build target report: %s" % exc, file=sys.stderr)
+            return 2
+        print(json.dumps(data, indent=2) if args.json else target_report.render_text(data))
         return 0
 
     if args.cmd == "engage":
@@ -225,6 +262,14 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return 1
             args.client, args.broadcast = scope
 
+        count = args.count
+        if args.mode != "playbook" and count is None:
+            count = _choose_count(fire_secs=args.fire_secs)
+            if count is None:
+                return 1
+        elif count is None:
+            count = engage.DEFAULT_COUNT
+
         eng = ActiveEngagement.from_params(args.id, bssid=args.bssid, channel=args.channel)
         if args.adapter and args.iface:
             print("error: choose --adapter (temporary monitor setup) or --iface (already monitor mode)",
@@ -249,7 +294,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif not iface:
             iface = engage.DEFAULT_IFACE
         result = engage.run_engagement(
-            eng, client=args.client, broadcast=args.broadcast, mode=args.mode, count=args.count,
+            eng, client=args.client, broadcast=args.broadcast, mode=args.mode, count=count,
             iface=iface, adapter=adapter, dwell_s=args.dwell, fire_secs=args.fire_secs,
             assume_yes=args.yes,
             aps_path=args.aps, record_dir=args.record_dir, playbook_out=args.playbook_out)

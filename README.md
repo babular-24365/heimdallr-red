@@ -48,16 +48,25 @@ monitor interface that you prepared yourself, without Red changing its mode.
 Run `sudo python3 -m heimdallr_ops engage --id <new-id>` without `--bssid` or `--ssid` to
 choose an observed AP radio from recon. If no client scope is supplied, Red offers clients last
 observed on that AP, broadcast, or manual MAC entry. In auto mode, it then offers a wireless
-interface. The final confirmation shows the SSID, BSSID/channel, client scope, attack count, and
-adapter before Red changes interface mode or fires. Client observations are historical; they do not
-prove current association. The explicit `--bssid`/`--ssid`, `--client`/`--broadcast`, `--adapter`,
-and `--iface` options remain available.
+interface. Red then prompts for a count from 0 to 128, defaulting to 10; `0` runs continuously for
+the configured fire duration. An explicit `--count` skips that prompt. The final confirmation shows
+the SSID, BSSID/channel, client scope, attack count, and adapter before Red changes interface mode
+or fires. Client observations are historical; they do not prove current association. The explicit
+`--bssid`/`--ssid`, `--client`/`--broadcast`, `--count`, `--adapter`, and `--iface` options remain
+available.
+
+## Target report
+
+`sudo python3 -m heimdallr_ops report` combines the bridge's current AP observations with saved Red
+engagement records. It summarizes PMF, engagement outcomes, reactions observed, and other observed
+radios advertising the same SSID. Shared SSID is reported as an observation; it does not establish
+that a client roamed between radios. Use `--bssid` for one radio or `--json` for structured output.
 
 ## Layout
 
 ```
 docs/OVERWATCH.md         the design: what Ulfberht does, what the XIAO adds, how it attaches
-bridge/heimdallr_ops/     ops-mode bridge scaffold (stubs — not yet implemented)
+bridge/heimdallr_ops/     Red CLI: recon selection, engagement orchestration, and target reports
 bridge/README.md          how the ops-mode bridge is meant to run
 ```
 
