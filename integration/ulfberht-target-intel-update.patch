@@ -48,7 +48,7 @@ index 9b509c7..f427418 100644
 +                    </div>
 +                    <input id="red-heimdallr-intel-search" type="search" oninput="redHeimdallrRenderIntelList()" placeholder="Filter by SSID, BSSID, or client MAC" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm mb-3">
 +                    <div class="grid lg:grid-cols-3 gap-4">
-+                        <div id="red-heimdallr-intel-list" class="glass rounded-xl p-3 space-y-2 h-[55vh] overflow-y-scroll" style="scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#64748b #0f172a;" aria-label="Observed targets"><div class="text-sm text-gray-400">Open Target Intel to load the published report.</div></div>
++                        <div id="red-heimdallr-intel-list" class="glass rounded-xl p-3 space-y-2 h-[55vh] overflow-y-scroll" style="height:55vh;overflow-y:scroll;overflow-x:hidden;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#64748b #0f172a;" aria-label="Observed targets"><div class="text-sm text-gray-400">Open Target Intel to load the published report.</div></div>
 +                        <div id="red-heimdallr-intel-detail" class="glass rounded-xl p-5 lg:col-span-2 min-h-64"><div class="text-sm text-gray-400">Choose a radio to review its observed history.</div></div>
 +                    </div>
 +                </div>
