@@ -41,6 +41,8 @@ current state:
 - If the current selection view and visible client controls are installed, use
   `integration/ulfberht-target-intel-update.patch` to add the Recon / Target Intel subtabs and report
   handoff.
+- If Target Intel is already installed and only the radio list scrollbar is missing, use
+  `integration/ulfberht-target-intel-scrollbar.patch` instead of reapplying the feature update.
 
 For the incremental Target Intel update, run on Red:
 
@@ -56,6 +58,17 @@ sudo systemctl restart ragnar
 The incremental patch applies after the existing Heimdallr selection view with visible client-scope
 controls. If applying to a fresh Ragnar checkout at the supported base revision, use the cumulative
 `integration/ulfberht-heimdallr-tab.patch` instead; do not apply both.
+
+For the scrollbar-only adjustment, run on Red:
+
+```bash
+cd ~/heimdallr-red
+git pull
+sudo install -m 0644 integration/ulfberht-target-intel-scrollbar.patch /tmp/ulfberht-target-intel-scrollbar.patch
+sudo -u ragnar git -C /home/ragnar/Ragnar apply --check /tmp/ulfberht-target-intel-scrollbar.patch &&
+sudo -u ragnar git -C /home/ragnar/Ragnar apply /tmp/ulfberht-target-intel-scrollbar.patch &&
+sudo systemctl restart ragnar
+```
 
 On the Ulfberht Pi, pull Heimdallr-Red and check the Ragnar revision. It should be
 `7beb93d96b1ea4b13fe61ef8226008fa2644293c`. Choose **one** patch below. Copying it to `/tmp` lets the
