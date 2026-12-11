@@ -1,6 +1,6 @@
 # Heimdallr target selection flow
 
-**Status:** Design direction approved; visual concept available in `docs/mockups/heimdallr-selection.html` and `docs/mockups/heimdallr-selection.svg`.
+**Status:** Implemented in the Ulfberht Heimdallr tab and available as an incremental Ragnar patch.
 
 ## Purpose
 
@@ -39,7 +39,9 @@ Keep these fields visible in the summary:
 
 The Continue action opens the existing Engagements workflow with the supported selection prefilled. It must not run an action directly. The existing informed confirmation remains in place.
 
-The current `ops engage` command accepts one BSSID per engagement. Until multi-radio execution is implemented, selecting sibling radios is discovery and planning context; the handoff must clearly require one radio for a single engagement. It must never silently broaden a single-radio command. A future multi-radio playbook can consume the expanded scope and should report the outcome for each radio separately.
+The current `ops engage` command and Ulfberht wireless form accept one BSSID per engagement. Sibling radios can be included to review their client observations, but the handoff names the selected BSSID as the sole run target and lists sibling radios as reference context. It must never silently broaden a single-radio run. Multi-radio execution remains a later feature and should report each radio separately.
+
+The client MAC and broadcast choice are carried into the Ulfberht form as context. The engine exposes `{client}` and `{broadcast}` placeholders to playbook steps; existing playbooks do not consume client scope unless a step explicitly uses a placeholder. The informed confirmation states this limitation and names the selected SSID, BSSID, channel, client scope, playbook, and active-assessment setting.
 
 ## Interaction details
 
@@ -51,6 +53,6 @@ The current `ops engage` command accepts one BSSID per engagement. Until multi-r
 
 ## Delivery sequence
 
-1. Make the two existing inventory cards selectable and linked; preserve passive-only behavior and the current single-radio engagement handoff.
-2. Add multi-radio playbook support with per-radio results, then enable the expanded radio scope for that workflow.
-3. Add report and target-intelligence context to the same page as those workflows become available.
+1. Completed: make the two inventory cards selectable and linked; preserve passive-only discovery and a deliberate handoff into Engagements.
+2. Later: add multi-radio playbook support with per-radio results, then let the expanded radio scope drive that workflow.
+3. Later: add report and target-intelligence context to the same page as those workflows become available.
