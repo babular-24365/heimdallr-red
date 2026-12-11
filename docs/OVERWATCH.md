@@ -173,9 +173,13 @@ Two sinks, both reusing existing Ulfberht storage conventions rather than invent
   rolled into the report. This piggybacks on `data/engagements/<id>.json`'s directory and lifecycle.
 
 ### 4.4 UI surface
-- An **Overwatch panel** on the ⚔ Engagements tab (or Pentest tab) showing, for the active run:
-  in-scope deauth/disassoc counts and reason codes, target client reactions, PMF status of
-  in-scope BSSIDs, and a collateral count as a safety signal.
+- The home for Red's Heimdallr integration is a dedicated **Heimdallr tab under Ragnar Mesh**.
+  It owns sensor/bridge status, passive AP and client recon, and the standalone target report.
+- Other sections link into that home and surface only the context needed there. Engagements can
+  select an observed AP/client and show live Overwatch status for the active run; the engagement
+  report can link to or include the saved observation summary.
+- The tab is edition-gated to Ulfberht. The standard-edition Heimdallr view and its behavior remain
+  independent.
 - The engagement **report** gains an optional "Overwatch (observed effect)" section fed from the
   sidecar: what was actually seen on the air during the active phase, alongside what the tools
   claimed. This is the honest "true-positive" record for a wireless engagement.
@@ -184,9 +188,10 @@ Two sinks, both reusing existing Ulfberht storage conventions rather than invent
 
 ## 5. Integration options (ranked)
 
-1. **Ops-mode bridge + Overwatch panel + run sidecar (recommended).** Self-contained, uses only the
-   edition marker, the engagement id, and the engine's storage dir. No upstream engine change needed
-   to start; the panel and sidecar can ship independently of the report hook.
+1. **Dedicated Heimdallr tab + contextual Engagements hooks + run sidecar (recommended).** The tab is
+   the integration home under Ragnar Mesh; Engagements and Reports link to it when a run needs sensor
+   context. The bridge uses the edition marker, engagement id, and engine storage directory. The tab
+   and sidecar can ship independently of the report hook.
 
 2. **First-class playbook `command` step.** Expose the bridge as a small CLI
    (`heimdallr-ops validate --bssid {bssid} --channel {channel} --window 30`) so a playbook step can
@@ -277,9 +282,12 @@ in the Blue repo's `docs/DESIGN.md` §1 applies here too).
    writes `data/engagements/<id>.overwatch.jsonl`, returning an `OverwatchSummary` whose `verdict()` is
    `landed` / `no-op` / `no-signal` — the bench's deauth-plus-reaction discriminator. `channel_pin()`
    returns the engagement channel to park the sensor on (the hop-dilution fix).
-4. **Overwatch panel.** Live view on the Engagements/Pentest tab (reads `stream()` + the sidecar). ← next
-5. **Report section.** Fold observed effect into `GET /api/ulfberht/report/<id>`.
+4. **Heimdallr tab under Ragnar Mesh.** Establish the integration home for bridge/sensor status,
+   passive recon and target reports; keep the view gated to Ulfberht.
+5. **Contextual workflow hooks.** Let Engagements select observed targets and show run telemetry;
+   fold the saved effect into `GET /api/ulfberht/report/<id>`.
 6. **(Optional) playbook action.** Expose the validator as a `command`-step tool; pursue the allowlist
    change upstream.
 
-Steps 1–4 are self-contained and need no upstream change. Phases 2–3 are done; phase 4 is next.
+The supplemental second sensor and its multi-sensor bridge support are parked. The next UI milestone
+is phase 4, the dedicated Heimdallr tab.

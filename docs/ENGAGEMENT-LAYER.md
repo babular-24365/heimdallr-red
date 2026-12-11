@@ -71,9 +71,9 @@ enforcement, kickability, band-failover behavior, observed clients, channel/widt
 offensive product Blue has no reason to make and the engine doesn't keep. Enables "what do we know about this
 target" and "what changed since last time."
 
-**D. Surfacing (repurposed phases 4–6).** Red's own `ops report` (standalone); and *optionally* the Ragnar
-Overwatch panel, report section, and a playbook `command` step — now fed by A+B rather than being the whole
-thing.
+**D. Surfacing (repurposed phases 4–6).** Red's own `ops report` (standalone), with a dedicated
+**Heimdallr tab under Ragnar Mesh** as the Ulfberht integration home. Engagements and Reports add
+contextual entry points into that home; a playbook `command` step can follow once the UI seam is clear.
 
 ## 4. Decisions to coordinate — "what we really want"
 
@@ -123,6 +123,11 @@ thing.
   or documentation.
 - **D6 → CLI proof-of-concept first, build toward Full Integration** (panel + report + playbook) as the
   end state.
+- **Integration home settled (2026-12-11).** Put the base Heimdallr integration in its own tab under
+  Ragnar Mesh, following the established Heimdallr Nodes pattern. Add links and run-specific controls
+  in Engagements/Reports only where they improve the workflow. Keep the Red view Ulfberht-gated.
+- **Supplemental sensor parked (2026-12-11).** A second Xiao and multi-sensor bridge are deferred; the
+  current single-sensor workflow remains the basis for UI integration.
 - **D7 ✓** Ride on Blue 0.21.0 (`handshake_harvest`) + the coming timeline tags; raw-data ask to Blue only
   when a concrete need appears.
 
@@ -133,7 +138,8 @@ thing.
 1. **`ops engage` orchestrator** — standalone, drives aireplay, overwatch-validated, writes a structured
    result. The shine; unblocked by Ragnar; depends only on Blue 0.21.0 for a clean `landed`.
 2. **Target intelligence store + `ops report`** — the per-target map and campaign/engagement reporting.
-3. **Ulfberht integration** — playbook `command` wrapper (+ optional panel/report), once 1–2 exist.
+3. **Ulfberht integration** — dedicated Heimdallr tab under Ragnar Mesh, followed by contextual
+   Engagements/Reports hooks; consider the playbook `command` wrapper after that seam is established.
 
 Dependency: Blue **0.21.0** (focus-scoped harvest) closes `landed`; Blue's **timeline tagging** follow-up
 feeds the band-failover intelligence in phase 2. Neither blocks starting phase 1's scaffolding.
