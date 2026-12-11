@@ -126,8 +126,10 @@ contextual entry points into that home; a playbook `command` step can follow onc
 - **Integration home settled (2026-12-11).** Put the base Heimdallr integration in its own tab under
   Ragnar Mesh, following the established Heimdallr Nodes pattern. Add links and run-specific controls
   in Engagements/Reports only where they improve the workflow. Keep the Red view Ulfberht-gated.
-- **Supplemental sensor parked (2026-12-11).** A second Xiao and multi-sensor bridge are deferred; the
-  current single-sensor workflow remains the basis for UI integration.
+- **Expanded wireless work ordered (2026-12-11).** Phase 4a is multi-radio engagement support, with
+  explicit per-radio scope and outcomes. Phase 4b is the supplemental Xiao and multi-sensor bridge,
+  considered after 4a to determine whether a second receiver materially improves observation across
+  sibling radios. The second sensor remains deferred until that need is demonstrated.
 - **D7 ✓** Ride on Blue 0.21.0 (`handshake_harvest`) + the coming timeline tags; raw-data ask to Blue only
   when a concrete need appears.
 
@@ -138,8 +140,15 @@ contextual entry points into that home; a playbook `command` step can follow onc
 1. **`ops engage` orchestrator** — standalone, drives aireplay, overwatch-validated, writes a structured
    result. The shine; unblocked by Ragnar; depends only on Blue 0.21.0 for a clean `landed`.
 2. **Target intelligence store + `ops report`** — the per-target map and campaign/engagement reporting.
-3. **Ulfberht integration** — dedicated Heimdallr tab under Ragnar Mesh, followed by contextual
-   Engagements/Reports hooks; consider the playbook `command` wrapper after that seam is established.
+3. **Ulfberht integration** — the dedicated Heimdallr tab and selection handoff are in place. Next,
+   add target-report context and Overwatch results to Engagements/Reports; consider the playbook
+   `command` wrapper after that seam is established.
+4a. **Multi-radio engagements** — let an operator explicitly include selected sibling radios in a
+    run, execute per-radio with clear confirmation, and record a distinct outcome for each BSSID.
+4b. **Supplemental sensor and multi-sensor bridge** — after 4a, evaluate whether a second Xiao helps
+    observe channel changes or sibling-radio outcomes. Build the additional sensor/bridge support only
+    if that improves the measured coverage; keep it as a separate receiver and avoid splitting the
+    single-sensor firmware/bridge path unnecessarily.
 
 Dependency: Blue **0.21.0** (focus-scoped harvest) closes `landed`; Blue's **timeline tagging** follow-up
 feeds the band-failover intelligence in phase 2. Neither blocks starting phase 1's scaffolding.

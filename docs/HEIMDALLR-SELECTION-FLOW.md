@@ -56,5 +56,6 @@ The client MAC and broadcast choice are carried into the Ulfberht form as contex
 ## Delivery sequence
 
 1. Completed: make the two inventory cards selectable and linked; preserve passive-only discovery and a deliberate handoff into Engagements.
-2. Later: add multi-radio playbook support with per-radio results, then let the expanded radio scope drive that workflow.
-3. Later: add report and target-intelligence context to the same page as those workflows become available.
+2. Next: bring target-report context and Overwatch results into the Heimdallr/Engagements/Reports workflow.
+3. **Phase 4a:** add explicit multi-radio engagement support with a separate outcome for each selected BSSID.
+4. **Phase 4b:** evaluate a second Xiao and multi-sensor bridge after 4a, if a second receiver improves observation across sibling radios.

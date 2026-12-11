@@ -10,9 +10,10 @@ On the defensive edition, Heimdallr answers "who is attacking me?" On Ulfberht, 
 sensor and the same firmware answer "is my attack working, and where should I aim next?"
 Same hardware, same telemetry, opposite meaning.
 
-**Status:** Design 2026-12-03; **phases 2–3 built 2026-12-08** (bridge v0.1.0 — edition detect,
+**Status:** Design 2026-12-03; **phases 2–4 built** (bridge v0.1.0 — edition detect,
 threat→telemetry relabel + classification, engagement scope + sidecar, landed/PMF-held verdict; 13
-tests). Phases 4–5 (panel, report) and 6 (playbook action) remain. This documents the design decisions
+tests; Ulfberht Heimdallr tab under Ragnar Mesh). Phase 5 (contextual workflow/report hooks) and 6
+(playbook action) remain. This documents the design decisions
 and the real Ulfberht code surfaces it attaches to, the way the Blue repo's `docs/DESIGN.md` does for
 the defensive side. The sensing role needs **no firmware change** — relevant while the firmware reflash
 is parked.
@@ -289,5 +290,7 @@ in the Blue repo's `docs/DESIGN.md` §1 applies here too).
 6. **(Optional) playbook action.** Expose the validator as a `command`-step tool; pursue the allowlist
    change upstream.
 
-The supplemental second sensor and its multi-sensor bridge support are parked. The next UI milestone
-is phase 4, the dedicated Heimdallr tab.
+The dedicated Heimdallr tab and selection handoff are in place. Contextual Overwatch hooks and report
+integration remain follow-up work. Multi-radio engagement is phase 4a; a second Xiao and multi-sensor
+bridge are phase 4b, to be evaluated after 4a if a second receiver improves observation of radio
+changes and per-radio outcomes.

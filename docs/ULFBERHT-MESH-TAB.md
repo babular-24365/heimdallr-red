@@ -66,5 +66,6 @@ Engagements handoff below the page.
 
 The standalone `ops recon`, `ops engage` and `ops report` commands remain available alongside the
 web workflow. The selection interaction is specified in [Heimdallr target selection flow](HEIMDALLR-SELECTION-FLOW.md)
-and illustrated in [the local HTML concept](mockups/heimdallr-selection.html). Multi-radio execution,
-the second sensor, and the multi-sensor bridge remain deferred.
+and illustrated in [the local HTML concept](mockups/heimdallr-selection.html). Multi-radio engagement
+is phase 4a. A second Xiao and multi-sensor bridge are phase 4b, to be evaluated after 4a to see whether
+they improve observation of sibling-radio behavior.
