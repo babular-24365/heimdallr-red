@@ -51,6 +51,7 @@
     .fresh { color:#8ddccd; font-size:11px }
     .client-context { margin:0 0 9px; padding:9px 10px; background:#0b1524; border:1px solid #20304a; border-radius:8px; color:#b7c5d9; font-size:12px }
     .client-row { display:grid; grid-template-columns:20px 1fr auto; gap:10px; align-items:center; padding:11px 10px; border:1px solid transparent; border-radius:8px; cursor:pointer }
+    .client-row[hidden] { display:none }
     .client-row:hover { background:#111d2e }
     .client-row.selected { background:#132442; border-color:#467ee0; box-shadow:inset 3px 0 var(--blue) }
     .mac { font:12px ui-monospace,SFMono-Regular,Consolas,monospace; color:#e5edfa }
@@ -129,7 +130,7 @@
       </section>
 
       <section class="card" aria-labelledby="clients-title">
-        <div class="card-head"><div><h2 id="clients-title">Clients</h2><p id="client-subtitle">Observed for ExampleNet · selected radio</p></div><span class="badge">2 observed</span></div>
+        <div class="card-head"><div><h2 id="clients-title">Clients</h2><p id="client-subtitle">Observed for ExampleNet · selected radio</p></div><span class="badge" id="client-count">1 shown</span></div>
         <div class="card-body">
           <div class="client-context" id="client-context">Showing client observations for <b>02:00:00:20:1a:d4</b> · channel 157</div>
           <label class="client-row selected" data-client="02:00:00:07:7a:24" data-client-ssid="ExampleNet" data-client-ap="02:00:00:20:1a:d4">
@@ -177,6 +178,7 @@
       document.querySelectorAll('.radio').forEach(x=>x.classList.toggle('selected',x.contains(x.querySelector('input:checked'))));
       clientRows.forEach(row=>{ row.hidden=!visibleClients.includes(row); row.classList.toggle('selected',row.contains(row.querySelector('input:checked'))); });
       document.getElementById('client-empty').hidden=visibleClients.length>0;
+      document.getElementById('client-count').textContent=`${visibleClients.length} ${visibleClients.length===1?'client':'clients'} shown`;
       document.getElementById('sum-ssid').textContent=ssid;
       const radioScope=siblings?document.querySelectorAll(`.radio[data-ssid="${CSS.escape(ssid)}"]`):[radio];
       document.getElementById('sum-radio').textContent=[...radioScope].filter(Boolean).map(r=>`${r.dataset.band} ch ${r.dataset.channel}`).join(' + ')||'Choose a radio';
