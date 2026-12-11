@@ -1,0 +1,193 @@
+diff --git a/heimdallr_ulfberht_view.py b/heimdallr_ulfberht_view.py
+index 1a2177d..72f8906 100644
+--- a/heimdallr_ulfberht_view.py
++++ b/heimdallr_ulfberht_view.py
+@@ -10,2 +10,3 @@ APS_PATH = "/var/lib/heimdallr/aps.json"
+ CLIENTS_PATH = "/var/lib/heimdallr/clients.json"
++TARGET_INTEL_PATH = "/var/lib/heimdallr-red/target-intel.json"
+ STALE_AFTER_S = 90
+@@ -129 +130,19 @@ def snapshot(now=None):
+     }
++
++
++def target_intel_snapshot():
++    """Read Red's published report without duplicating its aggregation logic."""
++    report = _read_json(TARGET_INTEL_PATH)
++    if not isinstance(report, dict) or report.get("schema_version") != 1:
++        return {"available": False, "targets": [], "generated_at": None}
++    targets = report.get("targets")
++    if not isinstance(targets, list):
++        return {"available": False, "targets": [], "generated_at": None}
++    return {
++        "available": True,
++        "generated_at": report.get("generated_at"),
++        "target_count": report.get("target_count", len(targets)),
++        "engagement_records": report.get("engagement_records", 0),
++        "invalid_records": report.get("invalid_records", 0),
++        "targets": targets,
++    }
+diff --git a/web/index_modern.html b/web/index_modern.html
+index 9b509c7..f427418 100644
+--- a/web/index_modern.html
++++ b/web/index_modern.html
+@@ -4510,2 +4510,7 @@
+                 </div>
++                <div class="flex items-center gap-2 mb-4 border-b border-slate-700" role="tablist" aria-label="Heimdallr sections">
++                    <button id="red-heimdallr-tab-recon" role="tab" aria-selected="true" onclick="redHeimdallrShowSection('recon')" class="px-4 py-2 border-b-2 border-blue-500 text-white font-semibold">Recon</button>
++                    <button id="red-heimdallr-tab-intel" role="tab" aria-selected="false" onclick="redHeimdallrShowSection('intel')" class="px-4 py-2 border-b-2 border-transparent text-gray-400 hover:text-white">Target Intel</button>
++                </div>
++                <div id="red-heimdallr-section-recon">
+                 <div class="grid lg:grid-cols-2 gap-4 mb-4">
+@@ -4549,2 +4554,14 @@
+                 </div>
++                </div>
++                <div id="red-heimdallr-section-intel" class="hidden">
++                    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
++                        <div><h3 class="text-lg font-semibold">Target Intel</h3><p class="text-xs text-gray-400 mt-1">Observed history by exact radio. Outcomes describe saved runs and do not predict future results.</p></div>
++                        <div class="flex items-center gap-2"><span id="red-heimdallr-intel-updated" class="text-xs text-gray-400">No published report loaded</span><button onclick="redHeimdallrLoadIntel(true)" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg text-xs">Reload published intel</button></div>
++                    </div>
++                    <input id="red-heimdallr-intel-search" type="search" oninput="redHeimdallrRenderIntelList()" placeholder="Filter by SSID, BSSID, or client MAC" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm mb-3">
++                    <div class="grid lg:grid-cols-3 gap-4">
++                        <div id="red-heimdallr-intel-list" class="glass rounded-xl p-3 space-y-2 max-h-[55vh] overflow-y-auto" aria-label="Observed targets"><div class="text-sm text-gray-400">Open Target Intel to load the published report.</div></div>
++                        <div id="red-heimdallr-intel-detail" class="glass rounded-xl p-5 lg:col-span-2 min-h-64"><div class="text-sm text-gray-400">Choose a radio to review its observed history.</div></div>
++                    </div>
++                </div>
+             </div>
+@@ -10331,3 +10348,3 @@
+     <script src="/web/scripts/ragnar_modern.js?v=20261211-heimdallr-selection-handoff"></script>
+-    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261211-red-selection-live"></script>
++    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261211-red-target-intel"></script>
+ 
+diff --git a/web/scripts/heimdallr_ulfberht.js b/web/scripts/heimdallr_ulfberht.js
+index 39f03f6..232bf3f 100644
+--- a/web/scripts/heimdallr_ulfberht.js
++++ b/web/scripts/heimdallr_ulfberht.js
+@@ -2,2 +2,6 @@
+ let _redHeimdallrTimer = null;
++let _redHeimdallrIntel = [];
++let _redHeimdallrIntelLoaded = false;
++let _redHeimdallrIntelAvailable = false;
++let _redHeimdallrIntelSelected = '';
+ const _redHeimdallrSelection = {
+@@ -259 +263,101 @@ function redHeimdallrStopPolling() {
+ }
++
++function redHeimdallrShowSection(section) {
++    const intel = section === 'intel';
++    document.getElementById('red-heimdallr-section-recon')?.classList.toggle('hidden', intel);
++    document.getElementById('red-heimdallr-section-intel')?.classList.toggle('hidden', !intel);
++    const reconTab = document.getElementById('red-heimdallr-tab-recon');
++    const intelTab = document.getElementById('red-heimdallr-tab-intel');
++    if (reconTab) { reconTab.setAttribute('aria-selected', String(!intel)); reconTab.className = `px-4 py-2 border-b-2 ${intel ? 'border-transparent text-gray-400 hover:text-white' : 'border-blue-500 text-white font-semibold'}`; }
++    if (intelTab) { intelTab.setAttribute('aria-selected', String(intel)); intelTab.className = `px-4 py-2 border-b-2 ${intel ? 'border-blue-500 text-white font-semibold' : 'border-transparent text-gray-400 hover:text-white'}`; }
++    if (intel && !_redHeimdallrIntelLoaded) redHeimdallrLoadIntel(false);
++}
++
++function redHeimdallrLoadIntel(force) {
++    const list = document.getElementById('red-heimdallr-intel-list');
++    const stamp = document.getElementById('red-heimdallr-intel-updated');
++    if (!list) return;
++    if (force || !_redHeimdallrIntelLoaded) list.innerHTML = '<div class="text-sm text-gray-400 p-2">Loading published Target Intel…</div>';
++    fetch('/api/ulfberht/heimdallr/target-intel', {cache: 'no-store'})
++        .then(response => { if (!response.ok) throw new Error('Target Intel is unavailable (' + response.status + ').'); return response.json(); })
++        .then(data => {
++            _redHeimdallrIntelLoaded = true;
++            _redHeimdallrIntelAvailable = !!(data && data.available && Array.isArray(data.targets));
++            _redHeimdallrIntel = _redHeimdallrIntelAvailable ? data.targets : [];
++            if (stamp) stamp.textContent = data && data.available && data.generated_at
++                ? `Report generated ${new Date(data.generated_at * 1000).toLocaleString()} · ${data.target_count} radios`
++                : 'No published report';
++            if (!_redHeimdallrIntel.some(row => row.bssid === _redHeimdallrIntelSelected)) _redHeimdallrIntelSelected = '';
++            redHeimdallrRenderIntelList();
++            redHeimdallrRenderIntelDetail();
++        })
++        .catch(error => { _redHeimdallrIntelLoaded = false; list.innerHTML = `<div class="text-sm text-amber-300 p-2">${escapeHtml(error.message || 'Could not load Target Intel.')}</div>`; });
++}
++
++function redHeimdallrRenderIntelList() {
++    const box = document.getElementById('red-heimdallr-intel-list');
++    if (!box) return;
++    if (!_redHeimdallrIntelLoaded) {
++        box.innerHTML = '<div class="text-sm text-gray-400 p-2">No published report yet. From Red, run <code>sudo python3 -m heimdallr_ops report --publish</code>.</div>';
++        return;
++    }
++    if (!_redHeimdallrIntelAvailable) {
++        box.innerHTML = '<div class="text-sm text-gray-400 p-2">No published report yet. From Red, run <code>sudo python3 -m heimdallr_ops report --publish</code>.</div>';
++        return;
++    }
++    const query = (document.getElementById('red-heimdallr-intel-search')?.value || '').trim().toLowerCase();
++    const rows = _redHeimdallrIntel.filter(row => [row.ssid, row.bssid, ...(row.client_history || []).map(client => client.mac)]
++        .some(value => String(value || '').toLowerCase().includes(query)));
++    box.innerHTML = rows.length ? rows.map(row => {
++        const selected = row.bssid === _redHeimdallrIntelSelected;
++        return `<button type="button" onclick="redHeimdallrSelectIntel('${escapeHtml(row.bssid)}')" class="w-full text-left rounded-lg border px-3 py-3 ${selected ? 'border-blue-500 bg-blue-950/40' : 'border-slate-700 hover:bg-slate-800/70'}">
++            <span class="block font-semibold">${escapeHtml(row.ssid || '(not observed)')}</span>
++            <span class="block text-xs text-gray-400 font-mono mt-1">${escapeHtml(row.bssid)} · ${escapeHtml(_redHeimdallrBand(row.channel))} ch ${escapeHtml(String(row.channel ?? '?'))}</span>
++            <span class="block text-xs text-gray-500 mt-1">${Number(row.engagement_count || 0)} saved runs · AP last heard ${escapeHtml(_redHeimdallrAge(row.last_observed_age_seconds))}</span>
++        </button>`;
++    }).join('') : '<div class="text-sm text-gray-400 p-2">No radios match that filter.</div>';
++}
++
++function redHeimdallrSelectIntel(bssid) {
++    _redHeimdallrIntelSelected = bssid;
++    redHeimdallrRenderIntelList();
++    redHeimdallrRenderIntelDetail();
++}
++
++function redHeimdallrRenderIntelDetail() {
++    const box = document.getElementById('red-heimdallr-intel-detail');
++    if (!box) return;
++    const target = _redHeimdallrIntel.find(row => row.bssid === _redHeimdallrIntelSelected);
++    if (!target) { box.innerHTML = '<div class="text-sm text-gray-400">Choose a radio to review its observed history.</div>'; return; }
++    const outcomes = Object.entries(target.outcomes || {}).map(([name, count]) => `${escapeHtml(name)} ${Number(count)}`).join(' · ') || 'no saved runs';
++    const siblings = (target.same_ssid_radios_observed || []).filter(row => row.bssid !== target.bssid);
++    const clients = target.client_history || [];
++    const runs = target.engagements || [];
++    const age = _redHeimdallrAge(target.last_observed_age_seconds);
++    const runRows = runs.slice().reverse().map(run => {
++        const extra = run.radio_transition_observed?.length ? 'client transition observed' : (run.client_events?.length ? 'client join/roam observed' : 'no client join/roam event recorded');
++        return `<li class="py-2 border-b border-slate-800"><b>${escapeHtml(run.id || 'run')}</b> · ${escapeHtml(run.verdict || 'unknown')} · ${escapeHtml(run.broadcast ? 'broadcast client' : (run.client || 'client unknown'))} · ${escapeHtml(_redHeimdallrAge(Math.max(0, (Date.now()/1000) - (run.ts || 0))))}<div class="text-gray-500 mt-1">${Number(run.true_count || 0)} observed frames · ${Number(run.harvests || 0)} harvests · ${escapeHtml(extra)}</div></li>`;
++    }).join('');
++    box.innerHTML = `<div class="flex flex-wrap items-start justify-between gap-3"><div><h4 class="text-lg font-semibold">${escapeHtml(target.ssid || '(not observed)')}</h4><div class="font-mono text-xs text-gray-400 mt-1">${escapeHtml(target.bssid)}</div></div><button onclick="redHeimdallrUseIntelInRecon('${escapeHtml(target.bssid)}')" class="bg-Ragnar-600 hover:bg-Ragnar-700 text-white px-3 py-2 rounded-lg text-xs">Use this radio in Recon</button></div>
++        <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-2 mt-4">
++          <div class="bg-slate-900/60 rounded p-3 text-xs"><span class="text-gray-500">Radio</span><div class="mt-1">${escapeHtml(_redHeimdallrBand(target.channel))} ch ${escapeHtml(String(target.channel ?? '?'))}</div></div>
++          <div class="bg-slate-900/60 rounded p-3 text-xs"><span class="text-gray-500">Security / PMF</span><div class="mt-1">${escapeHtml(target.security || 'unknown')} / ${escapeHtml(target.pmf || 'unknown')}</div></div>
++          <div class="bg-slate-900/60 rounded p-3 text-xs"><span class="text-gray-500">AP last observed</span><div class="mt-1">${escapeHtml(age)}</div></div>
++          <div class="bg-slate-900/60 rounded p-3 text-xs"><span class="text-gray-500">Saved outcomes</span><div class="mt-1">${outcomes}</div></div>
++        </div>
++        <p class="text-xs text-gray-400 mt-3">Reaction observed in saved history: ${target.reaction_observed === null ? 'no runs to assess' : target.reaction_observed ? 'yes' : 'no'}. Past outcomes are observations, not guarantees.</p>
++        <div class="grid md:grid-cols-2 gap-4 mt-4"><section><h5 class="font-semibold text-sm">Client history <span class="text-gray-500 font-normal">(${clients.length})</span></h5><ul class="text-xs text-gray-300 mt-2 space-y-1">${clients.length ? clients.map(client => `<li class="py-2 border-b border-slate-800"><span class="font-mono">${escapeHtml(client.mac)}</span> · last seen ${escapeHtml(_redHeimdallrAge(client.last_observed_age_seconds))} · ${Number(client.engagement_count || 0)} directed runs · ${Number(client.harvests || 0)} harvests</li>`).join('') : '<li class="text-gray-500 py-2">No client history in this report.</li>'}</ul></section>
++        <section><h5 class="font-semibold text-sm">Other radios observed with this SSID <span class="text-gray-500 font-normal">(${siblings.length})</span></h5><ul class="text-xs text-gray-300 mt-2 space-y-1">${siblings.length ? siblings.map(radio => `<li class="py-2 border-b border-slate-800 font-mono">${escapeHtml(radio.bssid)} · ch ${escapeHtml(String(radio.channel ?? '?'))} · PMF ${escapeHtml(radio.pmf || 'unknown')} · ${Number(radio.engagement_count || 0)} runs</li>`).join('') : '<li class="text-gray-500 py-2">No sibling radios recorded.</li>'}</ul><h5 class="font-semibold text-sm mt-4">Broadcast history</h5><p class="text-xs text-gray-400 mt-2">${Number(target.broadcast_history?.engagement_count || 0)} runs · ${escapeHtml(Object.entries(target.broadcast_history?.outcomes || {}).map(([name, count]) => `${escapeHtml(name)} ${Number(count)}`).join(' · ') || 'no saved runs')}</p><h5 class="font-semibold text-sm mt-4">Recent runs</h5><ul class="text-xs text-gray-300 mt-2">${runRows || '<li class="text-gray-500 py-2">No saved runs for this radio.</li>'}</ul></section></div>`;
++}
++
++function redHeimdallrUseIntelInRecon(bssid) {
++    const ap = _redHeimdallrSelection.aps.find(row => row.bssid === bssid);
++    if (!ap) {
++        redHeimdallrShowSection('recon');
++        const message = document.getElementById('red-heimdallr-handoff-msg');
++        if (message) message.textContent = 'This radio is in report history but is not in the current passive AP snapshot. Refresh sensor inventory before selecting it.';
++        return;
++    }
++    redHeimdallrShowSection('recon');
++    redHeimdallrChooseAp(bssid);
++}
+diff --git a/webapp_modern.py b/webapp_modern.py
+index b18527d..546664d 100644
+--- a/webapp_modern.py
++++ b/webapp_modern.py
+@@ -28503,2 +28503,15 @@ def ulfberht_heimdallr_snapshot():
+ 
++@app.route('/api/ulfberht/heimdallr/target-intel', methods=['GET'])
++def ulfberht_heimdallr_target_intel():
++    """Read Red's published target report; this endpoint never runs report calculations."""
++    if not _ulf_enabled():
++        return jsonify({"enabled": False, "error": "Not the Ulfberht edition."}), 403
++    try:
++        return jsonify({"enabled": True, **heimdallr_ulfberht_view.target_intel_snapshot()})
++    except Exception:
++        logger.exception("Heimdallr Target Intel view failed")
++        return jsonify({"enabled": True, "available": False,
++                        "error": "Could not read the published Target Intel snapshot."}), 500
++
++
+ def _ulf_extras_status():

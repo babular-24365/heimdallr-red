@@ -72,6 +72,9 @@ same SSID are listed as observations; this does not establish that a client roam
 `--bssid` for one radio or `--json` for structured output.
 Add `--refresh` to reassess saved runs against the bridge logs currently available and update their
 saved records before printing. Older log lines that have rotated out cannot be reconstructed.
+To make the same report available in the Ulfberht Heimdallr tab, run `sudo python3 -m heimdallr_ops
+report --publish`. This writes an atomic, read-only snapshot to
+`/var/lib/heimdallr-red/target-intel.json`; successful engagements refresh it automatically.
 
 ## Layout
 

@@ -1,14 +1,29 @@
 # Heimdallr tab for Ulfberht
 
-This integration gives Red a Heimdallr home under **Ragnar Mesh**. It shows bridge and sensor health,
-learned AP radios, and last-observed clients. Operators can select an exact radio and client (or
-explicit broadcast scope), review sibling-radio observations, and carry that selection into the
-existing Engagements form. The tab is visible only when Ragnar reports the Ulfberht edition and
-refreshes while open. Continuing only prefills the form; it never starts a run.
+This integration gives Red a Heimdallr home under **Ragnar Mesh**, organized into **Recon** and
+**Target Intel** subtabs under one shared sensor-health header. Recon shows learned AP radios and
+last-observed clients. Operators can select an exact radio and client (or explicit broadcast scope),
+review sibling-radio observations, and carry that selection into the existing Engagements form.
+Target Intel reads Red's published report for per-radio history, observed outcomes, client history,
+and sibling-radio context. The tab is visible only when Ragnar reports the Ulfberht edition.
+Continuing from Recon only prefills the form; it never starts a run.
 
-The web app reads the bridge's existing files under `/var/lib/heimdallr`. It does not control the
-sensor or initiate an engagement. AP and client rows are historical passive observations and must
-not be treated as proof of current association.
+The web app reads the bridge's existing files under `/var/lib/heimdallr` and a read-only Target Intel
+snapshot at `/var/lib/heimdallr-red/target-intel.json`. Red's `ops report` command builds the
+snapshot; Ragnar does not duplicate report calculations, control the sensor, or initiate an
+engagement. AP and client rows are historical observations and must not be treated as proof of
+current association. Engagement outcomes describe observed past runs and do not predict future runs.
+
+After installing the Red CLI update, publish the initial snapshot from the Red checkout:
+
+```bash
+cd /home/kali/heimdallr-red/bridge
+sudo python3 -m heimdallr_ops report --publish
+```
+
+The report command can also refresh saved outcomes before publishing with `--refresh --publish`.
+Successful `ops engage` runs update the snapshot automatically. If Ragnar displays no Target Intel,
+run `ops report --publish` again and check that the `ragnar` service account can read the snapshot.
 
 ## Patch and target
 
@@ -23,6 +38,24 @@ current state:
 - If the selection workflow and compact layout from Red commit `642c48b` are installed, use
   `integration/ulfberht-client-controls-update.patch` to keep the client-scope options visible above
   the scrolling client list.
+- If the current selection view and visible client controls are installed, use
+  `integration/ulfberht-target-intel-update.patch` to add the Recon / Target Intel subtabs and report
+  handoff.
+
+For the incremental Target Intel update, run on Red:
+
+```bash
+cd ~/heimdallr-red
+git pull
+sudo install -m 0644 integration/ulfberht-target-intel-update.patch /tmp/ulfberht-target-intel-update.patch
+sudo -u ragnar git -C /home/ragnar/Ragnar apply --check /tmp/ulfberht-target-intel-update.patch &&
+sudo -u ragnar git -C /home/ragnar/Ragnar apply /tmp/ulfberht-target-intel-update.patch &&
+sudo systemctl restart ragnar
+```
+
+The incremental patch applies after the existing Heimdallr selection view with visible client-scope
+controls. If applying to a fresh Ragnar checkout at the supported base revision, use the cumulative
+`integration/ulfberht-heimdallr-tab.patch` instead; do not apply both.
 
 On the Ulfberht Pi, pull Heimdallr-Red and check the Ragnar revision. It should be
 `7beb93d96b1ea4b13fe61ef8226008fa2644293c`. Choose **one** patch below. Copying it to `/tmp` lets the
@@ -61,6 +94,14 @@ setting before any run starts.
 The Access points and Clients cards have a viewport-bounded height. Their contents scroll independently
 while the headings and selection summary remain available, so a long inventory does not push the
 Engagements handoff below the page.
+
+## Target Intel handoff
+
+The report JSON format remains owned by `heimdallr_ops.report.report_data`. `ops report --publish`
+adds `schema_version: 1` and atomically replaces the configured snapshot (default path above). The
+Ragnar endpoint is read-only and surfaces the snapshot timestamp and observation ages. Missing
+snapshots produce a clear empty state with the publish command.
+Recon remains usable if the report snapshot has not been created.
 
 ## Follow-up integration
 

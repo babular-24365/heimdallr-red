@@ -158,6 +158,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                           help="reassess saved runs from current bridge logs and update their records")
     p_report.add_argument("--frames", default=reader.FRAMES_LOG, help="bridge frame log")
     p_report.add_argument("--findings", default=reader.FINDINGS_LOG, help="bridge findings log")
+    p_report.add_argument("--publish", action="store_true",
+                          help="write the computed report for the Heimdallr web view")
+    p_report.add_argument("--publish-file", default=target_report.DEFAULT_SNAPSHOT_FILE,
+                          help="published report path (used with --publish)")
 
     pe = sub.add_parser("engage", help="run one engagement end to end (pin, fire, assess, record)")
     _add_engagement(pe)
@@ -225,7 +229,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         except (OSError, ValueError) as exc:
             print("could not build target report: %s" % exc, file=sys.stderr)
             return 2
+        if args.publish:
+            try:
+                published = data if args.bssid is None else target_report.report_from_files(
+                    aps_path=args.aps, clients_path=args.clients, record_dir=args.record_dir)
+                target_report.publish_snapshot(published, args.publish_file)
+            except OSError as exc:
+                print("could not publish target report: %s" % exc, file=sys.stderr)
+                return 2
         print(json.dumps(data, indent=2) if args.json else target_report.render_text(data))
+        if args.publish:
+            print("Published Target Intel snapshot: %s" % args.publish_file, file=sys.stderr)
         return 0
 
     if args.cmd == "engage":
@@ -323,6 +337,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             dwell_s=args.dwell, fire_secs=args.fire_secs,
             assume_yes=args.yes,
             aps_path=args.aps, record_dir=args.record_dir, playbook_out=args.playbook_out)
+        if result.get("status") == "done":
+            try:
+                snapshot = target_report.report_from_files(
+                    aps_path=args.aps, clients_path=args.clients, record_dir=args.record_dir)
+                target_report.publish_snapshot(snapshot)
+            except (OSError, ValueError) as exc:
+                print("target intel snapshot update warning: %s" % exc, file=sys.stderr)
         return {"invalid": 2, "aborted": 1, "fire-failed": 2}.get(result["status"], 0)
 
     eng = ActiveEngagement.from_params(args.id, bssid=args.bssid, channel=args.channel)

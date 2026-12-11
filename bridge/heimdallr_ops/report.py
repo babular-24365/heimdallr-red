@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 import time
 from collections import Counter, defaultdict
 from datetime import datetime
@@ -15,6 +16,7 @@ from . import reader
 from .engagement import ActiveEngagement
 
 _MAC_RE = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
+DEFAULT_SNAPSHOT_FILE = "/var/lib/heimdallr-red/target-intel.json"
 
 
 def _mac(value: object) -> Optional[str]:
@@ -246,6 +248,28 @@ def report_from_files(*, aps_path: str = recon.APS_FILE,
     return report_data(aps_data, records, clients_data=clients_data,
                        timeline_data=timeline_data, bssid=bssid,
                        now=clock(), invalid_records=invalid)
+
+
+def publish_snapshot(data: dict, path: str = DEFAULT_SNAPSHOT_FILE) -> str:
+    """Atomically publish Red's computed target report for read-only consumers."""
+    parent = os.path.dirname(os.path.abspath(path))
+    os.makedirs(parent, exist_ok=True)
+    payload = dict(data)
+    payload["schema_version"] = 1
+    fd, temporary = tempfile.mkstemp(prefix=".target-intel-", suffix=".json", dir=parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, indent=2)
+            fh.write("\n")
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+    return path
 
 
 def refresh_records(*, record_dir: str = "engagements", bssid: Optional[str] = None,
