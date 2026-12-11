@@ -1,0 +1,358 @@
+// Heimdallr Actions + Arsenal-backed sequence authoring for Ulfberht.
+// Loaded after heimdallr_ulfberht.js and ragnar_modern.js.
+(() => {
+    let loaded = false;
+    let edition = {};
+    let playbookData = {};
+    let selectedTools = new Set();
+    let selectedActions = new Set();
+    let steps = [];
+    let chosenPlaybook = '';
+
+    const $ = id => document.getElementById(id);
+    const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+
+    function currentSelection() {
+        try {
+            const ap = _redHeimdallrSelection.aps.find(row => row.bssid === _redHeimdallrSelection.bssid);
+            return {
+                ap: ap || null,
+                client: _redHeimdallrSelection.client || '',
+                broadcast: !!_redHeimdallrSelection.broadcast,
+                siblings: !!_redHeimdallrSelection.siblings,
+                related: typeof _redHeimdallrScopedAps === 'function' ? _redHeimdallrScopedAps() : []
+            };
+        } catch (_) {
+            const pending = window._redHeimdallrPendingSelection || {};
+            return {ap: pending.bssid ? pending : null, client: pending.client || '',
+                broadcast: !!pending.broadcast, siblings: false, related: pending.related_radios || []};
+        }
+    }
+
+    function setMessage(text, tone) {
+        const node = $('red-heimdallr-actions-message');
+        if (!node) return;
+        node.textContent = text || '';
+        node.className = `text-xs mt-3 ${tone === 'error' ? 'text-red-300' : tone === 'ok' ? 'text-emerald-300' : 'text-gray-400'}`;
+    }
+
+    function renderScope() {
+        const s = currentSelection();
+        const box = $('red-heimdallr-actions-scope');
+        const sequenceBox = $('red-heimdallr-actions-scope-sequence');
+        if (!box && !sequenceBox) return;
+        if (!s.ap) {
+            if (box) box.innerHTML = '<div class="text-sm text-amber-200">Choose a radio in Recon before continuing.</div>';
+            if (sequenceBox) sequenceBox.innerHTML = '<div class="text-amber-200">Choose a radio in Recon before building a target-aware sequence.</div>';
+            const continueButton = $('red-heimdallr-actions-continue');
+            if (continueButton) continueButton.disabled = true;
+            return;
+        }
+        const ssid = s.ap.ssid || '(hidden or unknown)';
+        const related = Array.isArray(s.related) ? s.related : [];
+        const refs = related.filter(row => row.bssid && row.bssid !== s.ap.bssid);
+        const summary = `<div class="grid md:grid-cols-3 gap-3">
+            <div><div class="text-[10px] uppercase text-gray-500">Network / selected radio</div><div class="font-semibold mt-1">${esc(ssid)}</div><div class="font-mono text-xs text-gray-400 mt-1">${esc(s.ap.bssid)} · ch ${esc(String(s.ap.channel ?? '?'))}</div></div>
+            <div><div class="text-[10px] uppercase text-gray-500">Client scope</div><div class="font-semibold mt-1">${s.broadcast ? 'Broadcast · all clients' : (s.client ? esc(s.client) : 'Choose a client in Recon')}</div></div>
+            <div><div class="text-[10px] uppercase text-gray-500">Sibling radios</div><div class="font-semibold mt-1">${refs.length ? `${refs.length} observed · reference only` : 'None selected'}</div>${refs.length ? `<div class="text-xs text-gray-400 mt-1">${refs.map(r => `${esc(r.bssid)} ch ${esc(String(r.channel ?? '?'))}`).join('<br>')}</div>` : ''}</div>
+        </div>`;
+        if (sequenceBox) sequenceBox.innerHTML = summary + '<div class="text-[10px] text-gray-400 mt-2">Sequence scope preview · execution remains one selected BSSID per run.</div>';
+        if (box) box.innerHTML = `${summary}
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-700 mt-3 pt-3 text-xs">
+          <label class="flex items-center gap-2"><input id="red-heimdallr-actions-broadcast" type="checkbox" class="accent-amber-500" ${s.broadcast ? 'checked' : ''}><span>Broadcast client scope <span class="text-gray-500">(all clients on selected BSSID)</span></span></label>
+          <span class="text-gray-500">Run radio scope: selected BSSID only. Sibling-radio execution is not enabled yet.</span>
+        </div>`;
+        const continueButton = $('red-heimdallr-actions-continue');
+        if (continueButton) continueButton.disabled = !s.broadcast && !s.client;
+        box?.querySelector('#red-heimdallr-actions-broadcast')?.addEventListener('change', event => {
+            try {
+                _redHeimdallrSelection.broadcast = event.target.checked;
+                if (event.target.checked) _redHeimdallrSelection.client = '';
+                const reconControl = $('red-heimdallr-broadcast');
+                if (reconControl) reconControl.checked = event.target.checked;
+                if (typeof _redHeimdallrRenderSelection === 'function') _redHeimdallrRenderSelection();
+                renderScope();
+            } catch (_) {}
+        });
+    }
+
+    function showActionMode(mode) {
+        const sequence = mode === 'sequence';
+        $('red-heimdallr-actions-quick')?.classList.toggle('hidden', sequence);
+        $('red-heimdallr-actions-sequence')?.classList.toggle('hidden', !sequence);
+        const quickTab = $('red-heimdallr-actions-tab-quick');
+        const sequenceTab = $('red-heimdallr-actions-tab-sequence');
+        [[quickTab, !sequence], [sequenceTab, sequence]].forEach(([tab, active]) => {
+            if (!tab) return;
+            tab.setAttribute('aria-selected', String(active));
+            tab.className = `px-3 py-2 rounded-lg text-sm ${active ? 'bg-blue-700 text-white font-semibold' : 'bg-slate-800 text-gray-300 hover:bg-slate-700'}`;
+        });
+        renderScope();
+        if (sequence && !loaded) loadCatalogs(false);
+    }
+
+    function renderToolList() {
+        const box = $('red-heimdallr-actions-tools');
+        if (!box) return;
+        const detected = Array.isArray(edition.tools) ? edition.tools : [];
+        const allow = new Set((playbookData.catalog?.tools || []).map(String));
+        const wireless = new Set((playbookData.catalog?.wireless_tools || []).map(String));
+        if (!detected.length) {
+            box.innerHTML = '<div class="text-sm text-gray-400">No Arsenal tools were reported by this Ragnar instance.</div>';
+            return;
+        }
+        box.innerHTML = detected.map(tool => {
+            const usable = allow.has(tool);
+            const category = wireless.has(tool) ? 'wireless' : (usable ? 'Engagement allowlisted' : 'detected; not in playbook allowlist');
+            return `<label class="flex items-start gap-2 rounded-lg border ${usable ? 'border-slate-700' : 'border-slate-800 opacity-60'} bg-slate-900/50 p-2 text-xs">
+                <input type="checkbox" data-action-tool="${esc(tool)}" ${usable ? '' : 'disabled'} ${selectedTools.has(tool) ? 'checked' : ''} class="mt-0.5 accent-blue-500">
+                <span class="min-w-0"><b class="break-all">${esc(tool)}</b><span class="block text-gray-500 mt-0.5">${esc(category)}</span></span>
+            </label>`;
+        }).join('');
+        box.querySelectorAll('[data-action-tool]').forEach(input => input.addEventListener('change', () => {
+            if (input.checked) selectedTools.add(input.dataset.actionTool);
+            else selectedTools.delete(input.dataset.actionTool);
+            const count = $('red-heimdallr-actions-tool-count');
+            if (count) count.textContent = `${selectedTools.size} selected · ${detected.length} detected`;
+        }));
+        const count = $('red-heimdallr-actions-tool-count');
+        if (count) count.textContent = `${selectedTools.size} selected · ${detected.length} detected`;
+    }
+
+    function renderActionCatalog() {
+        const box = $('red-heimdallr-actions-catalog');
+        if (!box) return;
+        const actions = playbookData.catalog?.actions || [];
+        box.innerHTML = actions.length ? actions.map(item => `<label class="flex items-start gap-2 rounded-lg border border-slate-700 bg-slate-900/50 p-2 text-xs">
+            <input type="checkbox" data-action-kind="${esc(item.action)}" class="mt-0.5 accent-blue-500">
+            <span><b>${esc(item.action)}</b><span class="block text-gray-500 mt-0.5">${esc(item.phase || 'phase unavailable')}</span></span>
+        </label>`).join('') : '<div class="text-sm text-gray-400">Engagement action catalog unavailable.</div>';
+        box.querySelectorAll('[data-action-kind]').forEach(input => input.addEventListener('change', () => {
+            if (input.checked) selectedActions.add(input.dataset.actionKind);
+            else selectedActions.delete(input.dataset.actionKind);
+        }));
+    }
+
+    function renderPlaybooks() {
+        const select = $('red-heimdallr-actions-playbook');
+        const box = $('red-heimdallr-actions-playbook-list');
+        if (!select || !box) return;
+        const playbooks = Array.isArray(playbookData.playbooks) ? playbookData.playbooks : [];
+        select.innerHTML = '<option value="">Choose a playbook to load as a starting point…</option>' + playbooks.map(pb =>
+            `<option value="${esc(pb.id)}" ${pb.valid === false ? 'disabled' : ''}>${esc(pb.name)}${pb.wireless ? ' · wireless' : ''}${pb.valid === false ? ' · invalid' : ''}</option>`).join('');
+        box.textContent = `${playbooks.length} Engagement playbooks available`;
+    }
+
+    function renderSteps() {
+        const box = $('red-heimdallr-actions-steps');
+        if (!box) return;
+        const count = $('red-heimdallr-actions-step-count');
+        if (count) count.textContent = `${steps.length} step${steps.length === 1 ? '' : 's'}`;
+        box.innerHTML = steps.length ? steps.map((step, index) => `<div class="rounded-lg border border-slate-700 bg-slate-900/60 p-3 mb-2">
+            <div class="flex justify-between items-center gap-2"><b class="text-sm">${index + 1}. ${esc(step.action || 'step')} · ${esc(step.phase || 'diagnostics')}</b><span class="flex gap-1"><button type="button" data-step-up="${index}" class="bg-slate-700 rounded px-2" ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-step-down="${index}" class="bg-slate-700 rounded px-2" ${index === steps.length - 1 ? 'disabled' : ''}>↓</button><button type="button" data-step-remove="${index}" class="bg-slate-700 rounded px-2">×</button></span></div>
+            <label class="block text-[10px] text-gray-500 mt-2">Step parameters (JSON)<textarea data-step-params="${index}" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded p-2 mt-1 font-mono text-xs">${esc(JSON.stringify(step.params || {}, null, 2))}</textarea></label>
+            ${step.active ? '<span class="text-[10px] text-amber-300">Active step · gated by Engagements active-assessment setting</span>' : ''}
+        </div>`).join('') : '<div class="text-sm text-gray-400 p-3">Add selected Arsenal tools, Engagement actions, or load an existing playbook to start.</div>';
+        box.querySelectorAll('[data-step-up]').forEach(button => button.addEventListener('click', () => moveStep(+button.dataset.stepUp, -1)));
+        box.querySelectorAll('[data-step-down]').forEach(button => button.addEventListener('click', () => moveStep(+button.dataset.stepDown, 1)));
+        box.querySelectorAll('[data-step-remove]').forEach(button => button.addEventListener('click', () => { steps.splice(+button.dataset.stepRemove, 1); renderSteps(); }));
+        box.querySelectorAll('[data-step-params]').forEach(area => area.addEventListener('change', () => {
+            try { steps[+area.dataset.stepParams].params = JSON.parse(area.value || '{}'); area.classList.remove('border-red-500'); }
+            catch (_) { area.classList.add('border-red-500'); setMessage('A step has invalid JSON parameters.', 'error'); }
+        }));
+    }
+
+    function moveStep(index, delta) {
+        const next = index + delta;
+        if (next < 0 || next >= steps.length) return;
+        [steps[index], steps[next]] = [steps[next], steps[index]];
+        renderSteps();
+    }
+
+    function actionPhase(action) {
+        const entry = (playbookData.catalog?.actions || []).find(row => row.action === action);
+        const phase = entry?.phase || 'diagnostics';
+        return ['discovery', 'diagnostics', 'assessment', 'reporting'].includes(phase) ? phase :
+            (phase.includes('discovery') ? 'discovery' : phase.includes('assessment') ? 'assessment' : phase.includes('reporting') ? 'reporting' : 'diagnostics');
+    }
+
+    function addSelectedActions() {
+        const template = {
+            nmap: {ports: 'top-100', service_version: true, timing: 'T3'},
+            posture: {},
+            nuclei: {severity: ['medium', 'high']},
+            command: {tool: [...selectedTools][0] || '', args: ['{iface}']},
+            report: {}
+        };
+        selectedActions.forEach(action => {
+            if (steps.some(step => step.action === action)) return;
+            steps.push({phase: actionPhase(action), action, params: {...(template[action] || {})}, ...(action === 'nuclei' ? {active: true} : {})});
+        });
+        selectedActions.clear();
+        document.querySelectorAll('[data-action-kind]').forEach(input => { input.checked = false; });
+        renderSteps();
+    }
+
+    function buildSpecFromSteps() {
+        const name = ($('red-heimdallr-actions-name')?.value || '').trim();
+        if (!name) throw new Error('Enter a Playbook name.');
+        if (!steps.length) throw new Error('Add at least one step.');
+        const wirelessTools = new Set(playbookData.catalog?.wireless_tools || []);
+        const hasWirelessCommand = steps.some(step => step.action === 'command' && wirelessTools.has(step.params?.tool));
+        const hasIpAction = steps.some(step => ['nmap', 'posture', 'nuclei'].includes(step.action) ||
+            (step.action === 'command' && !wirelessTools.has(step.params?.tool)));
+        if (hasWirelessCommand && hasIpAction) {
+            throw new Error('This Playbook mixes wireless-radio and IP-scope steps. Save those as separate Playbooks so each run has one clear target scope.');
+        }
+        const s = currentSelection();
+        const wireless = hasWirelessCommand;
+        const spec = {name, description: 'Authored from Heimdallr Actions; review scope and parameters before running.', steps: steps.map(step => ({...step}))};
+        if (wireless) spec.wireless = true;
+        if (s.ap && wireless) {
+            spec.description += ` Target context: ${s.ap.bssid} ch ${s.ap.channel ?? '?'}` +
+                (s.broadcast ? ' · explicit broadcast client scope.' : s.client ? ` · client ${s.client}.` : '.');
+        }
+        return spec;
+    }
+
+    async function buildFromTools() {
+        if (!selectedTools.size) return setMessage('Select one or more detected tools first.', 'error');
+        const name = ($('red-heimdallr-actions-name')?.value || '').trim();
+        if (!name) return setMessage('Enter a Playbook name first.', 'error');
+        setMessage('Building a preview from the selected Arsenal tools…');
+        try {
+            const response = await fetch('/api/ulfberht/playbooks', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({name, tools: [...selectedTools], preview: true,
+                    description: 'Authored from Heimdallr Actions; review scope and parameters before running.'})});
+            const data = await response.json();
+            if (!response.ok || !data.success || !data.spec) throw new Error(data.error || 'Arsenal preview failed.');
+            steps = Array.isArray(data.spec.steps) ? data.spec.steps.map(step => ({...step})) : [];
+            renderSteps(); setMessage(`Loaded ${steps.length} generated step(s) into the editor. Nothing was saved or started.`, 'ok');
+        } catch (error) { setMessage(error.message || 'Could not build Arsenal preview.', 'error'); }
+    }
+
+    function loadSelectedPlaybook() {
+        const id = $('red-heimdallr-actions-playbook')?.value;
+        const pb = (playbookData.playbooks || []).find(row => row.id === id && row.valid !== false);
+        if (!pb) return setMessage('Choose a valid playbook.', 'error');
+        chosenPlaybook = pb.id;
+        $('red-heimdallr-actions-name').value = `${pb.name} · Heimdallr draft`;
+        steps = (pb.steps || []).map(step => JSON.parse(JSON.stringify(step)));
+        renderSteps(); setMessage(`Loaded “${pb.name}” as an editable draft. The original is unchanged.`, 'ok');
+    }
+
+    async function savePlaybook() {
+        try {
+            const spec = buildSpecFromSteps();
+            setMessage('Validating and saving Playbook…');
+            const response = await fetch('/api/ulfberht/playbooks', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({name: spec.name, playbook: spec})});
+            const data = await response.json();
+            if (!response.ok || !data.success) throw new Error(data.error || 'Playbook save failed.');
+            setMessage(`Saved “${data.file || spec.name}” to the Engagements library. Saving did not start a run.`, 'ok');
+            await loadCatalogs(true);
+            if (typeof ulfLoadPlaybooks === 'function') ulfLoadPlaybooks();
+        } catch (error) { setMessage(error.message || 'Could not save Playbook.', 'error'); }
+    }
+
+    async function draftWithAi() {
+        const name = ($('red-heimdallr-actions-name')?.value || '').trim();
+        const instruction = ($('red-heimdallr-actions-ai-instruction')?.value || '').trim();
+        if (!instruction && !selectedTools.size) return setMessage('Describe the sequence or select Arsenal tools first.', 'error');
+        setMessage('Asking the configured Ulfberht AI to draft a Playbook…');
+        try {
+            const response = await fetch('/api/ulfberht/playbooks', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ai_generate: true, name, tools: [...selectedTools], instruction})});
+            const data = await response.json();
+            if (data.no_ai && data.prompt) {
+                $('red-heimdallr-actions-ai-prompt').value = data.prompt;
+                $('red-heimdallr-actions-ai-prompt-wrap').classList.remove('hidden');
+                return setMessage('No AI endpoint is configured. A copyable prompt is available below.', '');
+            }
+            if (!response.ok || !data.success || !data.spec) throw new Error(data.error || 'AI draft failed.');
+            $('red-heimdallr-actions-name').value = data.spec.name || name;
+            steps = Array.isArray(data.spec.steps) ? data.spec.steps.map(step => ({...step})) : [];
+            renderSteps(); setMessage(`AI draft loaded with ${steps.length} step(s). Review and edit before saving.`, 'ok');
+        } catch (error) { setMessage(error.message || 'AI draft failed.', 'error'); }
+    }
+
+    function renderPlaybookList() {
+        const box = $('red-heimdallr-actions-playbooks');
+        if (!box) return;
+        const rows = playbookData.playbooks || [];
+        box.innerHTML = rows.length ? rows.map(pb => `<div class="flex items-center justify-between gap-3 border-b border-slate-800 py-2 text-xs"><span><b>${esc(pb.name)}</b><span class="text-gray-500"> · ${esc(pb.source || 'Engagements')}${pb.wireless ? ' · wireless' : ''}</span></span><span class="${pb.valid === false ? 'text-amber-300' : 'text-emerald-300'}">${pb.valid === false ? 'needs repair' : `${(pb.steps || []).length} steps`}</span></div>`).join('') : '<div class="text-sm text-gray-400">No Engagement playbooks returned.</div>';
+    }
+
+    async function loadCatalogs(force) {
+        if (loaded && !force) return;
+        setMessage('Loading detected tools and Engagement playbooks…');
+        try {
+            const [editionResponse, playbookResponse] = await Promise.all([
+                fetch('/api/edition' + (force ? '?refresh=1' : ''), {cache: 'no-store'}),
+                fetch('/api/ulfberht/playbooks', {cache: 'no-store'})
+            ]);
+            if (!editionResponse.ok) throw new Error(`Arsenal tool inventory unavailable (${editionResponse.status}).`);
+            if (!playbookResponse.ok) throw new Error(`Engagement catalog unavailable (${playbookResponse.status}).`);
+            edition = await editionResponse.json(); playbookData = await playbookResponse.json();
+            if (!edition.is_ulfberht && !edition.is_security_distro) throw new Error('Arsenal tools are available only on the Ulfberht edition.');
+            if (!playbookData.enabled) throw new Error(playbookData.error || 'Engagement catalog is disabled.');
+            renderToolList(); renderActionCatalog(); renderPlaybooks(); renderPlaybookList(); renderScope();
+            loaded = true;
+            const detectedCount = (edition.tools || []).length;
+            const playbookCount = (playbookData.playbooks || []).length;
+            setMessage(`Loaded ${detectedCount} detected Arsenal tools, ${(playbookData.catalog?.actions || []).length} Engagement action types, and ${playbookCount} playbooks.`, 'ok');
+        } catch (error) { setMessage(error.message || 'Could not load the sequence builder catalogs.', 'error'); }
+    }
+
+    function showSection(section) {
+        const names = ['recon', 'intel', 'actions'];
+        names.forEach(name => {
+            $(`red-heimdallr-section-${name}`)?.classList.toggle('hidden', name !== section);
+            const tab = $(`red-heimdallr-tab-${name}`);
+            if (tab) {
+                tab.setAttribute('aria-selected', String(name === section));
+                tab.className = `px-4 py-2 border-b-2 ${name === section ? 'border-blue-500 text-white font-semibold' : 'border-transparent text-gray-400 hover:text-white'}`;
+            }
+        });
+        if (section === 'intel' && typeof redHeimdallrLoadIntel === 'function' &&
+            (typeof _redHeimdallrIntelLoaded === 'undefined' || !_redHeimdallrIntelLoaded)) redHeimdallrLoadIntel(false);
+        if (section === 'actions') { renderScope(); if (!loaded) loadCatalogs(false); }
+    }
+
+    window.redHeimdallrShowSection = showSection;
+    window.redHeimdallrActionsRefresh = () => loadCatalogs(true);
+    window.redHeimdallrActionsAddSelected = addSelectedActions;
+    window.redHeimdallrActionsBuildTools = buildFromTools;
+    window.redHeimdallrActionsLoadPlaybook = loadSelectedPlaybook;
+    window.redHeimdallrActionsSave = savePlaybook;
+    window.redHeimdallrActionsAiDraft = draftWithAi;
+    window.redHeimdallrActionsMode = showActionMode;
+    window.redHeimdallrActionsReview = () => {
+        const s = currentSelection();
+        if (!s.ap) return setMessage('Select a radio in Recon before reviewing this sequence.', 'error');
+        if (!steps.length) return setMessage('Add steps before reviewing the sequence.', 'error');
+        const scope = s.broadcast ? 'broadcast · all clients' : (s.client || 'client not selected');
+        const siblingNote = s.siblings && s.related.length > 1 ? ` · ${s.related.length - 1} sibling radio(s) shown for reference only` : '';
+        setMessage(`Review: ${s.ap.bssid} ch ${s.ap.channel ?? '?'} · ${scope}${siblingNote} · ${steps.length} ordered steps. Starting a run remains a separate action in Engagements.`, 'ok');
+    };
+
+    document.addEventListener('DOMContentLoaded', () => {
+        $('red-heimdallr-actions-add')?.addEventListener('click', addSelectedActions);
+        $('red-heimdallr-actions-build-tools')?.addEventListener('click', buildFromTools);
+        $('red-heimdallr-actions-load-playbook')?.addEventListener('click', loadSelectedPlaybook);
+        $('red-heimdallr-actions-save')?.addEventListener('click', savePlaybook);
+        $('red-heimdallr-actions-ai')?.addEventListener('click', draftWithAi);
+        $('red-heimdallr-actions-review')?.addEventListener('click', window.redHeimdallrActionsReview);
+        $('red-heimdallr-actions-refresh')?.addEventListener('click', () => loadCatalogs(true));
+        $('red-heimdallr-actions-tab-quick')?.addEventListener('click', () => showActionMode('quick'));
+        $('red-heimdallr-actions-tab-sequence')?.addEventListener('click', () => showActionMode('sequence'));
+        $('red-heimdallr-actions-filter')?.addEventListener('input', event => {
+            const query = event.target.value.trim().toLowerCase();
+            document.querySelectorAll('#red-heimdallr-actions-tools [data-action-tool]').forEach(row => {
+                row.closest('label').classList.toggle('hidden', !row.dataset.actionTool.toLowerCase().includes(query));
+            });
+        });
+    });
+})();

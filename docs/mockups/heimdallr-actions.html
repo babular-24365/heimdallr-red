@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heimdallr · Actions concept</title>
+<style>
+  :root { color-scheme: dark; --bg:#090e18; --panel:#111b2b; --panel2:#0c1422; --line:#293a55; --muted:#91a4c0; --text:#e8f0ff; --blue:#397df2; --cyan:#52ddd1; --amber:#e5ae4b; }
+  * { box-sizing:border-box }
+  body { margin:0; background:linear-gradient(120deg,#111c30,var(--bg) 46%); color:var(--text); font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif }
+  .wrap { max-width:1480px; margin:auto; padding:24px 28px 112px }
+  header { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--line); padding-bottom:14px }
+  .brand { font-weight:800; letter-spacing:.13em }.crumb { color:var(--muted); margin-left:16px; letter-spacing:0; font-weight:400 }
+  .badge,.pill { border:1px solid var(--line); background:#17263c; border-radius:999px; color:#bfdbff; padding:5px 10px; font-size:11px }
+  h1 { font-size:28px; margin:24px 0 2px }.sub { color:#9fb8da; margin:0 0 20px }
+  .tabs { display:flex; gap:8px; border-bottom:1px solid var(--line); margin-bottom:18px }
+  .tab { padding:10px 15px; color:#9cb0ca }.tab.active { color:white; border-bottom:2px solid var(--blue); font-weight:700 }
+  .health { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:20px }
+  .tile,.card { background:linear-gradient(140deg,#142136,#0f1726); border:1px solid var(--line); border-radius:13px }
+  .tile { padding:12px 15px }.label { color:var(--muted); font-size:10px; text-transform:uppercase; letter-spacing:.09em }.value { font-weight:750; margin-top:3px }.dot { color:var(--cyan) }
+  .modebar { display:flex; gap:8px; margin:0 0 16px; border-bottom:1px solid var(--line); padding-bottom:10px }
+  button { font:inherit; cursor:pointer }.mode { border:1px solid transparent; color:#a9bad2; background:transparent; padding:9px 13px; border-radius:8px }.mode.active { color:#fff; background:#142746; border-color:#345886 }
+  .grid { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(370px,.95fr); gap:16px; align-items:start }
+  .card { padding:17px; margin-bottom:15px }.card h2 { font-size:16px; margin:0 0 3px }.hint { color:var(--muted); font-size:12px; margin:0 0 14px }
+  .target { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:12px; border:1px solid #31517b; border-radius:10px; background:#10203a }
+  .target .full { grid-column:1/-1 }.target strong { display:block; margin-top:3px }
+  .selectrow { display:flex; gap:10px; align-items:center }.select,.input { background:#0b1423; border:1px solid #354863; border-radius:7px; color:var(--text); padding:10px; min-width:0; flex:1 }
+  .action { border:1px solid var(--line); border-radius:10px; padding:12px; display:flex; gap:11px; align-items:flex-start; background:#101a2a; margin:9px 0; cursor:pointer }
+  .action.selected { border-color:#4d91ff; background:#122746; box-shadow:inset 3px 0 #4d91ff }
+  .action input { margin-top:4px; accent-color:#4b91ff }.action strong { display:block }.action small { color:var(--muted); display:block; margin-top:3px }
+  .tag { color:#8adbd3; font-size:10px; float:right; border:1px solid #26564f; border-radius:999px; padding:2px 7px }
+  .sequence { border-left:2px solid #395474; margin:12px 0 4px 8px; padding-left:14px }.step { position:relative; background:#0c1524; border:1px solid #273954; border-radius:8px; padding:10px 11px; margin:9px 0 }.step:before { content:""; position:absolute; left:-21px; top:15px; width:10px; height:10px; border:2px solid #6099fa; background:#101a2a; border-radius:50% }.step small { color:var(--muted); display:block; margin-top:3px }
+  .step-head { display:flex; justify-content:space-between; gap:10px; align-items:center }.step-actions { display:flex; gap:4px }.iconbtn { background:#17263c; border:1px solid #344963; color:#c4d6ef; border-radius:5px; padding:3px 7px; font-size:11px }.step-settings { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:9px }.step-settings label { color:var(--muted); font-size:10px }.step-settings input,.step-settings select { width:100%; display:block; margin-top:3px; background:#091321; color:var(--text); border:1px solid #344963; border-radius:6px; padding:7px }
+  .warning { background:#261f14; color:#f2d59f; border:1px solid #674c20; border-radius:9px; padding:11px 12px; font-size:12px; margin:12px 0 }
+  .btn { border:0; border-radius:8px; padding:10px 14px; color:white; font-weight:700; background:var(--blue) }.btn.secondary { background:#25354d; border:1px solid #3b506d }.btn.ghost { background:transparent; border:1px solid #3b506d; color:#cbd9ed }
+  .actions { display:flex; gap:9px; margin-top:14px; flex-wrap:wrap }.foot { color:var(--muted); font-size:11px; margin-top:12px }
+  .builder-grid { display:grid; grid-template-columns:minmax(280px,.82fr) minmax(430px,1.18fr); gap:15px; align-items:start }
+  .tool-list { display:grid; grid-template-columns:1fr 1fr; gap:8px; max-height:380px; overflow:auto; padding-right:3px }
+  .tool { background:#0c1524; border:1px solid #2b3e59; border-radius:8px; padding:9px; display:flex; gap:8px; align-items:flex-start; font-size:12px }
+  .tool input { margin-top:3px; accent-color:#4b91ff }.tool small { display:block; color:var(--muted); font-size:10px }
+  .search { width:100%; margin-bottom:10px }.notice { background:#102234; border:1px solid #244a68; color:#b9d7f3; border-radius:8px; padding:10px 12px; font-size:12px; margin-bottom:12px }
+  .toast { display:none; margin-top:10px; color:#8fe4cb; font-size:12px }.toast.show { display:block }
+  .sticky { position:fixed; bottom:0; left:0; right:0; background:#0a1220f2; border-top:1px solid var(--line); padding:13px 28px; display:flex; align-items:center; justify-content:space-between; backdrop-filter:blur(10px) }.summary { display:flex; gap:32px; flex-wrap:wrap }.summary span { color:var(--muted); display:block; font-size:10px; text-transform:uppercase }.summary strong { display:block; font-size:12px }
+  [hidden] { display:none!important }
+  @media(max-width:950px){ .grid,.builder-grid{grid-template-columns:1fr}.health{grid-template-columns:repeat(2,1fr)} }
+  @media(max-width:540px){ .wrap{padding:16px 14px 150px}.health{grid-template-columns:1fr 1fr}.sticky{padding:10px 14px;align-items:flex-start;gap:10px;flex-direction:column}.summary{gap:14px}header .crumb{display:none}.tool-list{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header><div><span class="brand">RAGNAR</span><span class="crumb">/ Ragnar Mesh / Heimdallr</span></div><span class="badge">ULFBERHT</span></header>
+  <h1>Heimdallr</h1><p class="sub">Choose a scoped action, prepare the radio, then review what the sensor observed.</p>
+  <nav class="tabs" aria-label="Heimdallr sections"><div class="tab">Recon</div><div class="tab">Target Intel</div><div class="tab active">Actions</div></nav>
+  <section class="health" aria-label="Sensor status">
+    <div class="tile"><div class="label">Sensor</div><div class="value"><span class="dot">●</span> Connected</div></div>
+    <div class="tile"><div class="label">Bridge / Firmware</div><div class="value">0.21.1 / 0.7.0</div></div>
+    <div class="tile"><div class="label">Listening</div><div class="value">Hopping 11 channels</div></div>
+    <div class="tile"><div class="label">Last heard</div><div class="value">6 seconds ago</div></div>
+  </section>
+  <div class="modebar" role="tablist" aria-label="Action mode">
+    <button class="mode active" id="quick-tab" role="tab" aria-selected="true" aria-controls="quick-view">Quick Actions</button>
+    <button class="mode" id="builder-tab" role="tab" aria-selected="false" aria-controls="builder-view">Sequence Builder</button>
+  </div>
+
+  <section id="quick-view" role="tabpanel" aria-labelledby="quick-tab">
+    <div class="grid">
+      <section>
+        <div class="card"><h2>Selected target</h2><p class="hint">Carried from Recon. Client records are last-observed history.</p>
+          <div class="target"><div><div class="label">Network</div><strong>ExampleNet</strong></div><div><div class="label">Radio</div><strong>5 GHz · ch 157</strong></div><div><div class="label">BSSID</div><strong><code>02:00:00:20:1a:d4</code></strong></div><div><div class="label">Client scope</div><strong><code>02:00:00:07:7a:24</code></strong></div></div>
+        </div>
+        <div class="card"><h2>Choose an action</h2><p class="hint">Actions use the selected target only. Broader scope must be chosen explicitly.</p>
+          <label class="action selected"><input type="radio" name="act" checked><span><span class="tag">Ulfberht action</span><strong>Directed reconnect check</strong><small>Run this scoped action, then observe and assess the result.</small></span></label>
+          <label class="action"><input type="radio" name="act"><span><span class="tag">Explicit scope</span><strong>Broadcast reconnect check</strong><small>Apply to all clients on the selected radio. Requires broadcast scope review.</small></span></label>
+          <label class="action"><input type="radio" name="act"><span><span class="tag">Observe only</span><strong>Passive transition watch</strong><small>Watch for client association or roam evidence without transmitting.</small></span></label>
+        </div>
+      </section>
+      <section>
+        <div class="card"><h2>Wireless interface</h2><p class="hint">Choose the adapter. Heimdallr will show and prepare the interface mode required by the selected action.</p>
+          <div class="selectrow"><select class="select" aria-label="Wireless adapter"><option>Alfa adapter · wlan1 · managed · up</option><option>Onboard radio · wlan0 · monitor · ch 36</option></select><button class="btn secondary">Refresh</button></div>
+          <div class="sequence"><div class="step"><strong>Selected adapter: wlan1</strong><small>Current mode: managed · action interface will be prepared as monitor mode</small></div><div class="step"><strong>Restore after run</strong><small>Return adapter to its original mode/state, including on action failure.</small></div></div>
+          <p class="foot">Names and capabilities vary by adapter and driver. Setup must succeed before an active step starts.</p>
+        </div>
+        <div class="card"><h2>Run plan</h2><p class="hint">Preview the sequence and what counts as evidence.</p>
+          <div class="sequence"><div class="step"><strong>1 · Prepare wireless interface</strong><small>Validate adapter and monitor-mode availability.</small></div><div class="step"><strong>2 · Run selected action</strong><small>Exact BSSID and client scope shown above.</small></div><div class="step"><strong>3 · Observe and assess</strong><small>Correlate sensor frames and any client transition during the observation window.</small></div><div class="step"><strong>4 · Save result</strong><small>Update engagement history and Target Intel.</small></div></div>
+          <div class="warning"><strong>Evidence note:</strong> “No transition observed” is not the same as “client did not move.” The sensor can miss events while channel hopping.</div>
+          <div class="actions"><button class="btn">Review run</button><button class="btn secondary">Back to Recon</button></div><p class="foot">Concept only · no radio actions are connected.</p>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <section id="builder-view" role="tabpanel" aria-labelledby="builder-tab" hidden>
+    <div class="notice"><strong>Target context carried in:</strong> ExampleNet · 02:00:00:20:1a:d4 · ch 157 · client 02:00:00:07:7a:24. Steps can use this context explicitly. Adding a tool does not silently broaden scope.</div>
+    <div class="builder-grid">
+      <section class="card">
+        <h2>Arsenal tool catalog</h2><p class="hint">Choose detected tools or Heimdallr steps to add to the sequence.</p>
+        <input class="input search" id="tool-search" type="search" placeholder="Filter tools" aria-label="Filter tools">
+        <div class="tool-list" id="tool-list">
+          <label class="tool" data-name="airodump-ng"><input type="checkbox" value="Passive wireless survey"><span><strong>Airodump-ng</strong><small>Wireless survey · uses interface and radio context</small></span></label>
+          <label class="tool" data-name="kismet"><input type="checkbox" value="Kismet observation"><span><strong>Kismet</strong><small>Wireless observation · tool availability dependent</small></span></label>
+          <label class="tool" data-name="wifite"><input type="checkbox" value="Wifite assessment"><span><strong>Wifite</strong><small>Wireless assessment · review tool behavior and scope</small></span></label>
+          <label class="tool" data-name="reaver"><input type="checkbox" value="Reaver assessment"><span><strong>Reaver</strong><small>Wireless assessment · review tool behavior and scope</small></span></label>
+          <label class="tool" data-name="directed reconnect check"><input type="checkbox" value="Directed reconnect check"><span><strong>Directed reconnect check</strong><small>Ulfberht scoped action · selected client</small></span></label>
+          <label class="tool" data-name="broadcast reconnect check"><input type="checkbox" value="Broadcast reconnect check"><span><strong>Broadcast reconnect check</strong><small>Ulfberht scoped action · explicit all-client scope</small></span></label>
+          <label class="tool" data-name="heimdallr observe"><input type="checkbox" value="Observe client transition"><span><strong>Observe client transition</strong><small>Heimdallr sensor · passive observation</small></span></label>
+          <label class="tool" data-name="heimdallr assess"><input type="checkbox" value="Assess engagement"><span><strong>Assess engagement</strong><small>Summarize observed action and sensor evidence</small></span></label>
+        </div>
+        <div class="actions"><button class="btn secondary" id="add-steps">Add selected tools →</button><button class="btn ghost" id="ai-draft">Draft with AI</button></div>
+        <p class="foot">AI drafting is optional. It would create editable steps in this builder, never run them.</p>
+      </section>
+      <section class="card">
+        <h2>Sequence editor <span class="pill" id="step-count">0 steps</span></h2><p class="hint">Configure and order the steps. Saving creates a Playbook; it does not start a run.</p>
+        <label class="label" for="playbook-name">Playbook name</label><input class="input" id="playbook-name" value="Heimdallr scoped observation" style="margin:5px 0 8px;width:100%">
+        <div class="sequence" id="sequence-list" aria-live="polite"></div>
+        <div class="warning"><strong>Scope review:</strong> each step must explicitly consume the needed BSSID, channel, client, or broadcast context. IP tools need a separate IP/host scope.</div>
+        <div class="actions"><button class="btn" id="save-playbook">Save as Playbook</button><button class="btn secondary" id="review-sequence">Review run plan</button><button class="btn ghost" id="clear-sequence">Clear steps</button></div>
+        <div class="toast" id="builder-message" role="status"></div>
+        <p class="foot">Mockup only · saving and review show a local preview; nothing is sent to Ragnar.</p>
+      </section>
+    </div>
+  </section>
+</main>
+<footer class="sticky"><div class="summary"><div><span>Network</span><strong>ExampleNet</strong></div><div><span>Radio scope</span><strong>02:00:00:20:1a:d4 · ch 157</strong></div><div><span>Client</span><strong>02:00:00:07:7a:24</strong></div><div><span>Mode</span><strong id="footer-mode">Quick action</strong></div></div><button class="btn" id="footer-button">Review run plan →</button></footer>
+<script>
+(() => {
+  const quickTab=document.getElementById('quick-tab'), builderTab=document.getElementById('builder-tab');
+  const quickView=document.getElementById('quick-view'), builderView=document.getElementById('builder-view');
+  const footerMode=document.getElementById('footer-mode'), footerButton=document.getElementById('footer-button');
+  function setMode(builder) {
+    quickTab.classList.toggle('active',!builder); builderTab.classList.toggle('active',builder);
+    quickTab.setAttribute('aria-selected',String(!builder)); builderTab.setAttribute('aria-selected',String(builder));
+    quickView.hidden=builder; builderView.hidden=!builder;
+    footerMode.textContent=builder?'Sequence builder':'Quick action';
+    footerButton.textContent=builder?'Review sequence →':'Review run plan →';
+  }
+  quickTab.addEventListener('click',()=>setMode(false)); builderTab.addEventListener('click',()=>setMode(true));
+
+  const list=document.getElementById('sequence-list'), count=document.getElementById('step-count'), message=document.getElementById('builder-message');
+  let steps=[];
+  function render() {
+    count.textContent=`${steps.length} step${steps.length===1?'':'s'}`;
+    list.innerHTML=steps.map((s,i)=>`<article class="step"><div class="step-head"><div><strong>${i+1} · ${escapeText(s.name)}</strong><small>${escapeText(s.type)} · uses selected target context where supported</small></div><div class="step-actions"><button class="iconbtn" data-up="${i}" aria-label="Move ${escapeText(s.name)} up" ${i===0?'disabled':''}>↑</button><button class="iconbtn" data-down="${i}" aria-label="Move ${escapeText(s.name)} down" ${i===steps.length-1?'disabled':''}>↓</button><button class="iconbtn" data-remove="${i}" aria-label="Remove ${escapeText(s.name)}">×</button></div></div><div class="step-settings"><label>Interface<select data-field="iface" data-index="${i}"><option>wlan1 (prepare monitor)</option><option>wlan1mon (already monitor)</option><option>wlan0 (detected)</option></select></label><label>Target context<select data-field="scope" data-index="${i}"><option>Selected BSSID + client</option><option>Selected BSSID only</option><option>Explicit broadcast scope</option></select></label></div></article>`).join('') || '<p class="hint">No steps yet. Choose tools from the Arsenal catalog and add them here.</p>';
+    list.querySelectorAll('[data-up]').forEach(b=>b.addEventListener('click',()=>move(+b.dataset.up,-1)));
+    list.querySelectorAll('[data-down]').forEach(b=>b.addEventListener('click',()=>move(+b.dataset.down,1)));
+    list.querySelectorAll('[data-remove]').forEach(b=>b.addEventListener('click',()=>{steps.splice(+b.dataset.remove,1);render()}));
+    list.querySelectorAll('[data-field]').forEach(s=>s.addEventListener('change',()=>{steps[+s.dataset.index][s.dataset.field]=s.value}));
+  }
+  function escapeText(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+  function move(i,delta){const j=i+delta;if(j<0||j>=steps.length)return;[steps[i],steps[j]]=[steps[j],steps[i]];render()}
+  function addSelected(){
+    document.querySelectorAll('#tool-list input:checked').forEach(input=>{
+      const name=input.value;
+      if(!steps.some(s=>s.name===name)) steps.push({name,type:name.includes('Heimdallr')||name.includes('reconnect')||name.includes('Assess')||name.includes('Observe')?'Heimdallr action':'Arsenal tool'});
+      input.checked=false;
+    }); render();
+  }
+  document.getElementById('add-steps').addEventListener('click',addSelected);
+  document.getElementById('tool-search').addEventListener('input',e=>{
+    const q=e.target.value.toLowerCase(); document.querySelectorAll('#tool-list .tool').forEach(row=>row.hidden=!row.dataset.name.includes(q));
+  });
+  document.getElementById('ai-draft').addEventListener('click',()=>{
+    steps=[{name:'Passive wireless survey',type:'Arsenal tool'},{name:'Directed reconnect check',type:'Heimdallr action'},{name:'Observe client transition',type:'Heimdallr action'},{name:'Assess engagement',type:'Heimdallr action'}];render();
+    message.textContent='Sample AI draft inserted for editing. In the live integration, AI would draft steps for operator review.';message.classList.add('show');
+  });
+  document.getElementById('save-playbook').addEventListener('click',()=>{
+    const name=document.getElementById('playbook-name').value.trim()||'Untitled Playbook';
+    message.textContent=`Preview: “${name}” would be saved to the Playbook library. No run has started.`;message.classList.add('show');
+  });
+  document.getElementById('review-sequence').addEventListener('click',()=>{
+    message.textContent=steps.length?`Review preview: ${steps.length} ordered steps · ExampleNet · selected BSSID · selected client. This prototype does not execute.`:'Add at least one step before reviewing the sequence.';message.classList.add('show');
+  });
+  document.getElementById('clear-sequence').addEventListener('click',()=>{steps=[];message.classList.remove('show');render()});
+  footerButton.addEventListener('click',()=>{
+    if(builderView.hidden){document.querySelector('#quick-view .warning').scrollIntoView({behavior:'smooth',block:'center'});}
+    else {document.getElementById('review-sequence').click();document.getElementById('builder-message').scrollIntoView({behavior:'smooth',block:'center'});}
+  });
+  document.querySelectorAll('label.action').forEach(label=>label.addEventListener('click',()=>{
+    document.querySelectorAll('label.action').forEach(x=>x.classList.remove('selected'));label.classList.add('selected');
+  }));
+  render();
+})();
+</script>
+</body>
+</html>
