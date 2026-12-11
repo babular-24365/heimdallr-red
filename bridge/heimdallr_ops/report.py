@@ -164,6 +164,8 @@ def report_data(aps_data: object, records: list[dict], *, clients_data: object =
             transitions = [event for event in client_events
                            if event.get("bssid") and event.get("bssid") != mac
                            and (event.get("from_bssid") == mac or event.get("ssid") == ssid)]
+            target_radio_events = [event for event in client_events
+                                   if event.get("bssid") == mac]
             engagement_details.append({
                 "id": run.get("engagement_id"), "ts": run.get("ts"),
                 "client": run.get("client"), "broadcast": bool(run.get("broadcast")),
@@ -174,6 +176,7 @@ def report_data(aps_data: object, records: list[dict], *, clients_data: object =
                 "true_count": run.get("true_count"), "harvests": run.get("harvests"),
                 "client_events": client_events,
                 "radio_transition_observed": transitions,
+                "target_radio_events": target_radio_events,
                 "radios_first_heard": discoveries,
             })
 
@@ -369,7 +372,10 @@ def render_text(report: dict) -> str:
             for event in run.get("radio_transition_observed") or []:
                 lines.append("    client %s observed joining %s | ch %s" % (
                     event.get("kind"), event.get("bssid"), event.get("channel") or "?"))
+            for event in run.get("target_radio_events") or []:
+                lines.append("    client %s observed on target radio | ch %s" % (
+                    event.get("kind"), event.get("channel") or "?"))
             if (run.get("reconnect_scan") or run.get("reconnect_channel") is not None) \
                     and not run.get("radio_transition_observed"):
-                lines.append("    client move: no join/roam event recorded during this run")
+                lines.append("    client move: no transition to another radio recorded during this run")
     return "\n".join(lines)
