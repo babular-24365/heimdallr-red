@@ -1,5 +1,5 @@
 diff --git a/heimdallr_ulfberht_view.py b/heimdallr_ulfberht_view.py
-index 9cf0e9f..1a2177d 100644
+index 9cf0e9ff..1a2177d2 100644
 --- a/heimdallr_ulfberht_view.py
 +++ b/heimdallr_ulfberht_view.py
 @@ -62,10 +62,13 @@ def snapshot(now=None):
@@ -18,7 +18,7 @@ index 9cf0e9f..1a2177d 100644
              "security": raw.get("sec") or "unknown",
              "pmf": raw.get("pmf"),
 diff --git a/ulfberht_engine.py b/ulfberht_engine.py
-index a2b75b1..5d01215 100755
+index a2b75b10..5d01215a 100755
 --- a/ulfberht_engine.py
 +++ b/ulfberht_engine.py
 @@ -421,7 +421,7 @@ def list_action_catalog():
@@ -148,10 +148,10 @@ index a2b75b1..5d01215 100755
      else:
          A("<h2>Hosts &amp; services</h2>")
 diff --git a/web/index_modern.html b/web/index_modern.html
-index fe50e48..0b2a2fa 100644
+index fe50e48a..45d4bb76 100644
 --- a/web/index_modern.html
 +++ b/web/index_modern.html
-@@ -4508,15 +4508,44 @@
+@@ -4508,15 +4508,46 @@
                          <div class="col-span-full text-sm text-gray-400">Loading Heimdallr status…</div>
                      </div>
                  </div>
@@ -160,18 +160,19 @@ index fe50e48..0b2a2fa 100644
 -                    <p class="text-xs text-gray-500 mb-3">Passive observations. Client and AP records may be stale; they do not prove current association.</p>
 -                    <div id="red-heimdallr-aps" class="overflow-x-auto text-sm"><div class="text-gray-500">Loading…</div></div>
 +                <div class="grid lg:grid-cols-2 gap-4 mb-4">
-+                    <div class="glass rounded-xl p-5 min-w-0">
-+                        <div class="flex items-start justify-between gap-3 mb-3">
++                    <div class="glass rounded-xl p-5 min-w-0" style="height:min(54vh,36rem);min-height:16rem;display:flex;flex-direction:column;overflow:hidden;">
++                        <div class="flex items-start justify-between gap-3 mb-3" style="flex:none;">
 +                            <div><h3 class="text-lg font-semibold">Access points</h3><p class="text-xs text-gray-500 mt-1">Grouped by SSID for display; choose one exact radio.</p></div>
 +                            <span id="red-heimdallr-ap-count" class="text-xs text-gray-400"></span>
 +                        </div>
-+                        <div id="red-heimdallr-aps" class="space-y-2 text-sm"><div class="text-gray-500">Loading…</div></div>
++                        <div id="red-heimdallr-aps" class="space-y-2 text-sm" style="flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding-right:.25rem;"><div class="text-gray-500">Loading…</div></div>
 +                    </div>
-+                    <div class="glass rounded-xl p-5 min-w-0">
-+                        <div class="flex items-start justify-between gap-3 mb-3">
++                    <div class="glass rounded-xl p-5 min-w-0" style="height:min(54vh,36rem);min-height:16rem;display:flex;flex-direction:column;overflow:hidden;">
++                        <div class="flex items-start justify-between gap-3 mb-3" style="flex:none;">
 +                            <div><h3 class="text-lg font-semibold">Clients</h3><p id="red-heimdallr-client-subtitle" class="text-xs text-gray-500 mt-1">Choose an access point radio.</p></div>
 +                            <span id="red-heimdallr-client-count" class="text-xs text-gray-400"></span>
 +                        </div>
++                        <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1" style="scrollbar-gutter:stable;">
 +                        <div id="red-heimdallr-client-context" class="text-xs text-gray-400 rounded-lg bg-slate-900/60 border border-slate-700 px-3 py-2 mb-2">Select a radio to review its client observations.</div>
 +                        <div id="red-heimdallr-clients" class="space-y-1 text-sm"><div class="text-gray-500">Loading…</div></div>
 +                        <div class="border-t border-slate-700 mt-3 pt-3 space-y-2">
@@ -185,6 +186,7 @@ index fe50e48..0b2a2fa 100644
 +                            </label>
 +                        </div>
 +                        <p class="text-xs text-gray-500 mt-3">Client records are last-observed history; they do not confirm current association.</p>
++                        </div>
 +                    </div>
                  </div>
 -                <div class="glass rounded-xl p-6">
@@ -204,7 +206,7 @@ index fe50e48..0b2a2fa 100644
                  </div>
              </div>
  
-@@ -6185,6 +6214,11 @@
+@@ -6185,6 +6216,11 @@
                                  <input id="ulf-bssid" placeholder="BSSID (optional) AA:BB:CC:DD:EE:FF" class="bg-slate-800 rounded px-2 py-2 text-xs">
                                  <input id="ulf-channel" placeholder="Channel (optional)" class="bg-slate-800 rounded px-2 py-2 text-xs">
                              </div>
@@ -216,7 +218,7 @@ index fe50e48..0b2a2fa 100644
                              <div class="text-xs text-gray-500 mt-1">Needs an adapter in monitor mode (<code>airmon-ng start wlan1</code> → <code>wlan1mon</code>).</div>
                          </div>
                      </div>
-@@ -10294,8 +10328,8 @@
+@@ -10294,8 +10330,8 @@
      <!-- JavaScript -->
      <script src="/web/scripts/skyview.js?v=20260822-mobile-opacity"></script>
      <script src="/web/scripts/skyview_vr.js?v=20260822-rich-info-panel"></script>
@@ -228,7 +230,7 @@ index fe50e48..0b2a2fa 100644
  
  
 diff --git a/web/scripts/heimdallr_ulfberht.js b/web/scripts/heimdallr_ulfberht.js
-index 13dd705..39f03f6 100644
+index 13dd705e..39f03f6b 100644
 --- a/web/scripts/heimdallr_ulfberht.js
 +++ b/web/scripts/heimdallr_ulfberht.js
 @@ -1,5 +1,8 @@
@@ -474,7 +476,7 @@ index 13dd705..39f03f6 100644
  
  function loadRedHeimdallr(force) {
 diff --git a/web/scripts/ragnar_modern.js b/web/scripts/ragnar_modern.js
-index ae68c85..71851f0 100644
+index ae68c851..71851f07 100644
 --- a/web/scripts/ragnar_modern.js
 +++ b/web/scripts/ragnar_modern.js
 @@ -31704,6 +31704,7 @@ function ulfLoadPlaybooks() {
@@ -590,7 +592,7 @@ index ae68c85..71851f0 100644
          body.targets = ulfScopeTargets;
      } else if (scope) {
 diff --git a/webapp_modern.py b/webapp_modern.py
-index 5d6a38e..b18527d 100755
+index 5d6a38eb..b18527d3 100755
 --- a/webapp_modern.py
 +++ b/webapp_modern.py
 @@ -28726,11 +28726,12 @@ def ulfberht_run_api():

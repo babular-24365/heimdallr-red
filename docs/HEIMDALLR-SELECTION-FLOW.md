@@ -1,6 +1,6 @@
 # Heimdallr target selection flow
 
-**Status:** Implemented in the Ulfberht Heimdallr tab and available as an incremental Ragnar patch.
+**Status:** Implemented in the Ulfberht Heimdallr tab and available as an incremental Ragnar patch. Inventory card contents scroll independently within the viewport.
 
 ## Purpose
 
@@ -11,6 +11,7 @@ Make passive discovery the starting point for an engagement. The operator review
 - Keep the bridge and sensor health tiles at the top of the Heimdallr page.
 - Turn the existing **Access points** and **Clients** cards into a linked selection surface. Do not add a separate selection card.
 - Keep a compact selection summary visible at the bottom while the operator reviews the inventory.
+- Bound the Access points and Clients cards to the viewport and scroll their contents independently, keeping the card headings and bottom selection summary in view.
 - Keep the Engagements workflow as the place to review and confirm an action.
 
 ## Access point selection

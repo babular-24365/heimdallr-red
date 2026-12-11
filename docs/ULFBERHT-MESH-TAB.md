@@ -13,12 +13,18 @@ not be treated as proof of current association.
 ## Patch and target
 
 `integration/ulfberht-heimdallr-tab.patch` is the cumulative integration patch for Ragnar commit
-`7beb93d96b1ea4b13fe61ef8226008fa2644293c`. `integration/ulfberht-heimdallr-selection-update.patch`
-is the incremental selection-flow update for a Ragnar checkout where the original Heimdallr tab
-patch is already applied. Use the incremental update on the current Pi.
+`7beb93d96b1ea4b13fe61ef8226008fa2644293c`. Apply exactly one incremental patch, based on the Pi's
+current state:
 
-On the Ulfberht Pi, pull Heimdallr-Red, then apply the incremental update. Copying the patch to
-`/tmp` lets the `ragnar` account read it without changing ownership or permissions in the Red checkout:
+- If the Heimdallr tab is still read-only, use `integration/ulfberht-heimdallr-selection-update.patch`.
+  It adds selection, the Engagements handoff, and the compact scroll layout.
+- If the selection workflow from Red commit `c537166` is already installed, use
+  `integration/ulfberht-heimdallr-scrollable-cards.patch` for the scroll layout alone.
+
+On the Ulfberht Pi, pull Heimdallr-Red and check the Ragnar revision. It should be
+`7beb93d96b1ea4b13fe61ef8226008fa2644293c`. Choose **one** patch below. Copying it to `/tmp` lets the
+`ragnar` account read it without changing permissions in the Red checkout. For the interactive
+selection patch, use:
 
 ```bash
 sudo -u ragnar git -C /home/ragnar/Ragnar rev-parse HEAD
@@ -34,6 +40,11 @@ Before applying it, confirm the Ragnar checkout is still at the supported revisi
 original Heimdallr tab is present. The preflight must pass before the patch is applied. If this is a
 clean checkout without the original tab patch, apply the cumulative patch instead.
 
+If the interactive selection flow from `c537166` is already installed, substitute
+`ulfberht-heimdallr-scrollable-cards.patch` in the `install`, `apply --check`, and `apply` commands
+above. Do not apply both incremental patches in sequence; the selection update already includes the
+compact layout.
+
 After Ragnar restarts, open **Ragnar Mesh → Heimdallr**. If it reports no bridge data, check that the
 Ragnar service can read the bridge's status, AP and client files.
 
@@ -44,6 +55,10 @@ scope is passed to the playbook engine as context. A playbook step must use `{cl
 `{broadcast}` to consume it; built-in steps do not gain endpoint targeting automatically. The final
 wireless confirmation lists the SSID, selected BSSID/channel, client scope, playbook, and active-phase
 setting before any run starts.
+
+The Access points and Clients cards have a viewport-bounded height. Their contents scroll independently
+while the headings and selection summary remain available, so a long inventory does not push the
+Engagements handoff below the page.
 
 ## Follow-up integration
 

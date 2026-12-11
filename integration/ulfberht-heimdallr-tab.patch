@@ -1,6 +1,6 @@
 diff --git a/heimdallr_ulfberht_view.py b/heimdallr_ulfberht_view.py
 new file mode 100644
-index 0000000..1a2177d
+index 00000000..1a2177d2
 --- /dev/null
 +++ b/heimdallr_ulfberht_view.py
 @@ -0,0 +1,129 @@
@@ -134,7 +134,7 @@ index 0000000..1a2177d
 +        "generated_at": int(stamp),
 +    }
 diff --git a/ulfberht_engine.py b/ulfberht_engine.py
-index a2b75b1..5d01215 100755
+index a2b75b10..5d01215a 100755
 --- a/ulfberht_engine.py
 +++ b/ulfberht_engine.py
 @@ -421,7 +421,7 @@ def list_action_catalog():
@@ -264,10 +264,10 @@ index a2b75b1..5d01215 100755
      else:
          A("<h2>Hosts &amp; services</h2>")
 diff --git a/web/index_modern.html b/web/index_modern.html
-index f8e22a7..0b2a2fa 100644
+index f8e22a7d..45d4bb76 100644
 --- a/web/index_modern.html
 +++ b/web/index_modern.html
-@@ -4488,6 +4488,64 @@
+@@ -4488,6 +4488,66 @@
                      <button id="mesh-nav-transfer" onclick="showMeshView('transfer')" class="px-3 py-1.5 rounded-lg text-sm bg-slate-700 text-gray-300 hover:text-white transition-colors">File Transfer<span id="mesh-inbox-badge" class="hidden ml-1.5 text-xs bg-amber-500 text-slate-900 font-bold px-1.5 rounded-full">0</span></button>
                      <button id="mesh-nav-share" onclick="showMeshView('share')" class="px-3 py-1.5 rounded-lg text-sm bg-slate-700 text-gray-300 hover:text-white transition-colors">Mesh Share</button>
                      <button id="mesh-nav-cyd" onclick="showMeshView('cyd')" class="px-3 py-1.5 rounded-lg text-sm bg-slate-700 text-gray-300 hover:text-white transition-colors">CYD Nodes</button>
@@ -292,18 +292,19 @@ index f8e22a7..0b2a2fa 100644
 +                    </div>
 +                </div>
 +                <div class="grid lg:grid-cols-2 gap-4 mb-4">
-+                    <div class="glass rounded-xl p-5 min-w-0">
-+                        <div class="flex items-start justify-between gap-3 mb-3">
++                    <div class="glass rounded-xl p-5 min-w-0" style="height:min(54vh,36rem);min-height:16rem;display:flex;flex-direction:column;overflow:hidden;">
++                        <div class="flex items-start justify-between gap-3 mb-3" style="flex:none;">
 +                            <div><h3 class="text-lg font-semibold">Access points</h3><p class="text-xs text-gray-500 mt-1">Grouped by SSID for display; choose one exact radio.</p></div>
 +                            <span id="red-heimdallr-ap-count" class="text-xs text-gray-400"></span>
 +                        </div>
-+                        <div id="red-heimdallr-aps" class="space-y-2 text-sm"><div class="text-gray-500">Loading…</div></div>
++                        <div id="red-heimdallr-aps" class="space-y-2 text-sm" style="flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding-right:.25rem;"><div class="text-gray-500">Loading…</div></div>
 +                    </div>
-+                    <div class="glass rounded-xl p-5 min-w-0">
-+                        <div class="flex items-start justify-between gap-3 mb-3">
++                    <div class="glass rounded-xl p-5 min-w-0" style="height:min(54vh,36rem);min-height:16rem;display:flex;flex-direction:column;overflow:hidden;">
++                        <div class="flex items-start justify-between gap-3 mb-3" style="flex:none;">
 +                            <div><h3 class="text-lg font-semibold">Clients</h3><p id="red-heimdallr-client-subtitle" class="text-xs text-gray-500 mt-1">Choose an access point radio.</p></div>
 +                            <span id="red-heimdallr-client-count" class="text-xs text-gray-400"></span>
 +                        </div>
++                        <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1" style="scrollbar-gutter:stable;">
 +                        <div id="red-heimdallr-client-context" class="text-xs text-gray-400 rounded-lg bg-slate-900/60 border border-slate-700 px-3 py-2 mb-2">Select a radio to review its client observations.</div>
 +                        <div id="red-heimdallr-clients" class="space-y-1 text-sm"><div class="text-gray-500">Loading…</div></div>
 +                        <div class="border-t border-slate-700 mt-3 pt-3 space-y-2">
@@ -317,6 +318,7 @@ index f8e22a7..0b2a2fa 100644
 +                            </label>
 +                        </div>
 +                        <p class="text-xs text-gray-500 mt-3">Client records are last-observed history; they do not confirm current association.</p>
++                        </div>
 +                    </div>
 +                </div>
 +                <div class="sticky bottom-3 z-10 rounded-xl border border-slate-700 bg-slate-950/95 backdrop-blur p-4 shadow-xl">
@@ -332,7 +334,7 @@ index f8e22a7..0b2a2fa 100644
                  </div>
              </div>
  
-@@ -6156,6 +6214,11 @@
+@@ -6156,6 +6216,11 @@
                                  <input id="ulf-bssid" placeholder="BSSID (optional) AA:BB:CC:DD:EE:FF" class="bg-slate-800 rounded px-2 py-2 text-xs">
                                  <input id="ulf-channel" placeholder="Channel (optional)" class="bg-slate-800 rounded px-2 py-2 text-xs">
                              </div>
@@ -344,7 +346,7 @@ index f8e22a7..0b2a2fa 100644
                              <div class="text-xs text-gray-500 mt-1">Needs an adapter in monitor mode (<code>airmon-ng start wlan1</code> → <code>wlan1mon</code>).</div>
                          </div>
                      </div>
-@@ -10265,7 +10328,8 @@
+@@ -10265,7 +10330,8 @@
      <!-- JavaScript -->
      <script src="/web/scripts/skyview.js?v=20260822-mobile-opacity"></script>
      <script src="/web/scripts/skyview_vr.js?v=20260822-rich-info-panel"></script>
@@ -356,7 +358,7 @@ index f8e22a7..0b2a2fa 100644
  
 diff --git a/web/scripts/heimdallr_ulfberht.js b/web/scripts/heimdallr_ulfberht.js
 new file mode 100644
-index 0000000..39f03f6
+index 00000000..39f03f6b
 --- /dev/null
 +++ b/web/scripts/heimdallr_ulfberht.js
 @@ -0,0 +1,259 @@
@@ -620,7 +622,7 @@ index 0000000..39f03f6
 +    }
 +}
 diff --git a/web/scripts/ragnar_modern.js b/web/scripts/ragnar_modern.js
-index 43a9d63..71851f0 100644
+index 43a9d639..71851f07 100644
 --- a/web/scripts/ragnar_modern.js
 +++ b/web/scripts/ragnar_modern.js
 @@ -29456,8 +29456,8 @@ let _xferPollTimer = null;
@@ -756,7 +758,7 @@ index 43a9d63..71851f0 100644
          body.targets = ulfScopeTargets;
      } else if (scope) {
 diff --git a/webapp_modern.py b/webapp_modern.py
-index fcbb578..b18527d 100755
+index fcbb5784..b18527d3 100755
 --- a/webapp_modern.py
 +++ b/webapp_modern.py
 @@ -75,6 +75,7 @@ from actions.lynis_pentest_ssh import LynisPentestSSH
