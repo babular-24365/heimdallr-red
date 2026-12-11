@@ -41,5 +41,7 @@ Ragnar service can read the bridge's status, AP and client files.
 ## Follow-up integration
 
 The standalone `ops recon`, `ops engage` and `ops report` commands remain the source for Red's
-workflow. Later UI steps can add target selection from the passive inventory, engagement context,
-and target reports. The second sensor and multi-sensor bridge remain deferred.
+workflow. The selection interaction is specified in [Heimdallr target selection flow](HEIMDALLR-SELECTION-FLOW.md)
+and illustrated in [the local HTML concept](mockups/heimdallr-selection.html). Later UI steps can add
+target selection from the passive inventory, engagement context, and target reports. The second
+sensor and multi-sensor bridge remain deferred.

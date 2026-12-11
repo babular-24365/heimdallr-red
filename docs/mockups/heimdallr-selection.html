@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Heimdallr selection flow — concept</title>
+  <style>
+    :root { color-scheme: dark; --bg:#080d18; --panel:#111a2a; --panel2:#0d1523; --line:#25334a; --muted:#91a0b7; --text:#e7edf6; --blue:#4f8cff; --teal:#42d3c3; --amber:#f2b95d; }
+    * { box-sizing:border-box }
+    body { margin:0; background:radial-gradient(ellipse at 50% -20%,#1b2b49 0,transparent 48%),var(--bg); color:var(--text); font:14px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif }
+    button,input { font:inherit }
+    .shell { max-width:1360px; margin:auto; padding:24px 28px 110px }
+    .topbar { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #202d42; padding:0 0 18px; margin-bottom:24px }
+    .brand { font-size:13px; letter-spacing:.15em; font-weight:800; color:#dbe7fb }
+    .crumb { color:var(--muted); margin-left:18px }
+    .edition { border:1px solid #315b63; color:#8ce3d9; background:#0b2528; border-radius:999px; padding:5px 10px; font-size:11px; letter-spacing:.06em }
+    .heading { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; margin-bottom:20px }
+    h1 { font-size:27px; line-height:1.2; margin:0 0 7px; letter-spacing:-.02em }
+    h2 { margin:0; font-size:16px }
+    p { margin:0; color:var(--muted) }
+    .concept { color:#f3ca81; border:1px solid #614b2a; background:#2c2113; border-radius:8px; padding:7px 10px; font-size:12px; white-space:nowrap }
+    .health { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:22px }
+    .health-card,.card { background:linear-gradient(150deg,rgba(21,33,52,.96),rgba(13,21,35,.98)); border:1px solid var(--line); border-radius:13px; box-shadow:0 12px 32px #0002 }
+    .health-card { padding:14px 16px }
+    .eyebrow { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.08em }
+    .health-value { font-weight:700; margin-top:4px; font-size:15px }
+    .dot { display:inline-block; width:8px;height:8px;border-radius:50%;background:var(--teal);margin-right:7px;box-shadow:0 0 10px #42d3c377 }
+    .section-label { display:flex; justify-content:space-between; align-items:end; margin:0 0 12px }
+    .section-label p { font-size:12px; margin-top:4px }
+    .inventory { display:grid; grid-template-columns:1.05fr 1fr; gap:16px; align-items:stretch }
+    .card { min-width:0; overflow:hidden }
+    .card-head { padding:17px 18px 14px; border-bottom:1px solid var(--line); display:flex; align-items:flex-start; justify-content:space-between; gap:12px }
+    .card-head p { font-size:12px; margin-top:4px }
+    .badge { color:#b4c4dc; background:#1a2940; border:1px solid #2b3d57; border-radius:999px; font-size:11px; padding:4px 8px; white-space:nowrap }
+    .card-body { padding:12px }
+    .ssid-group { border:1px solid var(--line); border-radius:10px; overflow:hidden; margin-bottom:9px; background:#0b1320 }
+    .ssid-title { display:flex; justify-content:space-between; align-items:center; width:100%; border:0; color:var(--text); text-align:left; padding:12px 13px; cursor:pointer; background:#121e30 }
+    .ssid-title:hover { background:#182842 }
+    .ssid-name { font-weight:700; display:flex; align-items:center; gap:9px }
+    .chev { color:#8ea1bb; transition:transform .15s }
+    .ssid-group.closed .chev { transform:rotate(-90deg) }
+    .ssid-group.closed .radio-list { display:none }
+    .radio-list { padding:5px }
+    .radio { display:grid; grid-template-columns:20px 1fr auto; gap:9px; align-items:center; border:1px solid transparent; border-radius:8px; padding:10px 9px; cursor:pointer; color:#d6e0ef }
+    .radio:hover { background:#111d2e }
+    .radio.selected { border-color:#467ee0; background:#132442; box-shadow:inset 3px 0 var(--blue) }
+    .radio input,.choice input { accent-color:var(--blue); width:15px;height:15px; cursor:pointer }
+    .radio-main { font-weight:650 }
+    .radio-meta { color:var(--muted); font-size:11px; margin-top:2px }
+    .radio-signal { color:#a9bedb; font:11px ui-monospace,SFMono-Regular,Consolas,monospace }
+    .fresh { color:#8ddccd; font-size:11px }
+    .client-context { margin:0 0 9px; padding:9px 10px; background:#0b1524; border:1px solid #20304a; border-radius:8px; color:#b7c5d9; font-size:12px }
+    .client-row { display:grid; grid-template-columns:20px 1fr auto; gap:10px; align-items:center; padding:11px 10px; border:1px solid transparent; border-radius:8px; cursor:pointer }
+    .client-row:hover { background:#111d2e }
+    .client-row.selected { background:#132442; border-color:#467ee0; box-shadow:inset 3px 0 var(--blue) }
+    .mac { font:12px ui-monospace,SFMono-Regular,Consolas,monospace; color:#e5edfa }
+    .client-meta { font-size:11px; color:var(--muted); margin-top:3px }
+    .age { font-size:11px; color:#9eb0c9; text-align:right }
+    .rule { border-top:1px solid var(--line); margin:12px 2px }
+    .choice { display:flex; align-items:flex-start; gap:9px; padding:9px 8px; border-radius:8px; cursor:pointer }
+    .choice:hover { background:#111d2e }
+    .choice strong { display:block; font-size:12px }
+    .choice small { display:block; color:var(--muted); margin-top:2px; font-size:11px }
+    .choice.broadcast { border:1px solid #5b4526; background:#241d13; margin-top:5px }
+    .choice.broadcast strong { color:#f1c579 }
+    .note { display:flex; gap:8px; color:#b6c2d4; font-size:11px; padding:10px 11px; border-radius:8px; background:#111b2a; margin-top:8px }
+    .note b { color:#d9e5f5 }
+    .bottom-bar { position:fixed; z-index:5; left:0; right:0; bottom:0; background:#0b111eeb; backdrop-filter:blur(14px); border-top:1px solid #2a3a52; padding:13px 28px; box-shadow:0 -10px 28px #0004 }
+    .bottom-inner { max-width:1304px; margin:auto; display:flex; align-items:center; justify-content:space-between; gap:18px }
+    .summary { display:flex; gap:22px; flex-wrap:wrap; align-items:center }
+    .summary-item { min-width:105px }
+    .summary-label { color:var(--muted); font-size:10px; text-transform:uppercase; letter-spacing:.08em }
+    .summary-value { margin-top:3px; font-size:12px; font-weight:650 }
+    .continue { border:0; color:white; border-radius:8px; padding:11px 16px; font-weight:700; background:linear-gradient(135deg,#3579ef,#2462ce); box-shadow:0 5px 18px #1f5ab844; cursor:pointer; white-space:nowrap }
+    .continue:hover { filter:brightness(1.1) }
+    .toast { position:fixed; z-index:10; bottom:84px; left:50%; transform:translateX(-50%); padding:9px 13px; border-radius:8px; background:#1a2940; border:1px solid #375071; color:#e8eef8; box-shadow:0 8px 24px #0006; opacity:0; pointer-events:none; transition:opacity .2s }
+    .toast.show { opacity:1 }
+    @media(max-width:900px) { .health{grid-template-columns:repeat(2,1fr)} .inventory{grid-template-columns:1fr} .shell{padding:18px 15px 130px} .bottom-bar{padding:12px 15px} }
+    @media(max-width:560px) { .heading{display:block}.concept{display:inline-block;margin-top:12px}.health{gap:8px}.health-card{padding:11px}.bottom-inner{align-items:stretch;flex-direction:column}.summary{gap:10px 18px}.continue{width:100%} }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="topbar">
+      <div><span class="brand">RAGNAR</span><span class="crumb">/ Ragnar Mesh / Heimdallr</span></div>
+      <span class="edition">ULFBERHT</span>
+    </div>
+
+    <div class="heading">
+      <div><h1>Heimdallr</h1><p>Review observed radios and clients, then carry a deliberate selection into Engagements.</p></div>
+      <span class="concept">Concept mockup · no actions run</span>
+    </div>
+
+    <div class="health">
+      <div class="health-card"><div class="eyebrow">Sensor</div><div class="health-value"><i class="dot"></i>Connected</div></div>
+      <div class="health-card"><div class="eyebrow">Bridge / firmware</div><div class="health-value">0.21.1 / 0.7.0</div></div>
+      <div class="health-card"><div class="eyebrow">Listening</div><div class="health-value">Hopping 11 channels</div></div>
+      <div class="health-card"><div class="eyebrow">Last heard</div><div class="health-value">12 seconds ago</div></div>
+    </div>
+
+    <div class="section-label"><div><h2>Choose an observed target</h2><p>AP selection filters the client list. Records show when they were last observed.</p></div><span class="badge">Passive inventory</span></div>
+
+    <div class="inventory">
+      <section class="card" aria-labelledby="aps-title">
+        <div class="card-head"><div><h2 id="aps-title">Access points</h2><p>Grouped by SSID · choose a specific radio</p></div><span class="badge">3 SSIDs · 4 radios</span></div>
+        <div class="card-body">
+          <div class="ssid-group" id="group-example">
+            <button class="ssid-title" onclick="toggleGroup()" aria-expanded="true"><span class="ssid-name"><span class="chev">⌄</span>ExampleNet</span><span class="badge">2 radios</span></button>
+            <div class="radio-list">
+              <label class="radio" data-bssid="02:00:00:84:88:e7" data-channel="8" data-band="2.4 GHz" data-ssid="ExampleNet">
+                <input type="radio" name="ap" value="02:00:00:84:88:e7">
+                <span><span class="radio-main">2.4 GHz <span class="fresh">● recently heard</span></span><span class="radio-meta">02:00:00:84:88:e7 · channel 8 · WPA2 · PMF off</span></span><span class="radio-signal">−42 dBm</span>
+              </label>
+              <label class="radio selected" data-bssid="02:00:00:20:1a:d4" data-channel="157" data-band="5 GHz" data-ssid="ExampleNet">
+                <input type="radio" name="ap" value="02:00:00:20:1a:d4" checked>
+                <span><span class="radio-main">5 GHz <span class="fresh">● recently heard</span></span><span class="radio-meta">02:00:00:20:1a:d4 · channel 157 · WPA2 · PMF off</span></span><span class="radio-signal">−39 dBm</span>
+              </label>
+            </div>
+          </div>
+          <div class="ssid-group closed">
+            <button class="ssid-title" onclick="this.parentElement.classList.toggle('closed'); this.setAttribute('aria-expanded', this.parentElement.classList.contains('closed') ? 'false' : 'true')"><span class="ssid-name"><span class="chev">⌄</span>GuestNet</span><span class="badge">1 radio</span></button>
+            <div class="radio-list"><label class="radio" data-bssid="02:00:00:26:a4:ee" data-channel="44" data-band="5 GHz" data-ssid="GuestNet"><input type="radio" name="ap" value="02:00:00:26:a4:ee"><span><span class="radio-main">5 GHz</span><span class="radio-meta">02:00:00:26:a4:ee · channel 44 · WPA2 · PMF optional</span></span><span class="radio-signal">−67 dBm</span></label></div>
+          </div>
+          <div class="ssid-group closed">
+            <button class="ssid-title" onclick="this.parentElement.classList.toggle('closed'); this.setAttribute('aria-expanded', this.parentElement.classList.contains('closed') ? 'false' : 'true')"><span class="ssid-name"><span class="chev">⌄</span>Hidden / unknown</span><span class="badge">1 radio</span></button>
+            <div class="radio-list"><label class="radio" data-bssid="02:00:00:90:d8:0f" data-channel="1" data-band="2.4 GHz" data-ssid="Hidden / unknown"><input type="radio" name="ap" value="02:00:00:90:d8:0f"><span><span class="radio-main">2.4 GHz</span><span class="radio-meta">02:00:00:90:d8:0f · channel 1 · WPA2 · PMF unknown</span></span><span class="radio-signal">−73 dBm</span></label></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="clients-title">
+        <div class="card-head"><div><h2 id="clients-title">Clients</h2><p id="client-subtitle">Observed for ExampleNet · selected radio</p></div><span class="badge">2 observed</span></div>
+        <div class="card-body">
+          <div class="client-context" id="client-context">Showing client observations for <b>02:00:00:20:1a:d4</b> · channel 157</div>
+          <label class="client-row selected" data-client="02:00:00:07:7a:24" data-client-ssid="ExampleNet" data-client-ap="02:00:00:20:1a:d4">
+            <input type="radio" name="client" value="02:00:00:07:7a:24" checked>
+            <span><span class="mac">02:00:00:07:7a:24</span><span class="client-meta">WPA2 · last observed on channel 157</span></span><span class="age">42 sec ago</span>
+          </label>
+          <label class="client-row" data-client="02:00:00:e3:86:17" data-client-ssid="ExampleNet" data-client-ap="02:00:00:84:88:e7">
+            <input type="radio" name="client" value="02:00:00:e3:86:17">
+            <span><span class="mac">02:00:00:e3:86:17</span><span class="client-meta">WPA2 · last observed on channel 8</span></span><span class="age">6 min ago</span>
+          </label>
+          <div id="client-empty" class="client-context" hidden>No client observations are recorded for this radio.</div>
+          <div class="rule"></div>
+          <label class="choice"><input type="checkbox" id="siblings"><span><strong>Include other observed radios with this SSID</strong><small>Expands the scope to the sibling radio shown in Access points.</small></span></label>
+          <label class="choice broadcast"><input type="checkbox" id="broadcast"><span><strong>Broadcast client</strong><small>Targets all clients on the selected radio scope. Off by default.</small></span></label>
+          <div class="note"><span>ⓘ</span><span>Client records are <b>last-observed</b> data; they do not confirm current association.</span></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div class="bottom-bar"><div class="bottom-inner">
+    <div class="summary">
+      <div class="summary-item"><div class="summary-label">Network</div><div class="summary-value" id="sum-ssid">ExampleNet</div></div>
+      <div class="summary-item"><div class="summary-label">Radio scope</div><div class="summary-value" id="sum-radio">5 GHz · ch 157</div></div>
+      <div class="summary-item"><div class="summary-label">Client</div><div class="summary-value" id="sum-client">02:00:00:07:7a:24</div></div>
+    </div>
+    <button class="continue" onclick="showToast()">Continue to Engagements <span aria-hidden="true">→</span></button>
+  </div></div>
+  <div class="toast" id="toast" role="status">Selection would be handed to Engagements here. This mockup does not run actions.</div>
+
+  <script>
+    function toggleGroup() { const g=document.getElementById('group-example'); g.classList.toggle('closed'); const b=g.querySelector('.ssid-title'); b.setAttribute('aria-expanded',g.classList.contains('closed')?'false':'true'); }
+    function activeRadio() { return document.querySelector('.radio input[name="ap"]:checked')?.closest('.radio'); }
+    function updateSelection() {
+      const radio=activeRadio();
+      const broadcast=document.getElementById('broadcast').checked;
+      const siblings=document.getElementById('siblings').checked;
+      const clientRows=[...document.querySelectorAll('.client-row')];
+      const checkedClient=document.querySelector('.client-row input[name="client"]:checked')?.closest('.client-row');
+      if (checkedClient && !siblings && checkedClient.dataset.clientAp !== radio?.dataset.bssid) checkedClient.querySelector('input').checked=false;
+      const client=document.querySelector('.client-row input[name="client"]:checked')?.value;
+      const ssid=radio?.dataset.ssid||'—';
+      const channel=radio?.dataset.channel||'?';
+      const visibleClients=clientRows.filter(row=>row.dataset.clientSsid===ssid && (siblings || row.dataset.clientAp===radio?.dataset.bssid));
+      document.querySelectorAll('.radio').forEach(x=>x.classList.toggle('selected',x.contains(x.querySelector('input:checked'))));
+      clientRows.forEach(row=>{ row.hidden=!visibleClients.includes(row); row.classList.toggle('selected',row.contains(row.querySelector('input:checked'))); });
+      document.getElementById('client-empty').hidden=visibleClients.length>0;
+      document.getElementById('sum-ssid').textContent=ssid;
+      const radioScope=siblings?document.querySelectorAll(`.radio[data-ssid="${CSS.escape(ssid)}"]`):[radio];
+      document.getElementById('sum-radio').textContent=[...radioScope].filter(Boolean).map(r=>`${r.dataset.band} ch ${r.dataset.channel}`).join(' + ')||'Choose a radio';
+      document.getElementById('sum-client').textContent=broadcast?'Broadcast':(client||'Choose a client');
+      document.getElementById('client-subtitle').textContent=`Observed for ${ssid} · ${siblings?'all observed radios':'selected radio'}`;
+      document.getElementById('client-context').innerHTML=siblings?`Showing observations across radios for <b>${ssid}</b>`:`Showing client observations for <b>${radio?.dataset.bssid||'—'}</b> · channel ${channel}`;
+      document.querySelectorAll('.client-row input').forEach(input=>input.disabled=broadcast);
+    }
+    document.querySelectorAll('input[name="ap"],input[name="client"],#siblings,#broadcast').forEach(x=>x.addEventListener('change',updateSelection));
+    document.getElementById('broadcast').addEventListener('change',e=>{ if(e.target.checked) document.querySelectorAll('input[name="client"]').forEach(x=>x.checked=false); updateSelection(); });
+    document.querySelectorAll('.ssid-group:not(#group-example) .radio input').forEach(x=>x.addEventListener('change',()=>{document.getElementById('group-example').classList.add('closed');}));
+    function showToast(){ const t=document.getElementById('toast'); t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2600); }
+    updateSelection();
+  </script>
+</body>
+</html>

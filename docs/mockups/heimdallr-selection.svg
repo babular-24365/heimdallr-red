@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1010" viewBox="0 0 1360 1010" role="img" aria-labelledby="title desc">
+  <title id="title">Heimdallr target selection mockup</title>
+  <desc id="desc">A Ragnar Mesh Heimdallr page with access point and client cards linked by selection, optional sibling-radio scope, explicit broadcast choice, and a persistent selection summary.</desc>
+  <defs>
+    <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#111d32"/><stop offset="1" stop-color="#080d18"/></linearGradient>
+    <linearGradient id="card" x2="0" y2="1"><stop stop-color="#152134"/><stop offset="1" stop-color="#0d1523"/></linearGradient>
+    <linearGradient id="button" x2="1" y2="1"><stop stop-color="#3579ef"/><stop offset="1" stop-color="#2462ce"/></linearGradient>
+  </defs>
+  <rect width="1360" height="1010" fill="url(#bg)"/>
+  <g font-family="Inter,Segoe UI,Arial,sans-serif" fill="#e7edf6">
+    <text x="34" y="39" font-size="14" font-weight="800" letter-spacing="2">RAGNAR</text>
+    <text x="128" y="39" font-size="13" fill="#91a0b7">/ Ragnar Mesh / Heimdallr</text>
+    <rect x="1242" y="20" width="82" height="28" rx="14" fill="#0b2528" stroke="#315b63"/><text x="1283" y="39" text-anchor="middle" font-size="10" letter-spacing="1" fill="#8ce3d9">ULFBERHT</text>
+    <line x1="28" y1="60" x2="1332" y2="60" stroke="#202d42"/>
+    <text x="34" y="112" font-size="27" font-weight="700">Heimdallr</text>
+    <text x="34" y="139" font-size="13" fill="#91a0b7">Review observed radios and clients, then carry a deliberate selection into Engagements.</text>
+    <rect x="1085" y="91" width="239" height="30" rx="7" fill="#2c2113" stroke="#614b2a"/><text x="1204" y="110" text-anchor="middle" font-size="11" fill="#f3ca81">Concept mockup · no actions run</text>
+
+    <!-- health tiles -->
+    <g font-size="10" fill="#91a0b7" letter-spacing="1">
+      <rect x="34" y="166" width="310" height="74" rx="11" fill="url(#card)" stroke="#25334a"/><text x="50" y="190">SENSOR</text><circle cx="56" cy="215" r="4" fill="#42d3c3"/><text x="68" y="220" font-size="15" fill="#e7edf6" letter-spacing="0">Connected</text>
+      <rect x="358" y="166" width="310" height="74" rx="11" fill="url(#card)" stroke="#25334a"/><text x="374" y="190">BRIDGE / FIRMWARE</text><text x="374" y="220" font-size="15" fill="#e7edf6" letter-spacing="0">0.21.1 / 0.7.0</text>
+      <rect x="682" y="166" width="310" height="74" rx="11" fill="url(#card)" stroke="#25334a"/><text x="698" y="190">LISTENING</text><text x="698" y="220" font-size="15" fill="#e7edf6" letter-spacing="0">Hopping 11 channels</text>
+      <rect x="1006" y="166" width="318" height="74" rx="11" fill="url(#card)" stroke="#25334a"/><text x="1022" y="190">LAST HEARD</text><text x="1022" y="220" font-size="15" fill="#e7edf6" letter-spacing="0">12 seconds ago</text>
+    </g>
+    <text x="34" y="280" font-size="18" font-weight="700">Choose an observed target</text>
+    <text x="34" y="301" font-size="12" fill="#91a0b7">AP selection filters the client list. Records show when they were last observed.</text>
+    <rect x="1213" y="265" width="111" height="25" rx="12" fill="#1a2940" stroke="#2b3d57"/><text x="1268" y="282" text-anchor="middle" font-size="10" fill="#b4c4dc">Passive inventory</text>
+
+    <!-- AP card -->
+    <rect x="34" y="320" width="638" height="500" rx="13" fill="url(#card)" stroke="#25334a"/>
+    <text x="54" y="353" font-size="16" font-weight="700">Access points</text><text x="54" y="375" font-size="11" fill="#91a0b7">Grouped by SSID · choose a specific radio</text>
+    <rect x="557" y="337" width="95" height="23" rx="12" fill="#1a2940" stroke="#2b3d57"/><text x="604" y="352" text-anchor="middle" font-size="10" fill="#b4c4dc">3 SSIDs · 4 radios</text>
+    <line x1="34" y1="390" x2="672" y2="390" stroke="#25334a"/>
+    <rect x="50" y="406" width="606" height="247" rx="10" fill="#0b1320" stroke="#25334a"/>
+    <rect x="51" y="407" width="604" height="43" rx="9" fill="#121e30"/>
+    <text x="68" y="434" font-size="13" font-weight="700">⌄  ExampleNet</text><rect x="573" y="416" width="64" height="22" rx="11" fill="#1a2940" stroke="#2b3d57"/><text x="605" y="431" text-anchor="middle" font-size="10" fill="#b4c4dc">2 radios</text>
+    <rect x="58" y="459" width="590" height="76" rx="8" fill="#0d1523"/>
+    <circle cx="78" cy="483" r="8" fill="none" stroke="#74849d" stroke-width="1.5"/><text x="98" y="481" font-size="12" font-weight="650">2.4 GHz  <tspan fill="#8ddccd" font-size="10">● recently heard</tspan></text><text x="98" y="502" font-size="10" fill="#91a0b7" font-family="monospace">02:00:00:84:88:e7 · ch 8 · WPA2 · PMF off</text><text x="625" y="488" text-anchor="end" font-size="10" fill="#a9bedb" font-family="monospace">−42 dBm</text>
+    <rect x="58" y="541" width="590" height="76" rx="8" fill="#132442" stroke="#467ee0"/><rect x="58" y="541" width="3" height="76" rx="1" fill="#4f8cff"/><circle cx="78" cy="565" r="8" fill="none" stroke="#4f8cff" stroke-width="1.5"/><circle cx="78" cy="565" r="4" fill="#4f8cff"/><text x="98" y="563" font-size="12" font-weight="650">5 GHz  <tspan fill="#8ddccd" font-size="10">● recently heard</tspan></text><text x="98" y="584" font-size="10" fill="#91a0b7" font-family="monospace">02:00:00:20:1a:d4 · ch 157 · WPA2 · PMF off</text><text x="625" y="570" text-anchor="end" font-size="10" fill="#a9bedb" font-family="monospace">−39 dBm</text>
+    <rect x="50" y="666" width="606" height="51" rx="9" fill="#0b1320" stroke="#25334a"/><text x="68" y="697" font-size="12" font-weight="650">›  GuestNet</text><rect x="573" y="680" width="64" height="22" rx="11" fill="#1a2940" stroke="#2b3d57"/><text x="605" y="695" text-anchor="middle" font-size="10" fill="#b4c4dc">1 radio</text>
+    <rect x="50" y="729" width="606" height="51" rx="9" fill="#0b1320" stroke="#25334a"/><text x="68" y="760" font-size="12" font-weight="650">›  Hidden / unknown</text><rect x="573" y="743" width="64" height="22" rx="11" fill="#1a2940" stroke="#2b3d57"/><text x="605" y="758" text-anchor="middle" font-size="10" fill="#b4c4dc">1 radio</text>
+
+    <!-- Client card -->
+    <rect x="688" y="320" width="636" height="500" rx="13" fill="url(#card)" stroke="#25334a"/>
+    <text x="708" y="353" font-size="16" font-weight="700">Clients</text><text x="708" y="375" font-size="11" fill="#91a0b7">Observed for ExampleNet · selected radio</text>
+    <rect x="1243" y="337" width="61" height="23" rx="12" fill="#1a2940" stroke="#2b3d57"/><text x="1273" y="352" text-anchor="middle" font-size="10" fill="#b4c4dc">1 shown</text>
+    <line x1="688" y1="390" x2="1324" y2="390" stroke="#25334a"/>
+    <rect x="706" y="406" width="600" height="38" rx="7" fill="#0b1524" stroke="#20304a"/><text x="719" y="430" font-size="10" fill="#b7c5d9">Showing client observations for <tspan font-family="monospace" fill="#e7edf6">02:00:00:20:1a:d4</tspan> · ch 157</text>
+    <rect x="706" y="454" width="600" height="66" rx="8" fill="#132442" stroke="#467ee0"/><rect x="706" y="454" width="3" height="66" rx="1" fill="#4f8cff"/><circle cx="728" cy="481" r="8" fill="none" stroke="#4f8cff" stroke-width="1.5"/><circle cx="728" cy="481" r="4" fill="#4f8cff"/><text x="748" y="479" font-size="12" font-family="monospace">02:00:00:07:7a:24</text><text x="748" y="500" font-size="10" fill="#91a0b7">WPA2 · last observed on channel 157</text><text x="1288" y="486" text-anchor="end" font-size="10" fill="#9eb0c9">42 sec ago</text>
+    <line x1="708" y1="543" x2="1304" y2="543" stroke="#25334a"/>
+    <rect x="709" y="562" width="15" height="15" rx="3" fill="#101a2a" stroke="#62738d"/><text x="735" y="573" font-size="12" font-weight="650">Include other observed radios with this SSID</text><text x="735" y="592" font-size="10" fill="#91a0b7">Expands scope to the sibling radio shown in Access points.</text>
+    <rect x="706" y="615" width="600" height="63" rx="8" fill="#241d13" stroke="#5b4526"/><rect x="719" y="630" width="15" height="15" rx="3" fill="#17130e" stroke="#bd9552"/><text x="748" y="642" font-size="12" font-weight="650" fill="#f1c579">Broadcast client</text><text x="748" y="662" font-size="10" fill="#c0aa82">Targets all clients on the selected radio scope. Off by default.</text>
+    <rect x="706" y="696" width="600" height="63" rx="8" fill="#111b2a"/><text x="720" y="720" font-size="12" fill="#7da8e8">ⓘ</text><text x="741" y="718" font-size="10" fill="#b6c2d4">Client records are <tspan font-weight="700" fill="#d9e5f5">last-observed</tspan> data;</text><text x="741" y="738" font-size="10" fill="#b6c2d4">they do not confirm current association.</text>
+
+    <!-- sticky selection summary -->
+    <rect x="0" y="850" width="1360" height="160" fill="#0b111e" opacity=".98"/><line x1="0" y1="850" x2="1360" y2="850" stroke="#2a3a52"/>
+    <text x="34" y="884" font-size="9" fill="#91a0b7" letter-spacing="1">NETWORK</text><text x="34" y="906" font-size="12" font-weight="650">ExampleNet</text>
+    <text x="282" y="884" font-size="9" fill="#91a0b7" letter-spacing="1">RADIO SCOPE</text><text x="282" y="906" font-size="12" font-weight="650">5 GHz · ch 157</text>
+    <text x="556" y="884" font-size="9" fill="#91a0b7" letter-spacing="1">CLIENT</text><text x="556" y="906" font-size="12" font-weight="650" font-family="monospace">02:00:00:07:7a:24</text>
+    <rect x="1075" y="873" width="249" height="44" rx="8" fill="url(#button)"/><text x="1199" y="900" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">Continue to Engagements  →</text>
+    <text x="34" y="958" font-size="10" fill="#71829b">Two linked inventory cards · explicit scope controls · selection summary stays visible</text>
+  </g>
+</svg>
