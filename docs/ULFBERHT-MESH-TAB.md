@@ -11,22 +11,29 @@ not be treated as proof of current association.
 ## Patch and target
 
 `integration/ulfberht-heimdallr-tab.patch` applies to Ragnar commit
-`1a451938410c97d3674aa7c41322868ff11ff828`, the commit reported by the Red Pi during implementation.
-It adds the Mesh subview, a Ulfberht-gated read-only API, and the tab's renderer. It contains only the
+`7beb93d96b1ea4b13fe61ef8226008fa2644293c`, reported by the Red Pi after its Ragnar update. It adds
+the Mesh subview, a Ulfberht-gated read-only API, and the tab's renderer. It contains only the
 tab-specific changes.
 
-On the Ulfberht Pi, pull Heimdallr-Red, then in the Ragnar checkout run:
+On the Ulfberht Pi, pull Heimdallr-Red. Because the earlier recovery attempt may have left partial
+integration edits in the Ragnar checkout, first restore only those three integration-touched tracked
+files to the updated Ragnar revision. The original recovery remains in the Ragnar auto stash:
 
 ```bash
-git rev-parse HEAD
-git apply --check ~/heimdallr-red/integration/ulfberht-heimdallr-tab.patch
-git apply ~/heimdallr-red/integration/ulfberht-heimdallr-tab.patch
+sudo -u ragnar git -C /home/ragnar/Ragnar rev-parse HEAD
+sudo -u ragnar git -C /home/ragnar/Ragnar restore --source=HEAD --staged --worktree -- \
+  web/index_modern.html web/scripts/ragnar_modern.js webapp_modern.py
+sudo install -m 0644 \
+  /home/kali/heimdallr-red/integration/ulfberht-heimdallr-tab.patch \
+  /tmp/ulfberht-heimdallr-tab.patch
+sudo -u ragnar git -C /home/ragnar/Ragnar apply --check /tmp/ulfberht-heimdallr-tab.patch &&
+sudo -u ragnar git -C /home/ragnar/Ragnar apply /tmp/ulfberht-heimdallr-tab.patch &&
 sudo systemctl restart ragnar
 ```
 
-The first command should report the target commit above. If the checkout has advanced, stop before
-applying; the patch needs to be rebased against that Ragnar version. The preflight also refuses to
-apply over conflicting local edits.
+The first command should report the target commit above. Stop if it reports another revision. The
+restore is limited to files from the incomplete Heimdallr recovery; it leaves other local Ragnar
+changes and generated network data alone. The preflight must pass before the patch is applied.
 
 After Ragnar restarts, open **Ragnar Mesh → Heimdallr**. If it reports no bridge data, check that the
 Ragnar service can read the bridge's status, AP and client files.

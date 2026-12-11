@@ -131,10 +131,10 @@ index 0000000..9cf0e9f
 +        "generated_at": int(stamp),
 +    }
 diff --git a/web/index_modern.html b/web/index_modern.html
-index 89a9a3b..3862c91 100644
+index f8e22a7..fe50e48 100644
 --- a/web/index_modern.html
 +++ b/web/index_modern.html
-@@ -4483,6 +4483,35 @@
+@@ -4488,6 +4488,35 @@
                      <button id="mesh-nav-transfer" onclick="showMeshView('transfer')" class="px-3 py-1.5 rounded-lg text-sm bg-slate-700 text-gray-300 hover:text-white transition-colors">File Transfer<span id="mesh-inbox-badge" class="hidden ml-1.5 text-xs bg-amber-500 text-slate-900 font-bold px-1.5 rounded-full">0</span></button>
                      <button id="mesh-nav-share" onclick="showMeshView('share')" class="px-3 py-1.5 rounded-lg text-sm bg-slate-700 text-gray-300 hover:text-white transition-colors">Mesh Share</button>
                      <button id="mesh-nav-cyd" onclick="showMeshView('cyd')" class="px-3 py-1.5 rounded-lg text-sm bg-slate-700 text-gray-300 hover:text-white transition-colors">CYD Nodes</button>
@@ -170,10 +170,10 @@ index 89a9a3b..3862c91 100644
                  </div>
              </div>
  
-@@ -10261,6 +10290,7 @@
+@@ -10266,6 +10295,7 @@
      <script src="/web/scripts/skyview.js?v=20260822-mobile-opacity"></script>
      <script src="/web/scripts/skyview_vr.js?v=20260822-rich-info-panel"></script>
-     <script src="/web/scripts/ragnar_modern.js?v=20261210-http-watch-v21"></script>
+     <script src="/web/scripts/ragnar_modern.js?v=20261210-display-type-clear-hosts"></script>
 +    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261211-red-mesh-tab"></script>
  
  
@@ -291,10 +291,10 @@ index 0000000..13dd705
 +    }
 +}
 diff --git a/web/scripts/ragnar_modern.js b/web/scripts/ragnar_modern.js
-index d0bf75e..f3e1289 100644
+index 43a9d63..ae68c85 100644
 --- a/web/scripts/ragnar_modern.js
 +++ b/web/scripts/ragnar_modern.js
-@@ -29431,8 +29431,8 @@ let _xferPollTimer = null;
+@@ -29456,8 +29456,8 @@ let _xferPollTimer = null;
  
  // Toggle the Ragnar Mesh sub-views (Overview / File Transfer / Mesh Share).
  function showMeshView(view) {
@@ -305,7 +305,7 @@ index d0bf75e..f3e1289 100644
      Object.entries(views).forEach(([k, id]) => document.getElementById(id)?.classList.toggle('hidden', k !== view));
      Object.entries(navs).forEach(([k, id]) => {
          const el = document.getElementById(id);
-@@ -29447,6 +29447,8 @@ function showMeshView(view) {
+@@ -29472,6 +29472,8 @@ function showMeshView(view) {
      else _xferStopPolling();
      if (view === 'share') loadMeshShare();
      if (view === 'cyd') { loadCydNodes(); loadCydTokens(); }
@@ -315,7 +315,7 @@ index d0bf75e..f3e1289 100644
  
  // ── CYD hybrid nodes ─────────────────────────────────────────────────────────
 diff --git a/webapp_modern.py b/webapp_modern.py
-index e674f68..d59846b 100755
+index fcbb578..5d6a38e 100755
 --- a/webapp_modern.py
 +++ b/webapp_modern.py
 @@ -75,6 +75,7 @@ from actions.lynis_pentest_ssh import LynisPentestSSH
@@ -326,7 +326,7 @@ index e674f68..d59846b 100755
  try:
      import mesh_manager
      mesh_available = True
-@@ -28452,6 +28453,18 @@ def _ulf_enabled():
+@@ -28488,6 +28489,18 @@ def _ulf_enabled():
          return False
  
  
