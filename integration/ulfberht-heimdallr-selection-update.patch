@@ -148,10 +148,10 @@ index a2b75b10..5d01215a 100755
      else:
          A("<h2>Hosts &amp; services</h2>")
 diff --git a/web/index_modern.html b/web/index_modern.html
-index fe50e48a..45d4bb76 100644
+index fe50e48a..9b509c7d 100644
 --- a/web/index_modern.html
 +++ b/web/index_modern.html
-@@ -4508,15 +4508,46 @@
+@@ -4508,15 +4508,44 @@
                          <div class="col-span-full text-sm text-gray-400">Loading Heimdallr status…</div>
                      </div>
                  </div>
@@ -172,10 +172,8 @@ index fe50e48a..45d4bb76 100644
 +                            <div><h3 class="text-lg font-semibold">Clients</h3><p id="red-heimdallr-client-subtitle" class="text-xs text-gray-500 mt-1">Choose an access point radio.</p></div>
 +                            <span id="red-heimdallr-client-count" class="text-xs text-gray-400"></span>
 +                        </div>
-+                        <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1" style="scrollbar-gutter:stable;">
-+                        <div id="red-heimdallr-client-context" class="text-xs text-gray-400 rounded-lg bg-slate-900/60 border border-slate-700 px-3 py-2 mb-2">Select a radio to review its client observations.</div>
-+                        <div id="red-heimdallr-clients" class="space-y-1 text-sm"><div class="text-gray-500">Loading…</div></div>
-+                        <div class="border-t border-slate-700 mt-3 pt-3 space-y-2">
++                        <div id="red-heimdallr-client-context" class="text-xs text-gray-400 rounded-lg bg-slate-900/60 border border-slate-700 px-3 py-2 mb-2" style="flex:none;">Select a radio to review its client observations.</div>
++                        <div class="border-t border-slate-700 mt-1 pt-2 pb-2 space-y-2" style="flex:none;">
 +                            <label class="flex items-start gap-2 text-xs cursor-pointer">
 +                                <input id="red-heimdallr-siblings" type="checkbox" class="mt-0.5 accent-blue-500" onchange="redHeimdallrScopeChanged()">
 +                                <span><b>Include other observed radios with this SSID</b><span class="block text-gray-500 mt-0.5">Includes client history from radios with the same known SSID. Engagements targets the selected radio only.</span></span>
@@ -185,8 +183,8 @@ index fe50e48a..45d4bb76 100644
 +                                <span><b class="text-amber-300">Broadcast client</b><span class="block text-gray-400 mt-0.5">Explicit all-client scope on the selected radio. Off by default.</span></span>
 +                            </label>
 +                        </div>
-+                        <p class="text-xs text-gray-500 mt-3">Client records are last-observed history; they do not confirm current association.</p>
-+                        </div>
++                        <div id="red-heimdallr-clients" class="space-y-1 text-sm flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1" style="scrollbar-gutter:stable;"><div class="text-gray-500">Loading…</div></div>
++                        <p class="text-xs text-gray-500 mt-2" style="flex:none;">Client records are last-observed history; they do not confirm current association.</p>
 +                    </div>
                  </div>
 -                <div class="glass rounded-xl p-6">
@@ -206,7 +204,7 @@ index fe50e48a..45d4bb76 100644
                  </div>
              </div>
  
-@@ -6185,6 +6216,11 @@
+@@ -6185,6 +6214,11 @@
                                  <input id="ulf-bssid" placeholder="BSSID (optional) AA:BB:CC:DD:EE:FF" class="bg-slate-800 rounded px-2 py-2 text-xs">
                                  <input id="ulf-channel" placeholder="Channel (optional)" class="bg-slate-800 rounded px-2 py-2 text-xs">
                              </div>
@@ -218,7 +216,7 @@ index fe50e48a..45d4bb76 100644
                              <div class="text-xs text-gray-500 mt-1">Needs an adapter in monitor mode (<code>airmon-ng start wlan1</code> → <code>wlan1mon</code>).</div>
                          </div>
                      </div>
-@@ -10294,8 +10330,8 @@
+@@ -10294,8 +10328,8 @@
      <!-- JavaScript -->
      <script src="/web/scripts/skyview.js?v=20260822-mobile-opacity"></script>
      <script src="/web/scripts/skyview_vr.js?v=20260822-rich-info-panel"></script>

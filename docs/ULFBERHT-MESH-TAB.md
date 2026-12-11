@@ -17,9 +17,12 @@ not be treated as proof of current association.
 current state:
 
 - If the Heimdallr tab is still read-only, use `integration/ulfberht-heimdallr-selection-update.patch`.
-  It adds selection, the Engagements handoff, and the compact scroll layout.
-- If the selection workflow from Red commit `c537166` is already installed, use
-  `integration/ulfberht-heimdallr-scrollable-cards.patch` for the scroll layout alone.
+  It adds selection, the Engagements handoff, the compact scroll layout, and always-visible client-scope options.
+- If the selection workflow from Red commit `c537166` is installed but the compact layout is not, use
+  `integration/ulfberht-heimdallr-scrollable-cards.patch`.
+- If the selection workflow and compact layout from Red commit `642c48b` are installed, use
+  `integration/ulfberht-client-controls-update.patch` to keep the client-scope options visible above
+  the scrolling client list.
 
 On the Ulfberht Pi, pull Heimdallr-Red and check the Ragnar revision. It should be
 `7beb93d96b1ea4b13fe61ef8226008fa2644293c`. Choose **one** patch below. Copying it to `/tmp` lets the
@@ -40,10 +43,9 @@ Before applying it, confirm the Ragnar checkout is still at the supported revisi
 original Heimdallr tab is present. The preflight must pass before the patch is applied. If this is a
 clean checkout without the original tab patch, apply the cumulative patch instead.
 
-If the interactive selection flow from `c537166` is already installed, substitute
-`ulfberht-heimdallr-scrollable-cards.patch` in the `install`, `apply --check`, and `apply` commands
-above. Do not apply both incremental patches in sequence; the selection update already includes the
-compact layout.
+For an already installed selection flow, substitute the matching incremental patch filename in the
+`install`, `apply --check`, and `apply` commands above. Apply only the patch for the current UI state;
+the selection update already includes both later layout changes.
 
 After Ragnar restarts, open **Ragnar Mesh → Heimdallr**. If it reports no bridge data, check that the
 Ragnar service can read the bridge's status, AP and client files.

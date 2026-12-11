@@ -264,10 +264,10 @@ index a2b75b10..5d01215a 100755
      else:
          A("<h2>Hosts &amp; services</h2>")
 diff --git a/web/index_modern.html b/web/index_modern.html
-index f8e22a7d..45d4bb76 100644
+index f8e22a7d..9b509c7d 100644
 --- a/web/index_modern.html
 +++ b/web/index_modern.html
-@@ -4488,6 +4488,66 @@
+@@ -4488,6 +4488,64 @@
                      <button id="mesh-nav-transfer" onclick="showMeshView('transfer')" class="px-3 py-1.5 rounded-lg text-sm bg-slate-700 text-gray-300 hover:text-white transition-colors">File Transfer<span id="mesh-inbox-badge" class="hidden ml-1.5 text-xs bg-amber-500 text-slate-900 font-bold px-1.5 rounded-full">0</span></button>
                      <button id="mesh-nav-share" onclick="showMeshView('share')" class="px-3 py-1.5 rounded-lg text-sm bg-slate-700 text-gray-300 hover:text-white transition-colors">Mesh Share</button>
                      <button id="mesh-nav-cyd" onclick="showMeshView('cyd')" class="px-3 py-1.5 rounded-lg text-sm bg-slate-700 text-gray-300 hover:text-white transition-colors">CYD Nodes</button>
@@ -304,10 +304,8 @@ index f8e22a7d..45d4bb76 100644
 +                            <div><h3 class="text-lg font-semibold">Clients</h3><p id="red-heimdallr-client-subtitle" class="text-xs text-gray-500 mt-1">Choose an access point radio.</p></div>
 +                            <span id="red-heimdallr-client-count" class="text-xs text-gray-400"></span>
 +                        </div>
-+                        <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1" style="scrollbar-gutter:stable;">
-+                        <div id="red-heimdallr-client-context" class="text-xs text-gray-400 rounded-lg bg-slate-900/60 border border-slate-700 px-3 py-2 mb-2">Select a radio to review its client observations.</div>
-+                        <div id="red-heimdallr-clients" class="space-y-1 text-sm"><div class="text-gray-500">Loading…</div></div>
-+                        <div class="border-t border-slate-700 mt-3 pt-3 space-y-2">
++                        <div id="red-heimdallr-client-context" class="text-xs text-gray-400 rounded-lg bg-slate-900/60 border border-slate-700 px-3 py-2 mb-2" style="flex:none;">Select a radio to review its client observations.</div>
++                        <div class="border-t border-slate-700 mt-1 pt-2 pb-2 space-y-2" style="flex:none;">
 +                            <label class="flex items-start gap-2 text-xs cursor-pointer">
 +                                <input id="red-heimdallr-siblings" type="checkbox" class="mt-0.5 accent-blue-500" onchange="redHeimdallrScopeChanged()">
 +                                <span><b>Include other observed radios with this SSID</b><span class="block text-gray-500 mt-0.5">Includes client history from radios with the same known SSID. Engagements targets the selected radio only.</span></span>
@@ -317,8 +315,8 @@ index f8e22a7d..45d4bb76 100644
 +                                <span><b class="text-amber-300">Broadcast client</b><span class="block text-gray-400 mt-0.5">Explicit all-client scope on the selected radio. Off by default.</span></span>
 +                            </label>
 +                        </div>
-+                        <p class="text-xs text-gray-500 mt-3">Client records are last-observed history; they do not confirm current association.</p>
-+                        </div>
++                        <div id="red-heimdallr-clients" class="space-y-1 text-sm flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1" style="scrollbar-gutter:stable;"><div class="text-gray-500">Loading…</div></div>
++                        <p class="text-xs text-gray-500 mt-2" style="flex:none;">Client records are last-observed history; they do not confirm current association.</p>
 +                    </div>
 +                </div>
 +                <div class="sticky bottom-3 z-10 rounded-xl border border-slate-700 bg-slate-950/95 backdrop-blur p-4 shadow-xl">
@@ -334,7 +332,7 @@ index f8e22a7d..45d4bb76 100644
                  </div>
              </div>
  
-@@ -6156,6 +6216,11 @@
+@@ -6156,6 +6214,11 @@
                                  <input id="ulf-bssid" placeholder="BSSID (optional) AA:BB:CC:DD:EE:FF" class="bg-slate-800 rounded px-2 py-2 text-xs">
                                  <input id="ulf-channel" placeholder="Channel (optional)" class="bg-slate-800 rounded px-2 py-2 text-xs">
                              </div>
@@ -346,7 +344,7 @@ index f8e22a7d..45d4bb76 100644
                              <div class="text-xs text-gray-500 mt-1">Needs an adapter in monitor mode (<code>airmon-ng start wlan1</code> → <code>wlan1mon</code>).</div>
                          </div>
                      </div>
-@@ -10265,7 +10330,8 @@
+@@ -10265,7 +10328,8 @@
      <!-- JavaScript -->
      <script src="/web/scripts/skyview.js?v=20260822-mobile-opacity"></script>
      <script src="/web/scripts/skyview_vr.js?v=20260822-rich-info-panel"></script>

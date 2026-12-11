@@ -12,6 +12,7 @@ Make passive discovery the starting point for an engagement. The operator review
 - Turn the existing **Access points** and **Clients** cards into a linked selection surface. Do not add a separate selection card.
 - Keep a compact selection summary visible at the bottom while the operator reviews the inventory.
 - Bound the Access points and Clients cards to the viewport and scroll their contents independently, keeping the card headings and bottom selection summary in view.
+- Keep the sibling-radio and broadcast controls above the scrolling client rows so they remain visible without scrolling through the full client list.
 - Keep the Engagements workflow as the place to review and confirm an action.
 
 ## Access point selection
