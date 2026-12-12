@@ -295,6 +295,37 @@ def ulfberht_heimdallr_firmware_start():
 
 '''
 
+SETTINGS_FIRMWARE_ROUTES = '''@app.route('/api/ulfberht/heimdallr/settings/firmware-preview', methods=['GET'])
+def ulfberht_heimdallr_firmware_preview():
+    if not _ulf_enabled():
+        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
+    return _ulf_heimdallr_runner_call({"op": "firmware-preview"})
+
+
+@app.route('/api/ulfberht/heimdallr/settings/firmware-status', methods=['GET'])
+def ulfberht_heimdallr_firmware_status():
+    if not _ulf_enabled():
+        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
+    return _ulf_heimdallr_runner_call({"op": "firmware-status"})
+
+
+@app.route('/api/ulfberht/heimdallr/settings/firmware-start', methods=['POST'])
+def ulfberht_heimdallr_firmware_start():
+    from flask import request
+    if not _ulf_enabled():
+        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
+    origin = request.headers.get("Origin")
+    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+        return jsonify({"ok": False, "error": "Cross-origin update request rejected."}), 403
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or set(payload) != {"confirmed", "expected_version"}:
+        return jsonify({"ok": False, "error": "Invalid firmware update request."}), 400
+    payload["op"] = "firmware-start"
+    return _ulf_heimdallr_runner_call(payload)
+
+
+'''
+
 
 def backup(path: Path) -> Path:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -406,6 +437,13 @@ def main() -> int:
         new_html = new_html.replace(RECON_MARKER, ACTION_SECTION + "\n" + RECON_MARKER, 1)
     if not has_settings_section:
         new_html = new_html.replace(RECON_MARKER, SETTINGS_SECTION + "\n" + RECON_MARKER, 1)
+    elif 'id="red-heimdallr-settings-firmware-install"' not in new_html:
+        settings_start = new_html.find('<div id="red-heimdallr-section-settings"')
+        recon_start = new_html.find(RECON_MARKER, settings_start)
+        if settings_start < 0 or recon_start < 0:
+            print("error: could not upgrade the existing Settings section; no files changed", file=sys.stderr)
+            return 2
+        new_html = new_html[:settings_start] + SETTINGS_SECTION + "\n" + new_html[recon_start:]
     if 'id="red-heimdallr-action-run"' not in new_html:
         scope_matches = list(ACTION_SCOPE_RE.finditer(new_html))
         if len(scope_matches) != 1:
@@ -432,11 +470,11 @@ def main() -> int:
             return 2
         new_html = new_html.replace(marker, marker + INTEL_CLIENT_SLOT, 1)
     if ACTION_SCRIPT_RE.search(new_html):
-        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v2"></script>', new_html, count=1)
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v3"></script>', new_html, count=1)
     else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v2"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v3"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     new_app = app
@@ -444,6 +482,8 @@ def main() -> int:
         new_app = new_app.replace(RUNNER_ROUTE_MARKER, ACTION_RUNNER_ROUTES + RUNNER_ROUTE_MARKER, 1)
     if "def ulfberht_heimdallr_settings_status():" not in new_app:
         new_app = new_app.replace(RUNNER_ROUTE_MARKER, SETTINGS_ROUTE + RUNNER_ROUTE_MARKER, 1)
+    if "def ulfberht_heimdallr_firmware_preview():" not in new_app:
+        new_app = new_app.replace(RUNNER_ROUTE_MARKER, SETTINGS_FIRMWARE_ROUTES + RUNNER_ROUTE_MARKER, 1)
 
     new_script = script_source.read_bytes()
     old_script = script_dest.read_bytes() if script_dest.exists() else None
