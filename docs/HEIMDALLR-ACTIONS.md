@@ -99,6 +99,10 @@ tool-generated steps, loads existing playbooks as editable copies, supports acti
 and saves validated drafts through Ragnar's existing playbook endpoint. The selected BSSID remains
 the only radio run target; broadcast is explicit for clients, and sibling radios are labeled
 reference-only until multi-radio execution is implemented. Saving a playbook never starts a run.
+The Recon selection footer offers separate **Continue to Engagements** and **Choose action in
+Heimdallr** paths; both preserve the selected radio and client/broadcast context. The Arsenal renderer
+normalizes the object records returned by `/api/edition` and uses each record's binary name when
+building a Playbook.
 
 After pulling the Red repository on the Ulfberht Pi, install the markup and browser script with:
 

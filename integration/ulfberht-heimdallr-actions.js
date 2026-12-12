@@ -96,7 +96,14 @@
     function renderToolList() {
         const box = $('red-heimdallr-actions-tools');
         if (!box) return;
-        const detected = Array.isArray(edition.tools) ? edition.tools : [];
+        const detected = (Array.isArray(edition.tools) ? edition.tools : []).map(record => {
+            if (typeof record === 'string') return {bin: record, name: record, category: '', path: ''};
+            if (!record || typeof record !== 'object') return null;
+            const bin = String(record.bin || record.tool || record.id || '');
+            if (!bin) return null;
+            return {bin, name: String(record.name || record.label || bin),
+                category: String(record.category || ''), path: String(record.path || '')};
+        }).filter(Boolean);
         const allow = new Set((playbookData.catalog?.tools || []).map(String));
         const wireless = new Set((playbookData.catalog?.wireless_tools || []).map(String));
         if (!detected.length) {
@@ -104,11 +111,11 @@
             return;
         }
         box.innerHTML = detected.map(tool => {
-            const usable = allow.has(tool);
-            const category = wireless.has(tool) ? 'wireless' : (usable ? 'Engagement allowlisted' : 'detected; not in playbook allowlist');
+            const usable = allow.has(tool.bin);
+            const category = wireless.has(tool.bin) ? 'wireless' : (usable ? 'Engagement allowlisted' : 'detected; not in playbook allowlist');
             return `<label class="flex items-start gap-2 rounded-lg border ${usable ? 'border-slate-700' : 'border-slate-800 opacity-60'} bg-slate-900/50 p-2 text-xs">
-                <input type="checkbox" data-action-tool="${esc(tool)}" ${usable ? '' : 'disabled'} ${selectedTools.has(tool) ? 'checked' : ''} class="mt-0.5 accent-blue-500">
-                <span class="min-w-0"><b class="break-all">${esc(tool)}</b><span class="block text-gray-500 mt-0.5">${esc(category)}</span></span>
+                <input type="checkbox" data-action-tool="${esc(tool.bin)}" data-tool-filter="${esc(`${tool.name} ${tool.bin} ${tool.category}`.toLowerCase())}" ${usable ? '' : 'disabled'} ${selectedTools.has(tool.bin) ? 'checked' : ''} class="mt-0.5 accent-blue-500">
+                <span class="min-w-0"><b class="break-all">${esc(tool.name)}</b><span class="block text-gray-500 mt-0.5">${esc(tool.bin)} · ${esc(category)}${tool.category ? ` · ${esc(tool.category)}` : ''}</span></span>
             </label>`;
         }).join('');
         box.querySelectorAll('[data-action-tool]').forEach(input => input.addEventListener('change', () => {
@@ -351,8 +358,39 @@
         $('red-heimdallr-actions-filter')?.addEventListener('input', event => {
             const query = event.target.value.trim().toLowerCase();
             document.querySelectorAll('#red-heimdallr-actions-tools [data-action-tool]').forEach(row => {
-                row.closest('label').classList.toggle('hidden', !row.dataset.actionTool.toLowerCase().includes(query));
+                row.closest('label').classList.toggle('hidden', !row.dataset.toolFilter.includes(query));
             });
         });
+        const originalRender = window._redHeimdallrRenderSelection;
+        if (typeof originalRender === 'function' && !originalRender._actionsWrapped) {
+            const wrapped = function(...args) {
+                const result = originalRender.apply(this, args);
+                updateReconActionsButton();
+                return result;
+            };
+            wrapped._actionsWrapped = true;
+            window._redHeimdallrRenderSelection = wrapped;
+        }
+        updateReconActionsButton();
     });
+
+    function updateReconActionsButton() {
+        const button = $('red-heimdallr-continue-actions');
+        if (!button) return;
+        const selection = currentSelection();
+        button.disabled = !selection.ap || (!selection.client && !selection.broadcast);
+    }
+
+    window.redHeimdallrOpenActions = () => {
+        const selection = currentSelection();
+        if (!selection.ap || (!selection.client && !selection.broadcast)) {
+            const message = $('red-heimdallr-handoff-msg');
+            if (message) message.textContent = 'Select a radio and a client, or explicitly choose Broadcast client, before opening Actions.';
+            return;
+        }
+        showSection('actions');
+        showActionMode('quick');
+        renderScope();
+        setMessage('Selection carried over from Recon. Review the scope or open Sequence Builder.', 'ok');
+    };
 })();

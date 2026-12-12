@@ -18,8 +18,11 @@ import sys
 TAB_MARKER = '                    <button id="red-heimdallr-tab-intel"'
 RECON_MARKER = '                <div id="red-heimdallr-section-recon">'
 SCRIPT_RE = re.compile(r'(?m)^(\s*<script src="/web/scripts/heimdallr_ulfberht\.js[^\"]*"></script>)\s*$')
+ENGAGEMENT_HANDOFF_RE = re.compile(r'<button id="red-heimdallr-continue"[^>]*>Continue to Engagements[^<]*</button>')
 
 ACTION_TAB = '''                    <button id="red-heimdallr-tab-actions" role="tab" aria-selected="false" onclick="redHeimdallrShowSection('actions')" class="px-4 py-2 border-b-2 border-transparent text-gray-400 hover:text-white">Actions</button>'''
+ACTION_HANDOFF = '''
+                        <button id="red-heimdallr-continue-actions" type="button" onclick="redHeimdallrOpenActions()" disabled class="bg-slate-700 hover:bg-slate-600 disabled:opacity-40 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-semibold">Choose action in Heimdallr →</button>'''
 
 ACTION_SECTION = '''                <div id="red-heimdallr-section-actions" class="hidden">
                     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -97,11 +100,15 @@ def main() -> int:
     html = html_path.read_text(encoding="utf-8")
     has_tab = "id=\"red-heimdallr-tab-actions\"" in html
     has_section = "id=\"red-heimdallr-section-actions\"" in html
+    has_handoff = "id=\"red-heimdallr-continue-actions\"" in html
     if not has_tab and html.count(TAB_MARKER) != 1:
         print("error: expected exactly one Heimdallr Target Intel tab anchor; no files changed", file=sys.stderr)
         return 2
     if not has_section and html.count(RECON_MARKER) != 1:
         print("error: expected exactly one Heimdallr Recon section anchor; no files changed", file=sys.stderr)
+        return 2
+    if not has_handoff and len(ENGAGEMENT_HANDOFF_RE.findall(html)) != 1:
+        print("error: expected exactly one Recon-to-Engagements handoff button; no files changed", file=sys.stderr)
         return 2
     script_matches = list(SCRIPT_RE.finditer(html))
     if not html.__contains__('src="/web/scripts/heimdallr_actions.js') and len(script_matches) != 1:
@@ -114,6 +121,11 @@ def main() -> int:
         new_html = new_html[:match.end()] + "\n" + ACTION_TAB + new_html[match.end():]
     if not has_section:
         new_html = new_html.replace(RECON_MARKER, ACTION_SECTION + "\n" + RECON_MARKER, 1)
+    if not has_handoff:
+        new_html, count = ENGAGEMENT_HANDOFF_RE.subn(lambda match: match.group(0) + ACTION_HANDOFF, new_html, count=1)
+        if count != 1:
+            print("error: could not add the Recon-to-Actions handoff; no files changed", file=sys.stderr)
+            return 2
     if 'src="/web/scripts/heimdallr_actions.js' not in new_html:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
