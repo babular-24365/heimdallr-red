@@ -11,8 +11,9 @@ and sibling-radio context. The tab is visible only when Ragnar reports the Ulfbe
 
 The Actions installer adds a Settings tab with status cards for the Heimdallr bridge, shared sensor
 firmware, and Ragnar. “Check for Updates” requests Heimdallr's existing read-only release check, and
-the automatic-check control updates the bridge's six-hour check preference. The Ragnar card shows the
-installed revision without applying the Blue patch's compatibility result to Ulfberht.
+the automatic-check control updates the bridge's six-hour check preference. The Ragnar card checks the
+installed branch against its HTTPS GitHub origin and shows the latest revision; this read-only check
+does not establish Red patch compatibility or update readiness.
 
 The Settings tab can install sensor firmware through Heimdallr's firmware-only updater when its
 readiness checks pass. It asks for confirmation, then shows the updater's progress and result. That
@@ -20,8 +21,9 @@ path backs up the current firmware, verifies the downloaded image and flash, and
 sensor reconnects. The sensor is not monitoring Wi-Fi during the update.
 
 Bridge software and Ragnar installation remain unavailable from this tab. The current Heimdallr
-software and Ragnar update paths apply the Blue Ragnar patch; Ulfberht needs a Red-aware installer and
-rollback path before those actions can safely be offered here.
+software and Ragnar update paths apply the Blue Ragnar patch; Ulfberht needs a canonical reversible
+Red patch, target-commit compatibility checks, and rollback path before those actions can safely be
+offered here.
 Continuing from Recon only prefills the form; it never starts a run.
 
 The web app reads the bridge's existing files under `/var/lib/heimdallr` and a read-only Target Intel

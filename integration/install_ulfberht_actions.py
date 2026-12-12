@@ -178,8 +178,11 @@ SETTINGS_ROUTE = '''@app.route('/api/ulfberht/heimdallr/settings-status', method
 def ulfberht_heimdallr_settings_status():
     """Read installed Heimdallr and sensor update metadata for Settings."""
     import json
+    import os
     from pathlib import Path
+    import re
     import subprocess
+    import time
     if not _ulf_enabled():
         return jsonify({"enabled": False, "error": "Not the Ulfberht edition."}), 403
     def read(path):
@@ -220,6 +223,55 @@ def ulfberht_heimdallr_settings_status():
             return result.stdout.strip() if result.returncode == 0 else None
         except (OSError, subprocess.SubprocessError):
             return None
+    def ragnar_remote_status(path):
+        result = {"latest": None, "state": "unknown", "error": None, "branch": None}
+        if not path:
+            result["error"] = "Ragnar checkout path is not configured."
+            return result
+        base = ["git", "-c", "safe.directory=" + path, "-C", path]
+        try:
+            branch = subprocess.run(base + ["rev-parse", "--abbrev-ref", "HEAD"],
+                                    capture_output=True, text=True, timeout=4)
+            current = subprocess.run(base + ["rev-parse", "HEAD"],
+                                     capture_output=True, text=True, timeout=4)
+            remote = subprocess.run(base + ["config", "--get", "remote.origin.url"],
+                                    capture_output=True, text=True, timeout=4)
+            if branch.returncode or current.returncode or remote.returncode:
+                result["error"] = "Could not read Ragnar branch, revision, or origin."
+                return result
+            branch_name = branch.stdout.strip()
+            current_sha = current.stdout.strip()
+            remote_url = remote.stdout.strip()
+            if branch_name == "HEAD" or not re.fullmatch(r"[A-Za-z0-9._/-]{1,120}", branch_name):
+                result["error"] = "Ragnar checkout is not on a named branch."
+                return result
+            if not re.fullmatch(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?", remote_url):
+                result["error"] = "Ragnar origin is not a standard HTTPS GitHub URL; remote check skipped."
+                return result
+            result["branch"] = branch_name
+            latest = subprocess.run(["git", "ls-remote", remote_url, "refs/heads/" + branch_name],
+                                    capture_output=True, text=True, timeout=15,
+                                    env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+            match = re.match(r"^([0-9a-f]{40})\s", latest.stdout or "") if latest.returncode == 0 else None
+            if not match:
+                result["error"] = "Could not check Ragnar origin for the latest branch revision."
+                return result
+            latest_sha = match.group(1)
+            result["latest"] = latest_sha
+            if latest_sha == current_sha:
+                result["state"] = "current"
+            else:
+                result["state"] = "update"
+        except (OSError, subprocess.SubprocessError):
+            result["error"] = "Ragnar latest-revision check timed out or could not run."
+        return result
+    from flask import current_app, request
+    cache = current_app.extensions.setdefault("ulfberht_ragnar_remote_status", {"checked_at": 0, "result": None})
+    now = time.time()
+    if request.args.get("refresh_ragnar") == "1" or now - cache["checked_at"] >= 600:
+        cache["result"] = ragnar_remote_status(config.get("ragnar_dir"))
+        cache["checked_at"] = now
+    ragnar_remote = cache["result"] or ragnar_remote_status(config.get("ragnar_dir"))
     return jsonify({"enabled": True,
                     "bridge": bridge_version,
                     "firmware": status.get("fw_version") or installed.get("firmware"),
@@ -230,6 +282,10 @@ def ulfberht_heimdallr_settings_status():
                     "firmware_blockers": firmware_blockers,
                     "red_commit": head(config.get("red_repo")),
                     "ragnar_commit": head(config.get("ragnar_dir")),
+                    "ragnar_latest_commit": ragnar_remote.get("latest"),
+                    "ragnar_update_state": ragnar_remote.get("state"),
+                    "ragnar_update_error": ragnar_remote.get("error"),
+                    "ragnar_branch": ragnar_remote.get("branch"),
                     "automatic_checks": bridge_config.get("check_updates", True) if bridge_config else None})
 
 
@@ -492,11 +548,11 @@ def main() -> int:
             return 2
         new_html = new_html.replace(marker, marker + INTEL_CLIENT_SLOT, 1)
     if ACTION_SCRIPT_RE.search(new_html):
-        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v5"></script>', new_html, count=1)
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v6"></script>', new_html, count=1)
     else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v5"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v6"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     new_app = app

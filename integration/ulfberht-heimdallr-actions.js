@@ -493,10 +493,11 @@
         return 'Update available';
     }
 
-    async function loadSettingsStatus() {
+    async function loadSettingsStatus(refreshRagnar = false) {
         const note = $('red-heimdallr-settings-updated');
         try {
-            const response = await fetch('/api/ulfberht/heimdallr/settings-status', {cache: 'no-store'});
+            const refreshParam = refreshRagnar ? '?refresh_ragnar=1' : '';
+            const response = await fetch(`/api/ulfberht/heimdallr/settings-status${refreshParam}`, {cache: 'no-store'});
             const data = await response.json();
             if (!response.ok || !data.enabled) throw new Error(data.error || 'Settings status is unavailable.');
             const u = data.updates || {};
@@ -524,16 +525,17 @@
                     firmwareAvailable ? `Ready to update the connected sensor (${fwReady.device || 'device identity verified'}).` :
                     ((data.firmware_blockers || []).length ? (data.firmware_blockers || []).join(' ') : 'Firmware readiness is not available; run Check for Updates again.'),
                  state: updateState('firmware', data.firmware || installed.firmware, latest.firmware)},
-                {key: 'ragnar', current: data.ragnar_commit, latest: null,
-                 extra: 'Current revision shown; Red-compatible update check is not configured.',
-                 state: data.ragnar_commit ? 'Installed' : 'Version status unavailable'}
+                {key: 'ragnar', current: data.ragnar_commit, latest: data.ragnar_latest_commit,
+                 extra: data.ragnar_update_error || `Branch ${data.ragnar_branch || 'unknown'} · Red patch readiness not assessed.`,
+                 state: ({current: 'Up to date', update: 'Update available'})[data.ragnar_update_state] || 'Latest unavailable'}
             ];
             for (const card of cards) {
                 const stateNode = $(`red-heimdallr-settings-${card.key}-state`);
                 const versionNode = $(`red-heimdallr-settings-${card.key}-version`);
                 const noteNode = $(`red-heimdallr-settings-${card.key}-note`);
                 if (stateNode) stateNode.textContent = card.state;
-                if (versionNode) versionNode.textContent = `Installed: ${card.current || 'unknown'} · Latest checked: ${card.latest || 'not available'}`;
+                const short = value => value ? String(value).slice(0, 7) : 'not available';
+                if (versionNode) versionNode.textContent = `Installed: ${short(card.current)} · Latest checked: ${short(card.latest)}`;
                 if (noteNode) noteNode.textContent = card.extra;
             }
             if (note) note.textContent = u.checked ? `Last release check: ${new Date(u.checked * 1000).toLocaleString()}${u.ok ? '' : ` · ${u.error || 'check failed'}`}` : 'No published update-check result is available yet.';
@@ -571,8 +573,12 @@
                 await loadSettingsStatus();
                 const statusResponse = await fetch('/api/ulfberht/heimdallr/settings-status', {cache: 'no-store'});
                 const status = await statusResponse.json();
-                if (Number(status.updates?.checked || 0) > before) return;
+                if (Number(status.updates?.checked || 0) > before) {
+                    await loadSettingsStatus(true);
+                    return;
+                }
             }
+            await loadSettingsStatus(true);
             if (note) note.textContent = 'The bridge has not completed the check yet. Confirm the bridge service is running, then refresh status.';
         } catch (error) {
             if (note) note.textContent = error.message || 'Could not check for updates.';
