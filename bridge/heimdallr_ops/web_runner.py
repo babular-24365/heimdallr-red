@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import uuid
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,10 @@ LOCK_FILE = "/run/lock/ulfberht-heimdallr-action.lock"
 MAX_REQUEST_BYTES = 65536
 MAC_RE = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
 BROADCAST_MAC = "ff:ff:ff:ff:ff:ff"
+UPDATES_FILE = Path("/var/lib/heimdallr/updates.json")
+UPDATE_STATUS_FILE = Path("/var/lib/heimdallr/update-status.json")
+UPDATE_REQUEST_FILE = Path("/var/lib/heimdallr/update-request.json")
+SENSOR_STATUS_FILE = Path("/var/lib/heimdallr/status.json")
 
 
 def _unicast_mac(value: str) -> bool:
@@ -74,6 +79,75 @@ def _config() -> dict[str, str]:
 def _interfaces() -> list[dict[str, Any]]:
     rows = wireless.list_interfaces()
     return [row for row in rows if row.get("type") in ("managed", "monitor")]
+
+
+def _json_file(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _firmware_preview() -> dict[str, Any]:
+    updates = _json_file(UPDATES_FILE)
+    sensor = _json_file(SENSOR_STATUS_FILE)
+    run = _json_file(UPDATE_STATUS_FILE)
+    latest = updates.get("latest") if isinstance(updates.get("latest"), dict) else {}
+    installed = updates.get("installed") if isinstance(updates.get("installed"), dict) else {}
+    ready = updates.get("fw_ready") if isinstance(updates.get("fw_ready"), dict) else {}
+    version = latest.get("firmware")
+    current = sensor.get("fw_version") or installed.get("firmware")
+    if not isinstance(version, str) or not isinstance(current, str):
+        raise ValueError("A successful update check with installed and latest firmware versions is required.")
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version) or not re.fullmatch(r"\d+\.\d+\.\d+", current):
+        raise ValueError("Firmware versions are not in the supported release format.")
+    if updates.get("ok") is not True or not isinstance(updates.get("checked"), (int, float)) or time.time() - updates["checked"] > 86400:
+        raise ValueError("Run Check for Updates first; the release check is missing, failed, or older than 24 hours.")
+    current_tuple = tuple(int(part) for part in current.split("."))
+    latest_tuple = tuple(int(part) for part in version.split("."))
+    if latest_tuple <= current_tuple:
+        raise ValueError("The installed firmware is already current or newer; downgrades are blocked.")
+    if sensor.get("state") != "connected" or not sensor.get("device"):
+        raise ValueError("The Heimdallr sensor is not connected to the bridge.")
+    if ready.get("ok") is not True:
+        problems = ready.get("problems") if isinstance(ready.get("problems"), list) else []
+        raise ValueError("Firmware update is not ready: " + ("; ".join(str(item) for item in problems) or "readiness was not confirmed"))
+    if not Path("/etc/systemd/system/heimdallr-update.path").is_file():
+        raise ValueError("The Heimdallr firmware update service is not installed.")
+    if UPDATE_REQUEST_FILE.exists() or run.get("state") == "running":
+        raise ValueError("Another Heimdallr update is queued or running.")
+    return {"current": current, "latest": version, "device": sensor.get("device"),
+            "chip": sensor.get("chip"), "checked": updates.get("checked")}
+
+
+def _firmware_status() -> int:
+    return _reply(True, update=_json_file(UPDATE_STATUS_FILE), queued=UPDATE_REQUEST_FILE.exists())
+
+
+def _firmware_start(data: dict[str, Any]) -> int:
+    if set(data) != {"op", "confirmed", "expected_version"} or data.get("confirmed") is not True:
+        raise ValueError("explicit firmware-update confirmation is required")
+    preview = _firmware_preview()
+    if data.get("expected_version") != preview["latest"]:
+        raise ValueError("The available firmware changed; check again before continuing.")
+    payload = {"at": round(time.time(), 3), "what": "firmware"}
+    UPDATE_REQUEST_FILE.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix=".update-request-", dir=str(UPDATE_REQUEST_FILE.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(payload, stream)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temp_name, 0o600)
+        os.replace(temp_name, UPDATE_REQUEST_FILE)
+    finally:
+        try:
+            os.unlink(temp_name)
+        except FileNotFoundError:
+            pass
+    return _reply(True, request_at=payload["at"], latest=preview["latest"], device=preview["device"])
 
 
 def _validated_target(data: dict[str, Any], config: dict[str, str]) -> tuple[ActiveEngagement, str | None, bool, dict[str, Any]]:
@@ -241,6 +315,16 @@ def main() -> int:
             if set(data) != {"op"}:
                 raise ValueError("invalid interface request fields")
             return _reply(True, interfaces=_interfaces())
+        if operation == "firmware-preview":
+            if set(data) != {"op"}:
+                raise ValueError("invalid firmware preview request")
+            return _reply(True, **_firmware_preview())
+        if operation == "firmware-status":
+            if set(data) != {"op"}:
+                raise ValueError("invalid firmware status request")
+            return _firmware_status()
+        if operation == "firmware-start":
+            return _firmware_start(data)
         if operation == "preview":
             return _preview(data)
         if operation == "run":

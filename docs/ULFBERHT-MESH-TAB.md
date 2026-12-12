@@ -14,10 +14,14 @@ firmware, and Ragnar. “Check for Updates” requests Heimdallr's existing read
 the automatic-check control updates the bridge's six-hour check preference. The Ragnar card shows the
 installed revision without applying the Blue patch's compatibility result to Ulfberht.
 
-Update installation is intentionally not exposed yet. The current Heimdallr update service applies
-the Blue Ragnar patch as part of its software and Ragnar update paths; Ulfberht needs a Red-aware
-installer and rollback path before those actions can safely be offered here. The Settings tab reports
-that boundary instead of starting an incompatible update.
+The Settings tab can install sensor firmware through Heimdallr's firmware-only updater when its
+readiness checks pass. It asks for confirmation, then shows the updater's progress and result. That
+path backs up the current firmware, verifies the downloaded image and flash, and checks that the
+sensor reconnects. The sensor is not monitoring Wi-Fi during the update.
+
+Bridge software and Ragnar installation remain unavailable from this tab. The current Heimdallr
+software and Ragnar update paths apply the Blue Ragnar patch; Ulfberht needs a Red-aware installer and
+rollback path before those actions can safely be offered here.
 Continuing from Recon only prefills the form; it never starts a run.
 
 The web app reads the bridge's existing files under `/var/lib/heimdallr` and a read-only Target Intel

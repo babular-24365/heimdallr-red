@@ -108,10 +108,10 @@ SETTINGS_SECTION = '''                <div id="red-heimdallr-section-settings" c
                         <div><h3 class="text-lg font-semibold">Settings</h3><p class="text-xs text-gray-400 mt-1">Check Heimdallr, sensor firmware, and Ragnar update status for this Ulfberht installation.</p></div>
                         <div class="flex flex-wrap items-center gap-3"><label class="flex items-center gap-2 text-xs text-gray-300"><input id="red-heimdallr-settings-auto" type="checkbox" class="accent-blue-500">Check for updates automatically</label><button id="red-heimdallr-settings-check" type="button" class="bg-blue-700 hover:bg-blue-600 text-white px-3 py-2 rounded-lg text-xs">Check for Updates</button></div>
                     </div>
-                    <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4 text-sm text-gray-300">Update checks only read release information. Installing an update will require a separate, Ulfberht-aware update service so the Red integration and runner remain intact.</div>
+                    <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4 text-sm text-gray-300">Release checks do not install anything. A ready sensor firmware update can be started here after confirmation; monitoring pauses during the flash. Bridge and Ragnar installs remain unavailable until a Red-aware updater is in place.</div>
                     <div class="grid lg:grid-cols-3 gap-4">
                         <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Heimdallr software</h4><span id="red-heimdallr-settings-software-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">Bridge and Ulfberht integration</p><div id="red-heimdallr-settings-software-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-software-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p></article>
-                        <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Sensor firmware</h4><span id="red-heimdallr-settings-firmware-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">XIAO sensor</p><div id="red-heimdallr-settings-firmware-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-firmware-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p></article>
+                        <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Sensor firmware</h4><span id="red-heimdallr-settings-firmware-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">XIAO sensor</p><div id="red-heimdallr-settings-firmware-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-firmware-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p><button id="red-heimdallr-settings-firmware-install" type="button" class="hidden bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-3">Review firmware update…</button><pre id="red-heimdallr-settings-firmware-progress" class="hidden whitespace-pre-wrap rounded bg-slate-950 p-3 mt-3 text-xs text-gray-300" aria-live="polite"></pre></article>
                         <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Ragnar</h4><span id="red-heimdallr-settings-ragnar-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">Ulfberht host</p><div id="red-heimdallr-settings-ragnar-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-ragnar-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p></article>
                     </div>
                     <p id="red-heimdallr-settings-updated" class="text-xs text-gray-500 mt-4" aria-live="polite"></p>
@@ -207,6 +207,8 @@ def ulfberht_heimdallr_settings_status():
                     "bridge": status.get("bridge_version") or installed.get("bridge"),
                     "firmware": status.get("fw_version") or installed.get("firmware"),
                     "updates": updates,
+                    "can_update_firmware": updates.get("can_update_fw") is True,
+                    "firmware_ready": updates.get("fw_ready") if isinstance(updates.get("fw_ready"), dict) else {},
                     "red_commit": head(config.get("red_repo")),
                     "ragnar_commit": head(config.get("ragnar_dir")),
                     "automatic_checks": bridge_config.get("check_updates", True) if bridge_config else None})
@@ -260,6 +262,35 @@ def ulfberht_heimdallr_settings_update():
         return jsonify({"ok": False, "error": "Could not save Heimdallr update settings: " + str(exc)}), 503
     return jsonify({"ok": True, "check_updates": config.get("check_updates", True),
                     "requested_at": (config.get("update_check_request") or {}).get("at")})
+
+
+@app.route('/api/ulfberht/heimdallr/settings/firmware-preview', methods=['GET'])
+def ulfberht_heimdallr_firmware_preview():
+    if not _ulf_enabled():
+        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
+    return _ulf_heimdallr_runner_call({"op": "firmware-preview"})
+
+
+@app.route('/api/ulfberht/heimdallr/settings/firmware-status', methods=['GET'])
+def ulfberht_heimdallr_firmware_status():
+    if not _ulf_enabled():
+        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
+    return _ulf_heimdallr_runner_call({"op": "firmware-status"})
+
+
+@app.route('/api/ulfberht/heimdallr/settings/firmware-start', methods=['POST'])
+def ulfberht_heimdallr_firmware_start():
+    from flask import request
+    if not _ulf_enabled():
+        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
+    origin = request.headers.get("Origin")
+    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+        return jsonify({"ok": False, "error": "Cross-origin update request rejected."}), 403
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or set(payload) != {"confirmed", "expected_version"}:
+        return jsonify({"ok": False, "error": "Invalid firmware update request."}), 400
+    payload["op"] = "firmware-start"
+    return _ulf_heimdallr_runner_call(payload)
 
 
 '''
@@ -401,11 +432,11 @@ def main() -> int:
             return 2
         new_html = new_html.replace(marker, marker + INTEL_CLIENT_SLOT, 1)
     if ACTION_SCRIPT_RE.search(new_html):
-        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v1"></script>', new_html, count=1)
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v2"></script>', new_html, count=1)
     else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v1"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v2"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     new_app = app

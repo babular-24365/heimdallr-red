@@ -500,12 +500,20 @@
                 autoControl.disabled = data.automatic_checks == null;
             }
             const installed = u.installed || {};
+            const fwReady = data.firmware_ready || {};
+            const fwButton = $('red-heimdallr-settings-firmware-install');
+            const fwProgress = $('red-heimdallr-settings-firmware-progress');
+            const firmwareAvailable = !!(data.can_update_firmware && fwReady.ok === true &&
+                data.firmware && latest.firmware && data.firmware !== latest.firmware);
+            if (fwButton) fwButton.classList.toggle('hidden', !firmwareAvailable);
+            if (fwProgress && !fwProgress.dataset.running && !fwProgress.textContent) fwProgress.classList.add('hidden');
             const cards = [
                 {key: 'software', current: data.bridge || installed.bridge, latest: latest.bridge,
                  extra: `Ulfberht integration revision ${data.red_commit || 'unknown'} · install readiness not assessed`,
                  state: updateState('bridge', data.bridge || installed.bridge, latest.bridge)},
                 {key: 'firmware', current: data.firmware || installed.firmware, latest: latest.firmware,
-                 extra: 'Shared Heimdallr sensor firmware',
+                 extra: firmwareAvailable ? `Ready to update the connected sensor (${fwReady.device || 'device identity verified'}).` :
+                    (data.can_update_firmware && fwReady.ok === false ? `Not ready: ${(fwReady.problems || []).join('; ')}` : 'Shared firmware update requires a ready updater and connected sensor.'),
                  state: updateState('firmware', data.firmware || installed.firmware, latest.firmware)},
                 {key: 'ragnar', current: data.ragnar_commit, latest: null,
                  extra: 'Current revision shown; Red-compatible update check is not configured.',
@@ -564,6 +572,54 @@
         }
     }
 
+    async function updateFirmware() {
+        const button = $('red-heimdallr-settings-firmware-install');
+        const progress = $('red-heimdallr-settings-firmware-progress');
+        if (!button || !progress) return;
+        button.disabled = true;
+        try {
+            const previewResponse = await fetch('/api/ulfberht/heimdallr/settings/firmware-preview', {cache: 'no-store'});
+            const preview = await previewResponse.json();
+            if (!previewResponse.ok || !preview.ok) throw new Error(preview.error || 'Firmware update is not ready.');
+            const warning = `The Heimdallr sensor will pause monitoring while firmware is installed. The updater will back up the installed firmware, verify the download and flash, then confirm the sensor reconnects.\n\nDevice: ${preview.device}\nFirmware: ${preview.current} → ${preview.latest}\n\nStart this firmware update?`;
+            if (!window.confirm(warning)) return;
+            const startResponse = await fetch('/api/ulfberht/heimdallr/settings/firmware-start', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({confirmed: true, expected_version: preview.latest})
+            });
+            const started = await startResponse.json();
+            if (!startResponse.ok || !started.ok) throw new Error(started.error || 'Could not start firmware update.');
+            progress.classList.remove('hidden');
+            progress.dataset.running = '1';
+            const deadline = Date.now() + 8 * 60 * 1000;
+            while (Date.now() < deadline) {
+                await new Promise(resolve => setTimeout(resolve, 3000));
+                const response = await fetch('/api/ulfberht/heimdallr/settings/firmware-status', {cache: 'no-store'});
+                const data = await response.json();
+                const update = data.update || {};
+                const isThisRun = update.what === 'firmware' && Number(update.request_at || 0) === Number(started.request_at);
+                if (isThisRun) {
+                    const rows = Object.entries(update.steps || {}).map(([name, row]) => `${row.state || 'waiting'} · ${name}: ${row.msg || ''}`);
+                    progress.textContent = [update.message || 'Firmware update is running…', ...rows].join('\n');
+                    if (['done', 'nothing', 'failed', 'refused', 'rolled_back'].includes(update.state)) {
+                        progress.dataset.running = '';
+                        await loadSettingsStatus();
+                        return;
+                    }
+                } else if (data.queued) {
+                    progress.textContent = 'Firmware update request queued; waiting for the updater…';
+                }
+            }
+            progress.textContent = 'The updater has not reported a final result yet. Check Heimdallr update status before retrying.';
+        } catch (error) {
+            progress.classList.remove('hidden');
+            progress.textContent = error.message || 'Firmware update did not start.';
+        } finally {
+            delete progress.dataset.running;
+            button.disabled = false;
+        }
+    }
+
     window.redHeimdallrShowSection = showSection;
     window.redHeimdallrActionsRefresh = () => loadCatalogs(true);
     window.redHeimdallrActionsAddSelected = addSelectedActions;
@@ -591,6 +647,7 @@
         $('red-heimdallr-actions-review')?.addEventListener('click', window.redHeimdallrActionsReview);
         $('red-heimdallr-actions-refresh')?.addEventListener('click', () => loadCatalogs(true));
         $('red-heimdallr-settings-check')?.addEventListener('click', requestUpdateCheck);
+        $('red-heimdallr-settings-firmware-install')?.addEventListener('click', updateFirmware);
         $('red-heimdallr-settings-auto')?.addEventListener('change', event => {
             saveAutoUpdateChecks(event.target.checked).catch(error => {
                 event.target.checked = !event.target.checked;
