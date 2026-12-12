@@ -302,7 +302,12 @@ def main() -> int:
     app_changed = new_app != app
     script_changed = old_script != new_script
     if not html_changed and not app_changed and not script_changed:
-        print("Heimdallr Actions tab is already current; no changes needed.")
+        try:
+            install_privileged_runner(repo_root)
+        except (OSError, RuntimeError) as exc:
+            print(f"error: could not refresh the scoped runner: {exc}", file=sys.stderr)
+            return 2
+        print("Heimdallr Actions UI is current; refreshed the privileged runner package.")
         return 0
 
     backups = []
