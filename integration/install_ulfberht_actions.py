@@ -191,6 +191,23 @@ def ulfberht_heimdallr_settings_status():
     status = read("/var/lib/heimdallr/status.json")
     updates = read("/var/lib/heimdallr/updates.json")
     installed = updates.get("installed") if isinstance(updates.get("installed"), dict) else {}
+    firmware_ready = updates.get("fw_ready") if isinstance(updates.get("fw_ready"), dict) else None
+    bridge_version = status.get("bridge_version") or installed.get("bridge")
+    def version_at_least(value, minimum):
+        try:
+            return tuple(int(part) for part in value.split(".")) >= tuple(int(part) for part in minimum.split("."))
+        except (AttributeError, TypeError, ValueError):
+            return False
+    firmware_service = Path("/etc/systemd/system/heimdallr-update.path").is_file()
+    firmware_updater_available = version_at_least(bridge_version, "0.17.0") and firmware_service
+    firmware_blockers = []
+    if not firmware_updater_available:
+        firmware_blockers.append("Firmware update service is not installed or the Bridge is older than 0.17.0.")
+    elif firmware_ready is None:
+        firmware_blockers.append("Run Check for Updates to refresh the firmware readiness check.")
+    elif firmware_ready.get("ok") is not True:
+        firmware_blockers.extend(str(item) for item in firmware_ready.get("problems", [])[:5])
+    can_update_firmware = firmware_updater_available and bool(firmware_ready and firmware_ready.get("ok") is True)
     config = read("/etc/heimdallr-red/runner.json")
     bridge_config = read("/etc/ragnar/heimdallr.json")
     def head(path):
@@ -204,11 +221,13 @@ def ulfberht_heimdallr_settings_status():
         except (OSError, subprocess.SubprocessError):
             return None
     return jsonify({"enabled": True,
-                    "bridge": status.get("bridge_version") or installed.get("bridge"),
+                    "bridge": bridge_version,
                     "firmware": status.get("fw_version") or installed.get("firmware"),
                     "updates": updates,
-                    "can_update_firmware": updates.get("can_update_fw") is True,
-                    "firmware_ready": updates.get("fw_ready") if isinstance(updates.get("fw_ready"), dict) else {},
+                    "can_update_firmware": can_update_firmware,
+                    "firmware_updater_available": firmware_updater_available,
+                    "firmware_ready": firmware_ready or {},
+                    "firmware_blockers": firmware_blockers,
                     "red_commit": head(config.get("red_repo")),
                     "ragnar_commit": head(config.get("ragnar_dir")),
                     "automatic_checks": bridge_config.get("check_updates", True) if bridge_config else None})
@@ -325,6 +344,9 @@ def ulfberht_heimdallr_firmware_start():
 
 
 '''
+
+SETTINGS_BASE_ROUTES = SETTINGS_ROUTE.split(
+    "@app.route('/api/ulfberht/heimdallr/settings/firmware-preview', methods=['GET'])", 1)[0]
 
 
 def backup(path: Path) -> Path:
@@ -470,18 +492,29 @@ def main() -> int:
             return 2
         new_html = new_html.replace(marker, marker + INTEL_CLIENT_SLOT, 1)
     if ACTION_SCRIPT_RE.search(new_html):
-        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v3"></script>', new_html, count=1)
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v4"></script>', new_html, count=1)
     else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v3"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v4"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     new_app = app
     if not has_runner_routes:
         new_app = new_app.replace(RUNNER_ROUTE_MARKER, ACTION_RUNNER_ROUTES + RUNNER_ROUTE_MARKER, 1)
-    if "def ulfberht_heimdallr_settings_status():" not in new_app:
-        new_app = new_app.replace(RUNNER_ROUTE_MARKER, SETTINGS_ROUTE + RUNNER_ROUTE_MARKER, 1)
+    status_route_anchor = "@app.route('/api/ulfberht/heimdallr/settings-status', methods=['GET'])"
+    if status_route_anchor in new_app:
+        route_start = new_app.find(status_route_anchor)
+        firmware_anchor = "@app.route('/api/ulfberht/heimdallr/settings/firmware-preview', methods=['GET'])"
+        route_end = new_app.find(firmware_anchor, route_start)
+        if route_end < 0:
+            route_end = new_app.find(RUNNER_ROUTE_MARKER, route_start)
+        if route_end < 0:
+            print("error: could not upgrade the Settings API routes; no files changed", file=sys.stderr)
+            return 2
+        new_app = new_app[:route_start] + SETTINGS_BASE_ROUTES + "\n\n" + new_app[route_end:]
+    else:
+        new_app = new_app.replace(RUNNER_ROUTE_MARKER, SETTINGS_BASE_ROUTES + RUNNER_ROUTE_MARKER, 1)
     if "def ulfberht_heimdallr_firmware_preview():" not in new_app:
         new_app = new_app.replace(RUNNER_ROUTE_MARKER, SETTINGS_FIRMWARE_ROUTES + RUNNER_ROUTE_MARKER, 1)
 

@@ -483,6 +483,13 @@
     function updateState(label, value, latest) {
         if (!value || !latest) return 'Version status unavailable';
         if (value === latest) return 'Up to date';
+        const numeric = item => /^\d+\.\d+\.\d+$/.test(item) ? item.split('.').map(Number) : null;
+        const have = numeric(value), offered = numeric(latest);
+        if (have && offered && have.some((part, index) => part !== offered[index])) {
+            for (let index = 0; index < have.length; index++) {
+                if (have[index] !== offered[index]) return have[index] > offered[index] ? 'Installed version is newer' : 'Update available';
+            }
+        }
         return 'Update available';
     }
 
@@ -513,7 +520,7 @@
                  state: updateState('bridge', data.bridge || installed.bridge, latest.bridge)},
                 {key: 'firmware', current: data.firmware || installed.firmware, latest: latest.firmware,
                  extra: firmwareAvailable ? `Ready to update the connected sensor (${fwReady.device || 'device identity verified'}).` :
-                    (data.can_update_firmware && fwReady.ok === false ? `Not ready: ${(fwReady.problems || []).join('; ')}` : 'Shared firmware update requires a ready updater and connected sensor.'),
+                    ((data.firmware_blockers || []).length ? (data.firmware_blockers || []).join(' ') : 'Firmware readiness is not available; run Check for Updates again.'),
                  state: updateState('firmware', data.firmware || installed.firmware, latest.firmware)},
                 {key: 'ragnar', current: data.ragnar_commit, latest: null,
                  extra: 'Current revision shown; Red-compatible update check is not configured.',
