@@ -48,6 +48,7 @@
             if (sequenceBox) sequenceBox.innerHTML = '<div class="text-amber-200">Choose a radio in Recon before building a target-aware sequence.</div>';
             const continueButton = $('red-heimdallr-actions-continue');
             if (continueButton) continueButton.disabled = true;
+            renderTargetIntelScope(s);
             return;
         }
         const ssid = s.ap.ssid || '(hidden or unknown)';
@@ -55,7 +56,7 @@
         const refs = related.filter(row => row.bssid && row.bssid !== s.ap.bssid);
         const summary = `<div class="grid md:grid-cols-3 gap-3">
             <div><div class="text-[10px] uppercase text-gray-500">Network / selected radio</div><div class="font-semibold mt-1">${esc(ssid)}</div><div class="font-mono text-xs text-gray-400 mt-1">${esc(s.ap.bssid)} · ch ${esc(String(s.ap.channel ?? '?'))}</div></div>
-            <div><div class="text-[10px] uppercase text-gray-500">Client scope</div><div class="font-semibold mt-1">${s.broadcast ? 'Broadcast · all clients' : (s.client ? esc(s.client) : 'Choose a client in Recon')}</div></div>
+            <div><div class="text-[10px] uppercase text-gray-500">Client scope</div><div class="font-semibold mt-1">${s.broadcast ? 'Broadcast · all clients' : (s.client ? esc(s.client) : 'Choose a client in Target Intel')}</div></div>
             <div><div class="text-[10px] uppercase text-gray-500">Sibling radios</div><div class="font-semibold mt-1">${refs.length ? `${refs.length} observed · reference only` : 'None selected'}</div>${refs.length ? `<div class="text-xs text-gray-400 mt-1">${refs.map(r => `${esc(r.bssid)} ch ${esc(String(r.channel ?? '?'))}`).join('<br>')}</div>` : ''}</div>
         </div>`;
         if (sequenceBox) sequenceBox.innerHTML = summary + '<div class="text-[10px] text-gray-400 mt-2">Sequence scope preview · execution remains one selected BSSID per run.</div>';
@@ -66,6 +67,7 @@
         </div>`;
         const continueButton = $('red-heimdallr-actions-continue');
         if (continueButton) continueButton.disabled = !s.broadcast && !s.client;
+        renderTargetIntelScope(s);
         box?.querySelector('#red-heimdallr-actions-broadcast')?.addEventListener('change', event => {
             try {
                 _redHeimdallrSelection.broadcast = event.target.checked;
@@ -76,6 +78,33 @@
                 renderScope();
             } catch (_) {}
         });
+    }
+
+    function renderTargetIntelScope(selection = currentSelection()) {
+        const summary = $('red-heimdallr-target-scope');
+        const next = $('red-heimdallr-intel-continue-actions');
+        if (!selection.ap) {
+            if (summary) summary.textContent = 'Choose a radio in Recon first.';
+            if (next) next.disabled = true;
+            return;
+        }
+        if (summary) summary.innerHTML = `<b>${esc(selection.ap.ssid || '(hidden or unknown)')}</b> · ${esc(selection.ap.bssid)} · channel ${esc(String(selection.ap.channel ?? '?'))} · ${selection.broadcast ? 'Broadcast client scope' : selection.client ? `Client ${esc(selection.client)}` : 'Choose a client below'}`;
+        if (next) next.disabled = !selection.client && !selection.broadcast;
+    }
+
+    function moveClientCardToIntel() {
+        const clients = $('red-heimdallr-clients');
+        const slot = $('red-heimdallr-target-clients-slot');
+        const card = clients?.closest('.glass');
+        if (!card || !slot) return;
+        slot.appendChild(card);
+        card.style.height = 'min(42vh, 30rem)';
+        card.style.minHeight = '15rem';
+        const grid = $('red-heimdallr-aps')?.closest('.glass')?.parentElement;
+        if (grid) {
+            grid.classList.remove('lg:grid-cols-2');
+            grid.style.gridTemplateColumns = 'minmax(0, 1fr)';
+        }
     }
 
     function showActionMode(mode) {
@@ -323,6 +352,8 @@
                 tab.className = `px-4 py-2 border-b-2 ${name === section ? 'border-blue-500 text-white font-semibold' : 'border-transparent text-gray-400 hover:text-white'}`;
             }
         });
+        moveClientCardToIntel();
+        renderTargetIntelScope();
         if (section === 'intel' && typeof redHeimdallrLoadIntel === 'function' &&
             (typeof _redHeimdallrIntelLoaded === 'undefined' || !_redHeimdallrIntelLoaded)) redHeimdallrLoadIntel(false);
         if (section === 'actions') { renderScope(); if (!loaded) loadCatalogs(false); }
@@ -346,6 +377,7 @@
     };
 
     document.addEventListener('DOMContentLoaded', () => {
+        moveClientCardToIntel();
         $('red-heimdallr-actions-add')?.addEventListener('click', addSelectedActions);
         $('red-heimdallr-actions-build-tools')?.addEventListener('click', buildFromTools);
         $('red-heimdallr-actions-load-playbook')?.addEventListener('click', loadSelectedPlaybook);
@@ -375,22 +407,22 @@
     });
 
     function updateReconActionsButton() {
-        const button = $('red-heimdallr-continue-actions');
-        if (!button) return;
         const selection = currentSelection();
-        button.disabled = !selection.ap || (!selection.client && !selection.broadcast);
+        const reconButton = $('red-heimdallr-continue');
+        if (reconButton) reconButton.disabled = !selection.ap;
+        renderTargetIntelScope(selection);
     }
 
     window.redHeimdallrOpenActions = () => {
         const selection = currentSelection();
         if (!selection.ap || (!selection.client && !selection.broadcast)) {
-            const message = $('red-heimdallr-handoff-msg');
-            if (message) message.textContent = 'Select a radio and a client, or explicitly choose Broadcast client, before opening Actions.';
+            const message = $('red-heimdallr-target-scope');
+            if (message) message.textContent = 'Select a client or explicitly choose Broadcast client before opening Actions.';
             return;
         }
         showSection('actions');
         showActionMode('quick');
         renderScope();
-        setMessage('Selection carried over from Recon. Review the scope or open Sequence Builder.', 'ok');
+        setMessage('Radio and client scope carried forward from Target Intel. Review the scope or open Sequence Builder.', 'ok');
     };
 })();

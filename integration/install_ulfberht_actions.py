@@ -18,11 +18,15 @@ import sys
 TAB_MARKER = '                    <button id="red-heimdallr-tab-intel"'
 RECON_MARKER = '                <div id="red-heimdallr-section-recon">'
 SCRIPT_RE = re.compile(r'(?m)^(\s*<script src="/web/scripts/heimdallr_ulfberht\.js[^\"]*"></script>)\s*$')
-ENGAGEMENT_HANDOFF_RE = re.compile(r'<button id="red-heimdallr-continue"[^>]*>Continue to Engagements[^<]*</button>')
+ACTION_SCRIPT_RE = re.compile(r'(?m)^\s*<script src="/web/scripts/heimdallr_actions\.js[^\"]*"></script>\s*$')
+ENGAGEMENT_HANDOFF_RE = re.compile(r'<button id="red-heimdallr-continue"[^>]*>[^<]*</button>')
 
 ACTION_TAB = '''                    <button id="red-heimdallr-tab-actions" role="tab" aria-selected="false" onclick="redHeimdallrShowSection('actions')" class="px-4 py-2 border-b-2 border-transparent text-gray-400 hover:text-white">Actions</button>'''
-ACTION_HANDOFF = '''
-                        <button id="red-heimdallr-continue-actions" type="button" onclick="redHeimdallrOpenActions()" disabled class="bg-slate-700 hover:bg-slate-600 disabled:opacity-40 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-semibold">Choose action in Heimdallr →</button>'''
+INTEL_CLIENT_SLOT = '''
+                    <div id="red-heimdallr-target-clients-slot" class="mb-4">
+                        <div class="rounded-xl border border-slate-700 bg-slate-900/50 p-4 mb-3"><b>Selected radio</b><div id="red-heimdallr-target-scope" class="text-sm text-gray-400 mt-1">Choose a radio in Recon first.</div><div class="text-xs text-gray-500 mt-1">Client records are last-observed history; they do not confirm current association.</div></div>
+                        <div class="flex justify-end"><button id="red-heimdallr-intel-continue-actions" type="button" onclick="redHeimdallrOpenActions()" disabled class="bg-Ragnar-600 hover:bg-Ragnar-700 disabled:opacity-40 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-semibold">Continue to Actions →</button></div>
+                    </div>'''
 
 ACTION_SECTION = '''                <div id="red-heimdallr-section-actions" class="hidden">
                     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -100,15 +104,15 @@ def main() -> int:
     html = html_path.read_text(encoding="utf-8")
     has_tab = "id=\"red-heimdallr-tab-actions\"" in html
     has_section = "id=\"red-heimdallr-section-actions\"" in html
-    has_handoff = "id=\"red-heimdallr-continue-actions\"" in html
+    has_intel_slot = 'id="red-heimdallr-target-clients-slot"' in html
     if not has_tab and html.count(TAB_MARKER) != 1:
         print("error: expected exactly one Heimdallr Target Intel tab anchor; no files changed", file=sys.stderr)
         return 2
     if not has_section and html.count(RECON_MARKER) != 1:
         print("error: expected exactly one Heimdallr Recon section anchor; no files changed", file=sys.stderr)
         return 2
-    if not has_handoff and len(ENGAGEMENT_HANDOFF_RE.findall(html)) != 1:
-        print("error: expected exactly one Recon-to-Engagements handoff button; no files changed", file=sys.stderr)
+    if not has_intel_slot and (html.count('id="red-heimdallr-section-intel"') != 1 or len(ENGAGEMENT_HANDOFF_RE.findall(html)) != 1):
+        print("error: expected exactly one Target Intel section and Recon handoff button; no files changed", file=sys.stderr)
         return 2
     script_matches = list(SCRIPT_RE.finditer(html))
     if not html.__contains__('src="/web/scripts/heimdallr_actions.js') and len(script_matches) != 1:
@@ -121,15 +125,30 @@ def main() -> int:
         new_html = new_html[:match.end()] + "\n" + ACTION_TAB + new_html[match.end():]
     if not has_section:
         new_html = new_html.replace(RECON_MARKER, ACTION_SECTION + "\n" + RECON_MARKER, 1)
-    if not has_handoff:
-        new_html, count = ENGAGEMENT_HANDOFF_RE.subn(lambda match: match.group(0) + ACTION_HANDOFF, new_html, count=1)
-        if count != 1:
-            print("error: could not add the Recon-to-Actions handoff; no files changed", file=sys.stderr)
+    # Selection is deliberately staged: radio in Recon, client in Target Intel, action in Actions.
+    new_html, count = ENGAGEMENT_HANDOFF_RE.subn(
+        '<button id="red-heimdallr-continue" type="button" onclick="redHeimdallrShowSection(\'intel\')" disabled class="bg-Ragnar-600 hover:bg-Ragnar-700 disabled:opacity-40 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-semibold">Review clients in Target Intel →</button>',
+        new_html, count=1)
+    if count != 1:
+        print("error: could not update the Recon-to-Target-Intel handoff; no files changed", file=sys.stderr)
+        return 2
+    # Remove the prior direct Recon-to-Actions shortcut if this installer was already run.
+    new_html = re.sub(r'\s*<button id="red-heimdallr-continue-actions"[^>]*>[^<]*</button>', '', new_html)
+    new_html = new_html.replace(
+        '<h3 class="text-lg font-semibold">Target Intel</h3><p class="text-xs text-gray-400 mt-1">Observed history by exact radio. Outcomes describe saved runs and do not predict future results.</p>',
+        '<h3 class="text-lg font-semibold">Engagement history</h3><p class="text-xs text-gray-400 mt-1">Saved outcomes by exact radio. Outcomes describe past runs and do not predict future results.</p>')
+    if not has_intel_slot:
+        marker = '<div id="red-heimdallr-section-intel" class="hidden">'
+        if new_html.count(marker) != 1:
+            print("error: could not locate the Target Intel content section; no files changed", file=sys.stderr)
             return 2
-    if 'src="/web/scripts/heimdallr_actions.js' not in new_html:
+        new_html = new_html.replace(marker, marker + INTEL_CLIENT_SLOT, 1)
+    if ACTION_SCRIPT_RE.search(new_html):
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261211-staged-target-flow"></script>', new_html, count=1)
+    else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261211-actions-live-catalog"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261211-staged-target-flow"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     new_script = script_source.read_bytes()

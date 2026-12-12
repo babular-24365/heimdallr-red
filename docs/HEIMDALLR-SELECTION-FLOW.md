@@ -1,19 +1,20 @@
 # Heimdallr target selection flow
 
-**Status:** Implemented in the Ulfberht Heimdallr tab and available as an incremental Ragnar patch. Inventory card contents scroll independently within the viewport.
+**Status:** Staged workflow: Recon selects a radio, Target Intel selects a last-observed client, and Actions reviews the scoped task. Inventory lists scroll independently within the viewport.
 
 ## Purpose
 
-Make passive discovery the starting point for an engagement. The operator reviews observed radios, selects the intended radio and client scope, then carries that selection into the existing Engagements workflow. The Heimdallr page remains the discovery home; it does not fire actions itself.
+Make passive discovery the starting point for an engagement. The operator reviews observed radios in Recon, selects the intended radio, reviews its observed clients in Target Intel, then carries the selected radio/client scope into Actions. Actions can prepare a sequence or pass context into Engagements; saving a sequence does not run it.
 
 ## Page layout
 
 - Keep the bridge and sensor health tiles at the top of the Heimdallr page.
-- Turn the existing **Access points** and **Clients** cards into a linked selection surface. Do not add a separate selection card.
+- Keep **Access points** in Recon and show the selected radio's **Clients** card in Target Intel.
 - Keep a compact selection summary visible at the bottom while the operator reviews the inventory.
 - Bound the Access points and Clients cards to the viewport and scroll their contents independently, keeping the card headings and bottom selection summary in view.
 - Keep the sibling-radio and broadcast controls above the scrolling client rows so they remain visible without scrolling through the full client list.
-- Keep the Engagements workflow as the place to review and confirm an action.
+- Use the tab order **Recon → Target Intel → Actions**. Recon requires only a radio selection; Target Intel requires a client or explicit broadcast selection before continuing.
+- Keep saved engagement history within Target Intel, below the client-selection area.
 
 ## Access point selection
 
@@ -23,7 +24,7 @@ Make passive discovery the starting point for an engagement. The operator review
 - Select a radio by clicking its row or its radio control. The selected row is visually distinct and becomes the context for the Clients card.
 - Provide **Include other observed radios with this SSID**, off by default. When selected, show the full radio scope in the summary, including each BSSID and channel.
 
-## Client selection
+## Client selection in Target Intel
 
 - Filter the Clients card to the selected radio. If the sibling-radio option is enabled, show observations from those radios as well.
 - Deduplicate client entries by MAC within the displayed scope. Include the observed AP/BSSID, channel, and last-seen age so the operator can distinguish where the record came from.
@@ -39,7 +40,7 @@ Keep these fields visible in the summary:
 - selected BSSID and channel, or every included BSSID/channel when sibling radios are selected
 - selected client MAC or **Broadcast**
 
-The Continue action opens the existing Engagements workflow with the supported selection prefilled. It must not run an action directly. The existing informed confirmation remains in place.
+The Recon handoff opens Target Intel after a radio is chosen. The Target Intel handoff opens Actions after a client or explicit broadcast scope is chosen. Actions can then open the existing Engagements workflow with the supported selection prefilled. No handoff starts a run directly.
 
 The current `ops engage` command and Ulfberht wireless form accept one BSSID per engagement. Sibling radios can be included to review their client observations, but the handoff names the selected BSSID as the sole run target and lists sibling radios as reference context. It must never silently broaden a single-radio run. Multi-radio execution remains a later feature and should report each radio separately.
 
