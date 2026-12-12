@@ -510,8 +510,9 @@
             const fwReady = data.firmware_ready || {};
             const fwButton = $('red-heimdallr-settings-firmware-install');
             const fwProgress = $('red-heimdallr-settings-firmware-progress');
+            const firmwareCurrent = !!(data.firmware && latest.firmware && data.firmware === latest.firmware);
             const firmwareAvailable = !!(data.can_update_firmware && fwReady.ok === true &&
-                data.firmware && latest.firmware && data.firmware !== latest.firmware);
+                data.firmware && latest.firmware && !firmwareCurrent);
             if (fwButton) fwButton.classList.toggle('hidden', !firmwareAvailable);
             if (fwProgress && !fwProgress.dataset.running && !fwProgress.textContent) fwProgress.classList.add('hidden');
             const cards = [
@@ -519,7 +520,8 @@
                  extra: `Ulfberht integration revision ${data.red_commit || 'unknown'} · install readiness not assessed`,
                  state: updateState('bridge', data.bridge || installed.bridge, latest.bridge)},
                 {key: 'firmware', current: data.firmware || installed.firmware, latest: latest.firmware,
-                 extra: firmwareAvailable ? `Ready to update the connected sensor (${fwReady.device || 'device identity verified'}).` :
+                 extra: firmwareCurrent ? 'Firmware is current; no update is needed.' :
+                    firmwareAvailable ? `Ready to update the connected sensor (${fwReady.device || 'device identity verified'}).` :
                     ((data.firmware_blockers || []).length ? (data.firmware_blockers || []).join(' ') : 'Firmware readiness is not available; run Check for Updates again.'),
                  state: updateState('firmware', data.firmware || installed.firmware, latest.firmware)},
                 {key: 'ragnar', current: data.ragnar_commit, latest: null,
