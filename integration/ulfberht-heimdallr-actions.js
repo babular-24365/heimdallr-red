@@ -8,6 +8,7 @@
     let selectedActions = new Set();
     let steps = [];
     let chosenPlaybook = '';
+    let actionInterfacesLoaded = false;
 
     const $ = id => document.getElementById(id);
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
@@ -36,6 +37,111 @@
         if (!node) return;
         node.textContent = text || '';
         node.className = `text-xs mt-3 ${tone === 'error' ? 'text-red-300' : tone === 'ok' ? 'text-emerald-300' : 'text-gray-400'}`;
+    }
+
+    function setRunStatus(text, tone = '') {
+        const node = $('red-heimdallr-action-run-status');
+        if (!node) return;
+        node.textContent = text || '';
+        node.className = `text-xs ${tone === 'error' ? 'text-red-300' : tone === 'ok' ? 'text-emerald-300' : 'text-gray-400'}`;
+    }
+
+    function updateRunButton() {
+        const button = $('red-heimdallr-action-run');
+        const s = currentSelection();
+        if (!button) return;
+        const count = Number($('red-heimdallr-action-count')?.value);
+        const dwell = Number($('red-heimdallr-action-dwell')?.value);
+        button.disabled = !actionInterfacesLoaded || !s.ap || (!s.client && !s.broadcast) ||
+            !Number.isInteger(count) || count < 1 || count > 128 || !Number.isFinite(dwell) || dwell < 5 || dwell > 180;
+    }
+
+    async function loadActionInterfaces() {
+        const select = $('red-heimdallr-action-interface');
+        if (!select) return;
+        select.innerHTML = '<option value="">Loading interfaces…</option>';
+        setRunStatus('Checking available wireless interfaces…');
+        try {
+            const response = await fetch('/api/ulfberht/heimdallr/action-interfaces', {cache: 'no-store'});
+            const data = await response.json();
+            if (!response.ok || !data.ok) throw new Error(data.error || 'Could not list wireless interfaces.');
+            const rows = Array.isArray(data.interfaces) ? data.interfaces : [];
+            if (!rows.length) throw new Error('No managed or monitor wireless interfaces were found.');
+            select.innerHTML = rows.map(row => `<option value="${esc(row.name)}">${esc(row.name)} · ${esc(row.type)}${row.channel ? ` · ch ${esc(String(row.channel))}` : ''}</option>`).join('');
+            actionInterfacesLoaded = true;
+            setRunStatus('Interface list ready. The selected adapter will be restored after an automatic run.', 'ok');
+        } catch (error) {
+            actionInterfacesLoaded = false;
+            select.innerHTML = '<option value="">Interface list unavailable</option>';
+            setRunStatus(error.message || 'Could not list wireless interfaces.', 'error');
+        }
+        updateRunButton();
+    }
+
+    function actionRequest() {
+        const s = currentSelection();
+        if (!s.ap) throw new Error('Select a radio in Recon first.');
+        if (!s.broadcast && !s.client) throw new Error('Select a client in Target Intel or explicitly choose broadcast.');
+        const interfaceName = $('red-heimdallr-action-interface')?.value || '';
+        const count = Number($('red-heimdallr-action-count')?.value);
+        const dwell = Number($('red-heimdallr-action-dwell')?.value);
+        if (!interfaceName) throw new Error('Select a wireless interface.');
+        if (!Number.isInteger(count) || count < 1 || count > 128) throw new Error('Count must be a finite number from 1 to 128.');
+        if (!Number.isFinite(dwell) || dwell < 5 || dwell > 180) throw new Error('Reconnect dwell must be 5 to 180 seconds.');
+        return {bssid: s.ap.bssid, channel: Number(s.ap.channel), client: s.broadcast ? null : s.client,
+            broadcast: !!s.broadcast, interface: interfaceName, count, dwell_s: dwell,
+            reconnect_scan: !!$('red-heimdallr-action-sweep')?.checked};
+    }
+
+    async function runScopedAction() {
+        const button = $('red-heimdallr-action-run');
+        const resultBox = $('red-heimdallr-action-run-result');
+        try {
+            const request = actionRequest();
+            if (resultBox) { resultBox.classList.add('hidden'); resultBox.textContent = ''; }
+            setRunStatus('Preparing the exact-scope confirmation…');
+            button.disabled = true;
+            const previewResponse = await fetch('/api/ulfberht/heimdallr/action-preview', {
+                method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(request)
+            });
+            const preview = await previewResponse.json();
+            if (!previewResponse.ok || !preview.ok) throw new Error(preview.error || 'Could not prepare the run confirmation.');
+            const extra = `\n\nInterface: ${request.interface}\nCount: ${request.count}\nReconnect dwell: ${request.dwell_s}s`;
+            if (!window.confirm(preview.confirmation + extra + '\n\nStart this scoped engagement?')) {
+                setRunStatus('Cancelled. Nothing was fired.');
+                return;
+            }
+            setRunStatus('Running: focusing the sensor, preparing the interface, firing, then assessing…');
+            const runResponse = await fetch('/api/ulfberht/heimdallr/action-run', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({...request, engagement_id: preview.engagement_id, confirmed: true})
+            });
+            const run = await runResponse.json();
+            if (!runResponse.ok || !run.ok) throw new Error(run.error || 'The scoped engagement did not complete.');
+            const report = run.report || {};
+            if (resultBox) {
+                resultBox.textContent = [
+                    `Engagement ${run.engagement_id}: ${report.verdict || 'unknown'}`,
+                    `Target frames: ${report.target_deauths_live ?? report.true_count ?? 0} · harvests: ${report.harvests ?? 0}`,
+                    `Record: ${run.record_path || 'not reported'}`,
+                    run.target_intel_published ? `Target Intel refreshed: ${run.target_intel_published}` : '',
+                    ...(run.events || []).slice(-6)
+                ].filter(Boolean).join('\n');
+                resultBox.classList.remove('hidden');
+            }
+            if (run.status === 'fire-failed') {
+                setRunStatus('Attempt recorded, but the attack command failed. Review the fire-error result and interface setup.', 'error');
+            } else if (run.warning) {
+                setRunStatus(`Run recorded; Target Intel refresh warning: ${run.warning}`, 'error');
+            } else {
+                setRunStatus('Run completed and recorded. Review the observed verdict and Target Intel.', 'ok');
+            }
+            if (typeof redHeimdallrLoadIntel === 'function') redHeimdallrLoadIntel(true);
+        } catch (error) {
+            setRunStatus(error.message || 'Scoped action failed.', 'error');
+        } finally {
+            updateRunButton();
+        }
     }
 
     function renderScope() {
@@ -90,6 +196,7 @@
         }
         if (summary) summary.innerHTML = `<b>${esc(selection.ap.ssid || '(hidden or unknown)')}</b> · ${esc(selection.ap.bssid)} · channel ${esc(String(selection.ap.channel ?? '?'))} · ${selection.broadcast ? 'Broadcast client scope' : selection.client ? `Client ${esc(selection.client)}` : 'Choose a client below'}`;
         if (next) next.disabled = !selection.client && !selection.broadcast;
+        updateRunButton();
     }
 
     function moveClientCardToIntel() {
@@ -385,6 +492,9 @@
         $('red-heimdallr-actions-ai')?.addEventListener('click', draftWithAi);
         $('red-heimdallr-actions-review')?.addEventListener('click', window.redHeimdallrActionsReview);
         $('red-heimdallr-actions-refresh')?.addEventListener('click', () => loadCatalogs(true));
+        $('red-heimdallr-action-run')?.addEventListener('click', runScopedAction);
+        ['red-heimdallr-action-interface', 'red-heimdallr-action-count', 'red-heimdallr-action-dwell', 'red-heimdallr-action-sweep']
+            .forEach(id => $(id)?.addEventListener('change', updateRunButton));
         $('red-heimdallr-actions-tab-quick')?.addEventListener('click', () => showActionMode('quick'));
         $('red-heimdallr-actions-tab-sequence')?.addEventListener('click', () => showActionMode('sequence'));
         $('red-heimdallr-actions-filter')?.addEventListener('input', event => {
@@ -404,6 +514,7 @@
             window._redHeimdallrRenderSelection = wrapped;
         }
         updateReconActionsButton();
+        loadActionInterfaces();
     });
 
     function updateReconActionsButton() {
@@ -411,6 +522,7 @@
         const reconButton = $('red-heimdallr-continue');
         if (reconButton) reconButton.disabled = !selection.ap;
         renderTargetIntelScope(selection);
+        updateRunButton();
     }
 
     window.redHeimdallrOpenActions = () => {

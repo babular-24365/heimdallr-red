@@ -74,8 +74,9 @@ cancellation. If preparation fails, stop before the action and show the reason.
 ## Phasing
 
 1. Add the Actions tab shell and target-context handoff; implement the interface picker/validation.
-2. Connect directed and explicit broadcast actions to the existing scoped operations and save structured
-   progress/results.
+2. **Live PoC slice:** connect the directed reconnect check and explicit broadcast option to the existing
+   `ops engage` orchestrator. The first web-runner path uses automatic mode, finite counts, interface
+   preparation/restoration, sensor assessment, and a published result.
 3. Add passive transition observation and correlate events with each run; make coverage limits visible.
 4. Reuse Arsenal's tool catalog for manual sequence composition, parameter editing, ordering, and
    saving as a Playbook. Add optional AI drafting into that same editor, with explicit context
@@ -94,15 +95,26 @@ radio; the tool catalog and parameters are illustrative.
 ## Prepared Ulfberht integration
 
 The browser code is in `integration/ulfberht-heimdallr-actions.js`. It adds an Actions tab with a
-scope review and a Sequence Builder, reads the live Arsenal and Engagement catalogs, previews
-tool-generated steps, loads existing playbooks as editable copies, supports action-step additions,
-and saves validated drafts through Ragnar's existing playbook endpoint. The selected BSSID remains
-the only radio run target; broadcast is explicit for clients, and sibling radios are labeled
-reference-only until multi-radio execution is implemented. Saving a playbook never starts a run.
-The Recon selection footer offers separate **Continue to Engagements** and **Choose action in
-Heimdallr** paths; both preserve the selected radio and client/broadcast context. The Arsenal renderer
-normalizes the object records returned by `/api/edition` and uses each record's binary name when
-building a Playbook.
+scope review, a Sequence Builder, and the first scoped **Directed reconnect check**. It reads the live
+Arsenal and Engagement catalogs, previews tool-generated steps, loads existing playbooks as editable
+copies, supports action-step additions, and saves validated drafts through Ragnar's playbook endpoint.
+The reconnect check reuses `heimdallr_ops.engage.run_engagement`; the UI gets an interface list, shows
+the exact SSID/BSSID/client scope and parameters for confirmation, then displays the saved verdict and
+refreshes Target Intel. The web PoC uses automatic mode with a finite count. A broadcast run must be
+explicitly selected. The selected BSSID remains the only radio run target; sibling radios are context
+only until multi-radio execution is implemented. Saving a playbook never starts a run.
+
+The privileged bridge is `bridge/heimdallr_ops/web_runner.py`. The installer copies the package into a
+root-owned location and grants the `ragnar` account one no-argument sudo command for that runner. The
+runner accepts only JSON operations for interface listing, preview, and the bounded scoped action; it
+does not accept shell commands or arbitrary paths. It validates that the BSSID/channel are in the
+current bridge AP inventory, accepts only an available managed/monitor interface, caps the finite
+count at 128, bounds dwell to 5–180 seconds, and serializes runs with a lock. It writes records to the
+Red checkout's engagement directory and republishes Target Intel after a completed run.
+
+The Recon handoff advances to Target Intel; the Target Intel handoff advances to Actions. The Arsenal
+renderer normalizes the object records returned by `/api/edition` and uses each record's binary name
+when building a Playbook.
 
 After pulling the Red repository on the Ulfberht Pi, install the markup and browser script with:
 
@@ -112,8 +124,8 @@ sudo python3 integration/install_ulfberht_actions.py
 sudo systemctl restart ragnar
 ```
 
-The installer requires the existing Heimdallr Recon / Target Intel tab, checks its insertion anchors,
-and creates timestamped backups before editing. In Ragnar, open **Ragnar Mesh → Heimdallr → Actions →
-Sequence Builder**. The status line should report counts for detected Arsenal tools, Engagement action
-types, and available playbooks. A successful catalog load confirms the UI is reading those live Ragnar
-endpoints. It does not test execution of a saved playbook or validate wireless behavior.
+The installer requires the existing Heimdallr Recon / Target Intel tab and route, checks its insertion
+anchors, validates its sudoers entry with `visudo`, and creates timestamped backups before editing. In
+Ragnar, open **Ragnar Mesh → Heimdallr → Actions**. A successful catalog load confirms that the live
+catalog endpoints respond. A directed reconnect check is an active radio operation; the UI requires a
+separate review/confirmation before firing, and a completed result should appear in Target Intel.

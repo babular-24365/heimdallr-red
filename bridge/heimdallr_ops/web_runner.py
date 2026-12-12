@@ -1,0 +1,214 @@
+"""Narrow privileged runner for the Ulfberht Heimdallr web action.
+
+This module is installed root-owned and invoked without command-line arguments by
+the Ragnar web process through one sudoers entry. It accepts a small JSON request
+on stdin; it never accepts a shell command, path, or arbitrary playbook.
+"""
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import re
+import sys
+import uuid
+from pathlib import Path
+from typing import Any
+
+from . import engage, recon, report, wireless
+from .engagement import ActiveEngagement
+
+CONFIG_FILE = Path("/etc/heimdallr-red/runner.json")
+LOCK_FILE = "/run/lock/ulfberht-heimdallr-action.lock"
+MAX_REQUEST_BYTES = 65536
+MAC_RE = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
+BROADCAST_MAC = "ff:ff:ff:ff:ff:ff"
+
+
+def _unicast_mac(value: str) -> bool:
+    try:
+        first = int(value[:2], 16)
+    except (TypeError, ValueError):
+        return False
+    return bool(MAC_RE.fullmatch(value) and value != "00:00:00:00:00:00" and not (first & 1))
+
+
+def _reply(ok: bool, **values: Any) -> int:
+    sys.stdout.write(json.dumps({"ok": ok, **values}, separators=(",", ":")) + "\n")
+    return 0 if ok else 2
+
+
+def _read_request() -> dict[str, Any]:
+    raw = sys.stdin.buffer.readline(MAX_REQUEST_BYTES + 1)
+    if len(raw) > MAX_REQUEST_BYTES:
+        raise ValueError("request is too large")
+    if not raw:
+        raise ValueError("request JSON is required on stdin")
+    value = json.loads(raw)
+    if not isinstance(value, dict):
+        raise ValueError("request must be a JSON object")
+    return value
+
+
+def _config() -> dict[str, str]:
+    try:
+        value = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise RuntimeError("runner configuration is unavailable") from exc
+    if not isinstance(value, dict):
+        raise RuntimeError("runner configuration is invalid")
+    return value
+
+
+def _interfaces() -> list[dict[str, Any]]:
+    rows = wireless.list_interfaces()
+    return [row for row in rows if row.get("type") in ("managed", "monitor")]
+
+
+def _validated_target(data: dict[str, Any], config: dict[str, str]) -> tuple[ActiveEngagement, str | None, bool, dict[str, Any]]:
+    bssid = str(data.get("bssid") or "").strip().lower()
+    if not _unicast_mac(bssid) or bssid == BROADCAST_MAC:
+        raise ValueError("select one observed AP BSSID")
+    channel = data.get("channel")
+    if isinstance(channel, bool) or not isinstance(channel, int):
+        raise ValueError("channel must be an integer")
+    ap = engage.resolve_bssid_target(bssid)
+    if not ap or ap.get("channel") != channel:
+        raise ValueError("selected BSSID/channel is not present in the current bridge inventory")
+
+    broadcast_value = data.get("broadcast", False)
+    if not isinstance(broadcast_value, bool):
+        raise ValueError("broadcast must be an explicit boolean")
+    broadcast = broadcast_value
+    client_value = data.get("client")
+    client = str(client_value or "").strip().lower() or None
+    if broadcast and client:
+        raise ValueError("choose one client or explicit broadcast scope")
+    if not broadcast and (not client or not _unicast_mac(client) or client == BROADCAST_MAC or client == bssid):
+        raise ValueError("select one observed client or explicitly choose broadcast")
+
+    count = data.get("count", engage.DEFAULT_COUNT)
+    if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= engage.MAX_COUNT:
+        raise ValueError("count must be a finite integer from 1 to %d" % engage.MAX_COUNT)
+    dwell = data.get("dwell_s", engage.DEFAULT_DWELL_S)
+    if isinstance(dwell, bool) or not isinstance(dwell, (int, float)) or not 5 <= dwell <= 180:
+        raise ValueError("dwell must be between 5 and 180 seconds")
+    reconnect_scan = data.get("reconnect_scan", False)
+    if not isinstance(reconnect_scan, bool):
+        raise ValueError("reconnect_scan must be a boolean")
+
+    interface = str(data.get("interface") or "").strip()
+    available = {row["name"]: row for row in _interfaces()}
+    selected_interface = available.get(interface)
+    if not selected_interface:
+        raise ValueError("select an available managed or monitor wireless interface")
+    eid = str(data.get("engagement_id") or ("ui-" + uuid.uuid4().hex[:12]))
+    engagement = ActiveEngagement.from_params(eid, bssid=bssid, channel=channel)
+    validation_errors = engage.validate(
+        engagement, client, mode="auto", count=count,
+        iface=interface, broadcast=broadcast, reconnect_scan=reconnect_scan)
+    if validation_errors:
+        raise ValueError("; ".join(validation_errors))
+    return engagement, client, broadcast, {
+        "ap": ap,
+        "interface": selected_interface,
+        "count": count,
+        "dwell_s": float(dwell),
+        "reconnect_scan": reconnect_scan,
+        "record_dir": config["record_dir"],
+    }
+
+
+def _preview(data: dict[str, Any]) -> int:
+    if data.get("op") != "preview" or set(data) - {
+        "op", "bssid", "channel", "client", "broadcast", "interface", "count", "dwell_s", "reconnect_scan"
+    }:
+        raise ValueError("invalid preview request fields")
+    config = _config()
+    engagement, client, broadcast, opts = _validated_target(data, config)
+    if opts["reconnect_scan"] and not engage._bridge_supports_reconnect_scan():
+        raise ValueError("channel sweep requires bridge 0.21.1 or newer")
+    adapter = opts["interface"]["name"]
+    ssid = engage.resolve_ssid(engagement.bssid)
+    text = engage.confirmation_text(
+        engagement, ssid, client, mode="auto", count=opts["count"],
+        iface=opts["interface"]["name"], broadcast=broadcast,
+        adapter=adapter, reconnect_scan=opts["reconnect_scan"])
+    return _reply(True, engagement_id=engagement.engagement_id, confirmation=text,
+                  ssid=ssid, bssid=engagement.bssid, channel=engagement.channel,
+                  client=client, broadcast=broadcast, interface=opts["interface"],
+                  count=opts["count"], dwell_s=opts["dwell_s"],
+                  reconnect_scan=opts["reconnect_scan"])
+
+
+def _run(data: dict[str, Any]) -> int:
+    allowed = {"op", "confirmed", "engagement_id", "bssid", "channel", "client",
+               "broadcast", "interface", "count", "dwell_s", "reconnect_scan"}
+    if data.get("op") != "run" or set(data) - allowed:
+        raise ValueError("invalid run request fields")
+    if data.get("confirmed") is not True:
+        raise ValueError("explicit confirmation is required")
+    config = _config()
+    engagement, client, broadcast, opts = _validated_target(data, config)
+    iface_info = opts["interface"]
+    adapter = iface_info["name"]
+    events: list[str] = []
+    try:
+        lock_fd = os.open(LOCK_FILE, os.O_CREAT | os.O_RDWR, 0o600)
+    except OSError as exc:
+        raise RuntimeError("could not acquire the engagement lock") from exc
+    try:
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("another scoped wireless action is already running") from exc
+        result = engage.run_engagement(
+            engagement, client=client, broadcast=broadcast, mode="auto",
+            count=opts["count"], iface=iface_info["name"], adapter=adapter,
+            reconnect_scan=opts["reconnect_scan"], dwell_s=opts["dwell_s"],
+            assume_yes=False, confirm=lambda _prompt: True,
+            aps_path=engage.APS_FILE, record_dir=opts["record_dir"],
+            out=lambda *parts: events.append(" ".join(str(part) for part in parts)))
+    finally:
+        os.close(lock_fd)
+
+    if result.get("status") not in ("done", "fire-failed"):
+        return _reply(False, error="engagement did not complete", status=result.get("status"),
+                      events=events)
+    published = None
+    publish_warning = None
+    try:
+        snapshot = report.report_from_files(record_dir=opts["record_dir"])
+        published = report.publish_snapshot(snapshot)
+    except (OSError, ValueError) as exc:
+        publish_warning = str(exc)
+    # A failed injection is still a completed, recorded attempt. Return its report
+    # so the UI can show the fire-error verdict and saved record.
+    return _reply(True, status=result.get("status"),
+                  engagement_id=engagement.engagement_id,
+                  report=result.get("report"), record_path=result.get("record_path"),
+                  target_intel_published=published, warning=publish_warning,
+                  events=events)
+
+
+def main() -> int:
+    try:
+        data = _read_request()
+        operation = data.get("op")
+        if operation == "interfaces":
+            if set(data) != {"op"}:
+                raise ValueError("invalid interface request fields")
+            return _reply(True, interfaces=_interfaces())
+        if operation == "preview":
+            return _preview(data)
+        if operation == "run":
+            return _run(data)
+        raise ValueError("unsupported operation")
+    except (ValueError, OSError, RuntimeError, TypeError) as exc:
+        return _reply(False, error=str(exc))
+    except Exception:
+        return _reply(False, error="scoped engagement runner failed unexpectedly")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
