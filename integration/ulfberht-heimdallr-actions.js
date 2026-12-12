@@ -463,7 +463,7 @@
     }
 
     function showSection(section) {
-        const names = ['recon', 'intel', 'actions'];
+        const names = ['recon', 'intel', 'actions', 'settings'];
         names.forEach(name => {
             $(`red-heimdallr-section-${name}`)?.classList.toggle('hidden', name !== section);
             const tab = $(`red-heimdallr-tab-${name}`);
@@ -477,6 +477,91 @@
         if (section === 'intel' && typeof redHeimdallrLoadIntel === 'function' &&
             (typeof _redHeimdallrIntelLoaded === 'undefined' || !_redHeimdallrIntelLoaded)) redHeimdallrLoadIntel(false);
         if (section === 'actions') { renderScope(); if (!loaded) loadCatalogs(false); }
+        if (section === 'settings') loadSettingsStatus();
+    }
+
+    function updateState(label, value, latest) {
+        if (!value || !latest) return 'Version status unavailable';
+        if (value === latest) return 'Up to date';
+        return 'Update available';
+    }
+
+    async function loadSettingsStatus() {
+        const note = $('red-heimdallr-settings-updated');
+        try {
+            const response = await fetch('/api/ulfberht/heimdallr/settings-status', {cache: 'no-store'});
+            const data = await response.json();
+            if (!response.ok || !data.enabled) throw new Error(data.error || 'Settings status is unavailable.');
+            const u = data.updates || {};
+            const latest = u.latest || {};
+            const autoControl = $('red-heimdallr-settings-auto');
+            if (autoControl) {
+                autoControl.checked = data.automatic_checks !== false;
+                autoControl.disabled = data.automatic_checks == null;
+            }
+            const installed = u.installed || {};
+            const cards = [
+                {key: 'software', current: data.bridge || installed.bridge, latest: latest.bridge,
+                 extra: `Ulfberht integration revision ${data.red_commit || 'unknown'} · install readiness not assessed`,
+                 state: updateState('bridge', data.bridge || installed.bridge, latest.bridge)},
+                {key: 'firmware', current: data.firmware || installed.firmware, latest: latest.firmware,
+                 extra: 'Shared Heimdallr sensor firmware',
+                 state: updateState('firmware', data.firmware || installed.firmware, latest.firmware)},
+                {key: 'ragnar', current: data.ragnar_commit, latest: null,
+                 extra: 'Current revision shown; Red-compatible update check is not configured.',
+                 state: data.ragnar_commit ? 'Installed' : 'Version status unavailable'}
+            ];
+            for (const card of cards) {
+                const stateNode = $(`red-heimdallr-settings-${card.key}-state`);
+                const versionNode = $(`red-heimdallr-settings-${card.key}-version`);
+                const noteNode = $(`red-heimdallr-settings-${card.key}-note`);
+                if (stateNode) stateNode.textContent = card.state;
+                if (versionNode) versionNode.textContent = `Installed: ${card.current || 'unknown'} · Latest checked: ${card.latest || 'not available'}`;
+                if (noteNode) noteNode.textContent = card.extra;
+            }
+            if (note) note.textContent = u.checked ? `Last release check: ${new Date(u.checked * 1000).toLocaleString()}${u.ok ? '' : ` · ${u.error || 'check failed'}`}` : 'No published update-check result is available yet.';
+        } catch (error) {
+            if (note) note.textContent = error.message || 'Could not load update status.';
+        }
+    }
+
+    async function saveAutoUpdateChecks(enabled) {
+        const response = await fetch('/api/ulfberht/heimdallr/settings', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({check_updates: !!enabled})
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || 'Could not save automatic update checks.');
+        const note = $('red-heimdallr-settings-updated');
+        if (note) note.textContent = enabled ? 'Automatic release checks are on (every 6 hours).' : 'Automatic release checks are off.';
+    }
+
+    async function requestUpdateCheck() {
+        const button = $('red-heimdallr-settings-check');
+        const note = $('red-heimdallr-settings-updated');
+        if (button) button.disabled = true;
+        if (note) note.textContent = 'Requesting a read-only release check…';
+        try {
+            const before = Number((await (await fetch('/api/ulfberht/heimdallr/settings-status', {cache: 'no-store'})).json()).updates?.checked || 0);
+            const response = await fetch('/api/ulfberht/heimdallr/settings', {
+                method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({check_now: true})
+            });
+            const data = await response.json();
+            if (!response.ok || !data.ok) throw new Error(data.error || 'Could not request a release check.');
+            const deadline = Date.now() + 65000;
+            while (Date.now() < deadline) {
+                await new Promise(resolve => setTimeout(resolve, 2500));
+                await loadSettingsStatus();
+                const statusResponse = await fetch('/api/ulfberht/heimdallr/settings-status', {cache: 'no-store'});
+                const status = await statusResponse.json();
+                if (Number(status.updates?.checked || 0) > before) return;
+            }
+            if (note) note.textContent = 'The bridge has not completed the check yet. Confirm the bridge service is running, then refresh status.';
+        } catch (error) {
+            if (note) note.textContent = error.message || 'Could not check for updates.';
+        } finally {
+            if (button) button.disabled = false;
+        }
     }
 
     window.redHeimdallrShowSection = showSection;
@@ -505,6 +590,14 @@
         $('red-heimdallr-actions-ai')?.addEventListener('click', draftWithAi);
         $('red-heimdallr-actions-review')?.addEventListener('click', window.redHeimdallrActionsReview);
         $('red-heimdallr-actions-refresh')?.addEventListener('click', () => loadCatalogs(true));
+        $('red-heimdallr-settings-check')?.addEventListener('click', requestUpdateCheck);
+        $('red-heimdallr-settings-auto')?.addEventListener('change', event => {
+            saveAutoUpdateChecks(event.target.checked).catch(error => {
+                event.target.checked = !event.target.checked;
+                const note = $('red-heimdallr-settings-updated');
+                if (note) note.textContent = error.message || 'Could not save the setting.';
+            });
+        });
         $('red-heimdallr-action-run')?.addEventListener('click', runScopedAction);
         ['red-heimdallr-action-interface', 'red-heimdallr-action-count', 'red-heimdallr-action-dwell', 'red-heimdallr-action-sweep']
             .forEach(id => $(id)?.addEventListener('change', updateRunButton));

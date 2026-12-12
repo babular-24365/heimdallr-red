@@ -27,6 +27,7 @@ ENGAGEMENT_HANDOFF_RE = re.compile(r'<button id="red-heimdallr-continue"[^>]*>[^
 ACTION_SCOPE_RE = re.compile(r'(<div id="red-heimdallr-actions-scope"[^>]*>.*?</div>)', re.DOTALL)
 
 ACTION_TAB = '''                    <button id="red-heimdallr-tab-actions" role="tab" aria-selected="false" onclick="redHeimdallrShowSection('actions')" class="px-4 py-2 border-b-2 border-transparent text-gray-400 hover:text-white">Actions</button>'''
+SETTINGS_TAB = '''                    <button id="red-heimdallr-tab-settings" role="tab" aria-selected="false" onclick="redHeimdallrShowSection('settings')" class="px-4 py-2 border-b-2 border-transparent text-gray-400 hover:text-white">Settings</button>'''
 INTEL_CLIENT_SLOT = '''
                     <div id="red-heimdallr-target-clients-slot" class="mb-4">
                         <div class="rounded-xl border border-slate-700 bg-slate-900/50 p-4 mb-3"><b>Selected radio</b><div id="red-heimdallr-target-scope" class="text-sm text-gray-400 mt-1">Choose a radio in Recon first.</div><div class="text-xs text-gray-500 mt-1">Client records are last-observed history; they do not confirm current association.</div></div>
@@ -102,6 +103,20 @@ __LIVE_ACTION_PANEL__
 
 ACTION_SECTION = ACTION_SECTION.replace("__LIVE_ACTION_PANEL__", LIVE_ACTION_PANEL)
 
+SETTINGS_SECTION = '''                <div id="red-heimdallr-section-settings" class="hidden">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <div><h3 class="text-lg font-semibold">Settings</h3><p class="text-xs text-gray-400 mt-1">Check Heimdallr, sensor firmware, and Ragnar update status for this Ulfberht installation.</p></div>
+                        <div class="flex flex-wrap items-center gap-3"><label class="flex items-center gap-2 text-xs text-gray-300"><input id="red-heimdallr-settings-auto" type="checkbox" class="accent-blue-500">Check for updates automatically</label><button id="red-heimdallr-settings-check" type="button" class="bg-blue-700 hover:bg-blue-600 text-white px-3 py-2 rounded-lg text-xs">Check for Updates</button></div>
+                    </div>
+                    <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4 text-sm text-gray-300">Update checks only read release information. Installing an update will require a separate, Ulfberht-aware update service so the Red integration and runner remain intact.</div>
+                    <div class="grid lg:grid-cols-3 gap-4">
+                        <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Heimdallr software</h4><span id="red-heimdallr-settings-software-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">Bridge and Ulfberht integration</p><div id="red-heimdallr-settings-software-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-software-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p></article>
+                        <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Sensor firmware</h4><span id="red-heimdallr-settings-firmware-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">XIAO sensor</p><div id="red-heimdallr-settings-firmware-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-firmware-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p></article>
+                        <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Ragnar</h4><span id="red-heimdallr-settings-ragnar-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">Ulfberht host</p><div id="red-heimdallr-settings-ragnar-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-ragnar-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p></article>
+                    </div>
+                    <p id="red-heimdallr-settings-updated" class="text-xs text-gray-500 mt-4" aria-live="polite"></p>
+                </div>'''
+
 ACTION_RUNNER_ROUTES = '''@app.route('/api/ulfberht/heimdallr/action-interfaces', methods=['GET'])
 def ulfberht_heimdallr_action_interfaces():
     if not _ulf_enabled():
@@ -159,6 +174,96 @@ def _ulf_heimdallr_runner_call(payload):
 
 '''
 
+SETTINGS_ROUTE = '''@app.route('/api/ulfberht/heimdallr/settings-status', methods=['GET'])
+def ulfberht_heimdallr_settings_status():
+    """Read installed Heimdallr and sensor update metadata for Settings."""
+    import json
+    from pathlib import Path
+    import subprocess
+    if not _ulf_enabled():
+        return jsonify({"enabled": False, "error": "Not the Ulfberht edition."}), 403
+    def read(path):
+        try:
+            value = json.loads(Path(path).read_text(encoding="utf-8"))
+            return value if isinstance(value, dict) else {}
+        except (OSError, ValueError):
+            return {}
+    status = read("/var/lib/heimdallr/status.json")
+    updates = read("/var/lib/heimdallr/updates.json")
+    installed = updates.get("installed") if isinstance(updates.get("installed"), dict) else {}
+    config = read("/etc/heimdallr-red/runner.json")
+    bridge_config = read("/etc/ragnar/heimdallr.json")
+    def head(path):
+        if not path:
+            return None
+        try:
+            result = subprocess.run(["git", "-c", "safe.directory=" + path, "-C", path,
+                                     "rev-parse", "--short", "HEAD"], capture_output=True,
+                                    text=True, timeout=4)
+            return result.stdout.strip() if result.returncode == 0 else None
+        except (OSError, subprocess.SubprocessError):
+            return None
+    return jsonify({"enabled": True,
+                    "bridge": status.get("bridge_version") or installed.get("bridge"),
+                    "firmware": status.get("fw_version") or installed.get("firmware"),
+                    "updates": updates,
+                    "red_commit": head(config.get("red_repo")),
+                    "ragnar_commit": head(config.get("ragnar_dir")),
+                    "automatic_checks": bridge_config.get("check_updates", True) if bridge_config else None})
+
+
+@app.route('/api/ulfberht/heimdallr/settings', methods=['POST'])
+def ulfberht_heimdallr_settings_update():
+    """Change only the automatic-check preference or request a read-only check."""
+    import json
+    import os
+    import tempfile
+    import time
+    from pathlib import Path
+    from flask import request
+    if not _ulf_enabled():
+        return jsonify({"enabled": False, "error": "Not the Ulfberht edition."}), 403
+    origin = request.headers.get("Origin")
+    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+        return jsonify({"ok": False, "error": "Cross-origin settings request rejected."}), 403
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or set(payload) - {"check_updates", "check_now"}:
+        return jsonify({"ok": False, "error": "Invalid settings request."}), 400
+    if "check_updates" in payload and not isinstance(payload["check_updates"], bool):
+        return jsonify({"ok": False, "error": "Automatic check setting must be true or false."}), 400
+    if "check_now" in payload and payload["check_now"] is not True:
+        return jsonify({"ok": False, "error": "Invalid check request."}), 400
+    path = Path("/etc/ragnar/heimdallr.json")
+    try:
+        config = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(config, dict):
+            raise ValueError("bridge config is not an object")
+        if "check_updates" in payload:
+            config["check_updates"] = payload["check_updates"]
+        if payload.get("check_now") is True:
+            config["update_check_request"] = {"at": round(time.time())}
+        fd, temp_name = tempfile.mkstemp(prefix=".heimdallr-", dir=str(path.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump(config, stream, indent=2)
+                stream.write("\\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.chmod(temp_name, path.stat().st_mode & 0o777)
+            os.replace(temp_name, path)
+        finally:
+            try:
+                os.unlink(temp_name)
+            except FileNotFoundError:
+                pass
+    except (OSError, ValueError, TypeError) as exc:
+        return jsonify({"ok": False, "error": "Could not save Heimdallr update settings: " + str(exc)}), 503
+    return jsonify({"ok": True, "check_updates": config.get("check_updates", True),
+                    "requested_at": (config.get("update_check_request") or {}).get("at")})
+
+
+'''
+
 
 def backup(path: Path) -> Path:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -194,7 +299,8 @@ def install_privileged_runner(repo_root: Path) -> None:
 
     config_dir = Path("/etc/heimdallr-red")
     config_dir.mkdir(parents=True, exist_ok=True)
-    config = {"record_dir": str((repo_root / "bridge" / "engagements").resolve())}
+    config = {"record_dir": str((repo_root / "bridge" / "engagements").resolve()),
+              "red_repo": str(repo_root.resolve()), "ragnar_dir": "/home/ragnar/Ragnar"}
     config_file = config_dir / "runner.json"
     config_file.write_text(json.dumps(config) + "\n", encoding="utf-8")
     config_file.chmod(0o644)
@@ -233,6 +339,8 @@ def main() -> int:
     html = html_path.read_text(encoding="utf-8")
     app = app_path.read_text(encoding="utf-8")
     has_tab = "id=\"red-heimdallr-tab-actions\"" in html
+    has_settings_tab = 'id="red-heimdallr-tab-settings"' in html
+    has_settings_section = 'id="red-heimdallr-section-settings"' in html
     has_section = "id=\"red-heimdallr-section-actions\"" in html
     has_intel_slot = 'id="red-heimdallr-target-clients-slot"' in html
     if not has_tab and html.count(TAB_MARKER) != 1:
@@ -257,8 +365,16 @@ def main() -> int:
     if not has_tab:
         match = re.search(r'(?m)^\s*<button id="red-heimdallr-tab-intel"[^\n]*$', new_html)
         new_html = new_html[:match.end()] + "\n" + ACTION_TAB + new_html[match.end():]
+    if not has_settings_tab:
+        action_anchor = re.search(r'(?m)^\s*<button id="red-heimdallr-tab-actions"[^\n]*$', new_html)
+        if not action_anchor:
+            print("error: could not locate Actions tab for Settings insertion; no files changed", file=sys.stderr)
+            return 2
+        new_html = new_html[:action_anchor.end()] + "\n" + SETTINGS_TAB + new_html[action_anchor.end():]
     if not has_section:
         new_html = new_html.replace(RECON_MARKER, ACTION_SECTION + "\n" + RECON_MARKER, 1)
+    if not has_settings_section:
+        new_html = new_html.replace(RECON_MARKER, SETTINGS_SECTION + "\n" + RECON_MARKER, 1)
     if 'id="red-heimdallr-action-run"' not in new_html:
         scope_matches = list(ACTION_SCOPE_RE.finditer(new_html))
         if len(scope_matches) != 1:
@@ -285,16 +401,18 @@ def main() -> int:
             return 2
         new_html = new_html.replace(marker, marker + INTEL_CLIENT_SLOT, 1)
     if ACTION_SCRIPT_RE.search(new_html):
-        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261212-observation-freshness"></script>', new_html, count=1)
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v1"></script>', new_html, count=1)
     else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261212-observation-freshness"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v1"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     new_app = app
     if not has_runner_routes:
         new_app = new_app.replace(RUNNER_ROUTE_MARKER, ACTION_RUNNER_ROUTES + RUNNER_ROUTE_MARKER, 1)
+    if "def ulfberht_heimdallr_settings_status():" not in new_app:
+        new_app = new_app.replace(RUNNER_ROUTE_MARKER, SETTINGS_ROUTE + RUNNER_ROUTE_MARKER, 1)
 
     new_script = script_source.read_bytes()
     old_script = script_dest.read_bytes() if script_dest.exists() else None

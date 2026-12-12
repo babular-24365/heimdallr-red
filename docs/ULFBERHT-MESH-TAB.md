@@ -1,11 +1,23 @@
 # Heimdallr tab for Ulfberht
 
-This integration gives Red a Heimdallr home under **Ragnar Mesh**, organized into **Recon** and
-**Target Intel** subtabs under one shared sensor-health header. Recon shows learned AP radios and
+This integration gives Red a Heimdallr home under **Ragnar Mesh**, organized into **Recon**,
+**Target Intel**, **Actions**, and **Settings** tabs under one shared sensor-health header. Recon shows learned AP radios and
 last-observed clients. Operators can select an exact radio and client (or explicit broadcast scope),
 review sibling-radio observations, and carry that selection into the existing Engagements form.
 Target Intel reads Red's published report for per-radio history, observed outcomes, client history,
 and sibling-radio context. The tab is visible only when Ragnar reports the Ulfberht edition.
+
+## Settings tab
+
+The Actions installer adds a Settings tab with status cards for the Heimdallr bridge, shared sensor
+firmware, and Ragnar. “Check for Updates” requests Heimdallr's existing read-only release check, and
+the automatic-check control updates the bridge's six-hour check preference. The Ragnar card shows the
+installed revision without applying the Blue patch's compatibility result to Ulfberht.
+
+Update installation is intentionally not exposed yet. The current Heimdallr update service applies
+the Blue Ragnar patch as part of its software and Ragnar update paths; Ulfberht needs a Red-aware
+installer and rollback path before those actions can safely be offered here. The Settings tab reports
+that boundary instead of starting an incompatible update.
 Continuing from Recon only prefills the form; it never starts a run.
 
 The web app reads the bridge's existing files under `/var/lib/heimdallr` and a read-only Target Intel
