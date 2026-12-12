@@ -10,6 +10,7 @@ import fcntl
 import json
 import os
 import re
+import subprocess
 import sys
 import uuid
 from pathlib import Path
@@ -36,6 +37,16 @@ def _unicast_mac(value: str) -> bool:
 def _reply(ok: bool, **values: Any) -> int:
     sys.stdout.write(json.dumps({"ok": ok, **values}, separators=(",", ":")) + "\n")
     return 0 if ok else 2
+
+
+def _fire_captured(argv: list[str], events: list[str]) -> int:
+    """Keep tool output out of the runner's JSON stdout response."""
+    result = subprocess.run(argv, check=False, text=True, capture_output=True)
+    output = (result.stdout or "") + (result.stderr or "")
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    for line in lines[-12:]:
+        events.append(line[:400])
+    return result.returncode
 
 
 def _read_request() -> dict[str, Any]:
@@ -168,6 +179,7 @@ def _run(data: dict[str, Any]) -> int:
             reconnect_scan=opts["reconnect_scan"], dwell_s=opts["dwell_s"],
             assume_yes=False, confirm=lambda _prompt: True,
             aps_path=engage.APS_FILE, record_dir=opts["record_dir"],
+            fire=lambda argv: _fire_captured(argv, events),
             out=lambda *parts: events.append(" ".join(str(part) for part in parts)))
     finally:
         os.close(lock_fd)
