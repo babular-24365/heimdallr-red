@@ -14,6 +14,13 @@
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[c]));
+    const ageText = seconds => {
+        if (!Number.isFinite(seconds)) return 'unknown';
+        if (seconds < 60) return `${Math.floor(seconds)}s ago`;
+        if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+        if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+        return `${Math.floor(seconds / 86400)}d ago`;
+    };
 
     function currentSelection() {
         try {
@@ -106,7 +113,13 @@
             });
             const preview = await previewResponse.json();
             if (!previewResponse.ok || !preview.ok) throw new Error(preview.error || 'Could not prepare the run confirmation.');
-            const extra = `\n\nInterface: ${request.interface}\nCount: ${request.count}\nReconnect dwell: ${request.dwell_s}s`;
+            const freshness = [
+                `AP last heard: ${ageText(preview.ap_age_seconds)}`,
+                request.broadcast ? '' : `Client last observed: ${preview.client_observation_found ? ageText(preview.client_age_seconds) : 'not found in the current passive inventory'}`,
+                preview.freshness_warning ? 'Freshness warning: one or more records are older than 5 minutes.' : '',
+                'Passive observation age does not confirm current client association.'
+            ].filter(Boolean).join('\n');
+            const extra = `\n\n${freshness}\n\nInterface: ${request.interface}\nCount: ${request.count}\nReconnect dwell: ${request.dwell_s}s`;
             if (!window.confirm(preview.confirmation + extra + '\n\nStart this scoped engagement?')) {
                 setRunStatus('Cancelled. Nothing was fired.');
                 return;

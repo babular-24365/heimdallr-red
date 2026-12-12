@@ -139,6 +139,28 @@ def _preview(data: dict[str, Any]) -> int:
     engagement, client, broadcast, opts = _validated_target(data, config)
     if opts["reconnect_scan"] and not engage._bridge_supports_reconnect_scan():
         raise ValueError("channel sweep requires bridge 0.21.1 or newer")
+    ap_age_seconds = None
+    client_age_seconds = None
+    client_observation_found = False
+    try:
+        inventory = recon.report_from_files(bssid=engagement.bssid)
+        observed = (inventory.get("aps") or [None])[0]
+        if isinstance(observed, dict):
+            age = observed.get("age_seconds")
+            if isinstance(age, int):
+                ap_age_seconds = age
+            if client:
+                for row in observed.get("clients_last_observed") or []:
+                    if row.get("mac") == client:
+                        client_observation_found = True
+                        age = row.get("age_seconds")
+                        if isinstance(age, int):
+                            client_age_seconds = age
+                        break
+    except (OSError, ValueError, TypeError):
+        # The AP target validation still applies; freshness is advisory and should
+        # never prevent an operator from reviewing a deliberately selected target.
+        pass
     adapter = opts["interface"]["name"]
     ssid = engage.resolve_ssid(engagement.bssid)
     text = engage.confirmation_text(
@@ -149,7 +171,15 @@ def _preview(data: dict[str, Any]) -> int:
                   ssid=ssid, bssid=engagement.bssid, channel=engagement.channel,
                   client=client, broadcast=broadcast, interface=opts["interface"],
                   count=opts["count"], dwell_s=opts["dwell_s"],
-                  reconnect_scan=opts["reconnect_scan"])
+                  reconnect_scan=opts["reconnect_scan"],
+                  ap_age_seconds=ap_age_seconds,
+                  client_age_seconds=client_age_seconds,
+                  client_observation_found=client_observation_found,
+                  freshness_warning=(ap_age_seconds is None or ap_age_seconds > 300
+                                     or (not broadcast and (
+                                         not client_observation_found
+                                         or client_age_seconds is None
+                                         or client_age_seconds > 300))))
 
 
 def _run(data: dict[str, Any]) -> int:
