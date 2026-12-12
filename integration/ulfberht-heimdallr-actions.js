@@ -493,11 +493,10 @@
         return 'Update available';
     }
 
-    async function loadSettingsStatus(refreshRagnar = false) {
+    async function loadSettingsStatus() {
         const note = $('red-heimdallr-settings-updated');
         try {
-            const refreshParam = refreshRagnar ? '?refresh_ragnar=1' : '';
-            const response = await fetch(`/api/ulfberht/heimdallr/settings-status${refreshParam}`, {cache: 'no-store'});
+            const response = await fetch('/api/ulfberht/heimdallr/settings-status', {cache: 'no-store'});
             const data = await response.json();
             if (!response.ok || !data.enabled) throw new Error(data.error || 'Settings status is unavailable.');
             const u = data.updates || {};
@@ -526,8 +525,8 @@
                     ((data.firmware_blockers || []).length ? (data.firmware_blockers || []).join(' ') : 'Firmware readiness is not available; run Check for Updates again.'),
                  state: updateState('firmware', data.firmware || installed.firmware, latest.firmware)},
                 {key: 'ragnar', current: data.ragnar_commit, latest: data.ragnar_latest_commit,
-                 extra: data.ragnar_update_error || `Branch ${data.ragnar_branch || 'unknown'} · Red patch readiness not assessed.`,
-                 state: ({current: 'Up to date', update: 'Update available'})[data.ragnar_update_state] || 'Latest unavailable'}
+                 extra: data.ragnar_update_error || (data.ragnar_branch ? `Branch ${data.ragnar_branch} · Red patch readiness not assessed.` : 'Red patch readiness not assessed.'),
+                 state: ({current: 'Up to date', update: 'Update available', ahead: 'Installed revision is ahead'})[data.ragnar_update_state] || 'Latest unavailable'}
             ];
             for (const card of cards) {
                 const stateNode = $(`red-heimdallr-settings-${card.key}-state`);
@@ -574,11 +573,11 @@
                 const statusResponse = await fetch('/api/ulfberht/heimdallr/settings-status', {cache: 'no-store'});
                 const status = await statusResponse.json();
                 if (Number(status.updates?.checked || 0) > before) {
-                    await loadSettingsStatus(true);
+                    await loadSettingsStatus();
                     return;
                 }
             }
-            await loadSettingsStatus(true);
+            await loadSettingsStatus();
             if (note) note.textContent = 'The bridge has not completed the check yet. Confirm the bridge service is running, then refresh status.';
         } catch (error) {
             if (note) note.textContent = error.message || 'Could not check for updates.';

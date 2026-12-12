@@ -13,7 +13,9 @@ The Actions installer adds a Settings tab with status cards for the Heimdallr br
 firmware, and Ragnar. “Check for Updates” requests Heimdallr's existing read-only release check, and
 the automatic-check control updates the bridge's six-hour check preference. The Ragnar card checks the
 installed branch against its HTTPS GitHub origin and shows the latest revision; this read-only check
-does not establish Red patch compatibility or update readiness.
+does not establish Red patch compatibility or update readiness. The card reads Ragnar's upstream
+result from Heimdallr's saved update status; the Bridge update service performs that network check
+outside the Ragnar web request.
 
 The Settings tab can install sensor firmware through Heimdallr's firmware-only updater when its
 readiness checks pass. It asks for confirmation, then shows the updater's progress and result. That
