@@ -310,11 +310,11 @@ index 692096b3..d9fd88ad 100644
 +                        <div class="col-span-full text-sm text-gray-400">Loading Heimdallr status…</div>
 +                    </div>
 +                </div>
-+                <div class="flex items-center gap-2 mb-4 border-b border-slate-700" role="tablist" aria-label="Heimdallr sections">
-+                    <button id="red-heimdallr-tab-recon" role="tab" aria-selected="true" onclick="redHeimdallrShowSection('recon')" class="px-4 py-2 border-b-2 border-blue-500 text-white font-semibold">Recon</button>
-+                    <button id="red-heimdallr-tab-intel" role="tab" aria-selected="false" onclick="redHeimdallrShowSection('intel')" class="px-4 py-2 border-b-2 border-transparent text-gray-400 hover:text-white">Target Intel</button>
-+                    <button id="red-heimdallr-tab-actions" role="tab" aria-selected="false" onclick="redHeimdallrShowSection('actions')" class="px-4 py-2 border-b-2 border-transparent text-gray-400 hover:text-white">Actions</button>
-+                    <button id="red-heimdallr-tab-settings" role="tab" aria-selected="false" onclick="redHeimdallrShowSection('settings')" class="px-4 py-2 border-b-2 border-transparent text-gray-400 hover:text-white">Settings</button>
++                <div class="flex flex-wrap items-center gap-2 mb-4" role="tablist" aria-label="Heimdallr sections">
++                    <button id="red-heimdallr-tab-recon" role="tab" aria-selected="true" onclick="redHeimdallrShowSection('recon')" class="px-3 py-2 rounded-lg bg-sky-600 text-white font-semibold transition-colors">Recon</button>
++                    <button id="red-heimdallr-tab-intel" role="tab" aria-selected="false" onclick="redHeimdallrShowSection('intel')" class="px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors">Target Intel</button>
++                    <button id="red-heimdallr-tab-actions" role="tab" aria-selected="false" onclick="redHeimdallrShowSection('actions')" class="px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors">Actions</button>
++                    <button id="red-heimdallr-tab-settings" role="tab" aria-selected="false" onclick="redHeimdallrShowSection('settings')" class="px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors">Settings</button>
 +                </div>
 +                <div id="red-heimdallr-section-actions" class="hidden">
 +                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -470,16 +470,15 @@ index 692096b3..d9fd88ad 100644
 -
 -
 +    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261211-red-target-intel"></script>
-+                    <script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v10"></script>
++                    <script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v11"></script>
  <script>
  // UPS Lite telemetry, written by ups_api.py to /battery.json. The card stays
  // hidden unless that service is running, so boards without a UPS show nothing.
 diff --git a/web/scripts/heimdallr_actions.js b/web/scripts/heimdallr_actions.js
 new file mode 100644
-index 00000000..7194cbea
 --- /dev/null
 +++ b/web/scripts/heimdallr_actions.js
-@@ -0,0 +1,828 @@
+@@ -0,0 +1,841 @@
 +// Heimdallr Actions + Arsenal-backed sequence authoring for Ulfberht.
 +// Loaded after heimdallr_ulfberht.js and ragnar_modern.js.
 +(() => {
@@ -953,7 +952,9 @@ index 00000000..7194cbea
 +            const tab = $(`red-heimdallr-tab-${name}`);
 +            if (tab) {
 +                tab.setAttribute('aria-selected', String(name === section));
-+                tab.className = `px-4 py-2 border-b-2 ${name === section ? 'border-blue-500 text-white font-semibold' : 'border-transparent text-gray-400 hover:text-white'}`;
++                tab.className = name === section
++                    ? 'px-3 py-2 rounded-lg bg-sky-600 text-white font-semibold transition-colors'
++                    : 'px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors';
 +            }
 +        });
 +        moveClientCardToIntel();
@@ -1245,6 +1246,7 @@ index 00000000..7194cbea
 +
 +    document.addEventListener('DOMContentLoaded', () => {
 +        moveClientCardToIntel();
++        installRagnarUpdateGuidance();
 +        $('red-heimdallr-actions-add')?.addEventListener('click', addSelectedActions);
 +        $('red-heimdallr-actions-build-tools')?.addEventListener('click', buildFromTools);
 +        $('red-heimdallr-actions-load-playbook')?.addEventListener('click', loadSelectedPlaybook);
@@ -1286,6 +1288,16 @@ index 00000000..7194cbea
 +        updateReconActionsButton();
 +        loadActionInterfaces();
 +    });
++
++    function installRagnarUpdateGuidance() {
++        const updateButton = $('update-btn');
++        if (!updateButton || $('red-heimdallr-ragnar-update-guidance')) return;
++        const note = document.createElement('p');
++        note.id = 'red-heimdallr-ragnar-update-guidance';
++        note.className = 'text-xs text-amber-300 mt-2';
++        note.textContent = 'Ulfbehrt is installed: update Ragnar from Ragnar Mesh → Heimdallr → Settings → Ragnar card. That updater removes and reapplies the matching Ulfbehrt patch. Update System here bypasses that process and may remove the Ulfbehrt patch and tab.';
++        updateButton.insertAdjacentElement('afterend', note);
++    }
 +
 +    function updateReconActionsButton() {
 +        const selection = currentSelection();

@@ -471,7 +471,9 @@
             const tab = $(`red-heimdallr-tab-${name}`);
             if (tab) {
                 tab.setAttribute('aria-selected', String(name === section));
-                tab.className = `px-4 py-2 border-b-2 ${name === section ? 'border-blue-500 text-white font-semibold' : 'border-transparent text-gray-400 hover:text-white'}`;
+                tab.className = name === section
+                    ? 'px-3 py-2 rounded-lg bg-sky-600 text-white font-semibold transition-colors'
+                    : 'px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors';
             }
         });
         moveClientCardToIntel();
@@ -763,6 +765,7 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         moveClientCardToIntel();
+        installRagnarUpdateGuidance();
         $('red-heimdallr-actions-add')?.addEventListener('click', addSelectedActions);
         $('red-heimdallr-actions-build-tools')?.addEventListener('click', buildFromTools);
         $('red-heimdallr-actions-load-playbook')?.addEventListener('click', loadSelectedPlaybook);
@@ -804,6 +807,16 @@
         updateReconActionsButton();
         loadActionInterfaces();
     });
+
+    function installRagnarUpdateGuidance() {
+        const updateButton = $('update-btn');
+        if (!updateButton || $('red-heimdallr-ragnar-update-guidance')) return;
+        const note = document.createElement('p');
+        note.id = 'red-heimdallr-ragnar-update-guidance';
+        note.className = 'text-xs text-amber-300 mt-2';
+        note.textContent = 'Ulfbehrt is installed: update Ragnar from Ragnar Mesh → Heimdallr → Settings → Ragnar card. That updater removes and reapplies the matching Ulfbehrt patch. Update System here bypasses that process and may remove the Ulfbehrt patch and tab.';
+        updateButton.insertAdjacentElement('afterend', note);
+    }
 
     function updateReconActionsButton() {
         const selection = currentSelection();

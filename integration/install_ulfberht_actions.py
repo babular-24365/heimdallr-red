@@ -26,8 +26,8 @@ RUNNER_ROUTE_MARKER = "def _ulf_extras_status():"
 ENGAGEMENT_HANDOFF_RE = re.compile(r'<button id="red-heimdallr-continue"[^>]*>[^<]*</button>')
 ACTION_SCOPE_RE = re.compile(r'(<div id="red-heimdallr-actions-scope"[^>]*>.*?</div>)', re.DOTALL)
 
-ACTION_TAB = '''                    <button id="red-heimdallr-tab-actions" role="tab" aria-selected="false" onclick="redHeimdallrShowSection('actions')" class="px-4 py-2 border-b-2 border-transparent text-gray-400 hover:text-white">Actions</button>'''
-SETTINGS_TAB = '''                    <button id="red-heimdallr-tab-settings" role="tab" aria-selected="false" onclick="redHeimdallrShowSection('settings')" class="px-4 py-2 border-b-2 border-transparent text-gray-400 hover:text-white">Settings</button>'''
+ACTION_TAB = '''                    <button id="red-heimdallr-tab-actions" role="tab" aria-selected="false" onclick="redHeimdallrShowSection('actions')" class="px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors">Actions</button>'''
+SETTINGS_TAB = '''                    <button id="red-heimdallr-tab-settings" role="tab" aria-selected="false" onclick="redHeimdallrShowSection('settings')" class="px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors">Settings</button>'''
 INTEL_CLIENT_SLOT = '''
                     <div id="red-heimdallr-target-clients-slot" class="mb-4">
                         <div class="rounded-xl border border-slate-700 bg-slate-900/50 p-4 mb-3"><b>Selected radio</b><div id="red-heimdallr-target-scope" class="text-sm text-gray-400 mt-1">Choose a radio in Recon first.</div><div class="text-xs text-gray-500 mt-1">Client records are last-observed history; they do not confirm current association.</div></div>
@@ -525,6 +525,24 @@ def main() -> int:
     new_html = new_html.replace(
         '<h3 class="text-lg font-semibold">Target Intel</h3><p class="text-xs text-gray-400 mt-1">Observed history by exact radio. Outcomes describe saved runs and do not predict future results.</p>',
         '<h3 class="text-lg font-semibold">Engagement history</h3><p class="text-xs text-gray-400 mt-1">Saved outcomes by exact radio. Outcomes describe past runs and do not predict future results.</p>')
+    new_html, nav_count = re.subn(
+        r'<div class="flex items-center gap-2 mb-4 border-b border-slate-700" role="tablist" aria-label="Heimdallr sections">',
+        '<div class="flex flex-wrap items-center gap-2 mb-4" role="tablist" aria-label="Heimdallr sections">',
+        new_html, count=1)
+    if nav_count != 1:
+        print("error: could not locate the Heimdallr tab bar; no files changed", file=sys.stderr)
+        return 2
+    for tab_name in ("recon", "intel", "actions", "settings"):
+        tab_pattern = re.compile(r'(<button id="red-heimdallr-tab-' + tab_name + r'"[^>]*\baria-selected="(true|false)"[^>]*\bclass=")[^"]*(")')
+        def style_tab(match):
+            selected = match.group(2) == "true"
+            classes = ("px-3 py-2 rounded-lg bg-sky-600 text-white font-semibold transition-colors" if selected
+                       else "px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors")
+            return match.group(1) + classes + match.group(3)
+        new_html, tab_count = tab_pattern.subn(style_tab, new_html, count=1)
+        if tab_count != 1:
+            print(f"error: could not style the Heimdallr {tab_name} tab; no files changed", file=sys.stderr)
+            return 2
     if not has_intel_slot:
         marker = '<div id="red-heimdallr-section-intel" class="hidden">'
         if new_html.count(marker) != 1:
@@ -532,11 +550,11 @@ def main() -> int:
             return 2
         new_html = new_html.replace(marker, marker + INTEL_CLIENT_SLOT, 1)
     if ACTION_SCRIPT_RE.search(new_html):
-        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v10"></script>', new_html, count=1)
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v11"></script>', new_html, count=1)
     else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v10"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v11"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     new_app = app

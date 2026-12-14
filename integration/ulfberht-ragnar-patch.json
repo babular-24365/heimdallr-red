@@ -7,13 +7,13 @@
       "version": "0.1.2",
       "ragnar_commit": "fe3c166c89cfc7276ab247681e593976eb5625e7",
       "patch": "integration/ulfberht-ragnar-fe3c166.patch",
-      "sha256": "7d3df4ff827554b289abb15eab3b8f9276c3bf41891e1dff82a437c1cf0f2358"
+      "sha256": "41440031698bb803c5248177fe8d1ea85247f85dad0cbcc68eeed98a8adfae34"
     },
     {
       "version": "0.1.4",
       "ragnar_commit": "aa9b6f9a2b7ec4a187606fffe11a377a705d2eb6",
       "patch": "integration/ulfberht-ragnar-aa9b6f9.patch",
-      "sha256": "3ca92ed44d5a5a817610821a3e1bf9a52f0d5dbec52dc3bb939153b091fb1c31",
+      "sha256": "6afdee78cd13cd01ceb69b61ffcd0c99980410806a8eaf4712de8c5822d760cc",
       "upstream_changed_paths": [
         "docs/CREDITS.md",
         "docs/CVE.md",
