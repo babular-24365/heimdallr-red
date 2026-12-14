@@ -57,15 +57,6 @@ def _git(repo: str, *args: str, timeout: int = 30, env: dict[str, str] | None = 
     return result.returncode, ((result.stdout or "") + (result.stderr or "")).strip()
 
 
-def _git_bytes(repo: str, *args: str, timeout: int = 30) -> tuple[int, bytes]:
-    argv = ["git", "-c", "safe.directory=" + repo, "-c", "core.fileMode=false", "-C", repo, *args]
-    try:
-        result = subprocess.run(argv, capture_output=True, timeout=timeout)
-    except (OSError, subprocess.SubprocessError):
-        return 127, b""
-    return result.returncode, result.stdout
-
-
 def _release_manifest(red_repo: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     path = Path(red_repo) / "integration" / "ulfberht-ragnar-patch.json"
     manifest = _read_json(path)
@@ -93,24 +84,6 @@ def _resolve_patch(red_repo: str, release: dict[str, Any]) -> Path:
     if digest != release.get("sha256"):
         raise ValueError("A Red Ragnar patch failed its catalog checksum.")
     return path
-
-
-def _tracked_overlay_matches(red_repo: str, ragnar_dir: str, release: dict[str, Any]) -> bool:
-    tracked_patch = release.get("tracked_overlay_patch")
-    expected_hash = release.get("tracked_overlay_sha256")
-    if not isinstance(tracked_patch, str) or not isinstance(expected_hash, str):
-        return False
-    path = (Path(red_repo) / tracked_patch).resolve()
-    if Path(red_repo).resolve() not in path.parents or not path.is_file():
-        return False
-    data = path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != expected_hash:
-        return False
-    paths = list(dict.fromkeys(re.findall(rb"^diff --git a/(\S+) b/", data, re.MULTILINE)))
-    if not paths:
-        return False
-    code, actual = _git_bytes(ragnar_dir, "diff", "--binary", "HEAD", "--", *[p.decode() for p in paths])
-    return code == 0 and actual == data
 
 
 def _path_overlaps(path: str, targets: set[str]) -> bool:
@@ -152,17 +125,18 @@ def preview() -> dict[str, Any]:
         target_release = by_sha.get(latest)
         if target_release is None or latest_release.get("ragnar_commit") != latest:
             blockers.append("No Red patch is published for the exact Ragnar revision currently available.")
-        if current_release and not _tracked_overlay_matches(red_repo, ragnar_dir, current_release):
-            blockers.append("Tracked Red changes differ from the recorded patch; refusing to replace them.")
+        current_patch_path = None
         if current_release:
-            old_patch = _resolve_patch(red_repo, current_release)
-            code, out = _git(ragnar_dir, "apply", "--reverse", "--check", str(old_patch))
+            current_patch_path = _resolve_patch(red_repo, current_release)
+            code, out = _git(ragnar_dir, "apply", "--reverse", "--check", str(current_patch_path))
             if code:
                 blockers.append("The installed Red patch does not reverse cleanly: " + (out.splitlines()[-1] if out else "Git check failed."))
         if target_release:
             _resolve_patch(red_repo, target_release)
         changed = set(latest_release.get("upstream_changed_paths", []))
-        managed = set(latest_release.get("managed_paths", []))
+        patched_paths = {path.decode("utf-8") for path in re.findall(
+            rb"^diff --git a/(\S+) b/", current_patch_path.read_bytes(), re.MULTILINE
+        )} if current_patch_path else set()
         code, status = _git(ragnar_dir, "status", "--porcelain=v1", "--untracked-files=all")
         if code:
             blockers.append("Could not inspect local Ragnar changes.")
@@ -171,7 +145,7 @@ def preview() -> dict[str, Any]:
                 if len(line) < 4:
                     continue
                 local_path = line[3:].split(" -> ")[-1].strip().strip('"')
-                if local_path and local_path not in managed and _path_overlaps(local_path, changed):
+                if local_path and local_path not in patched_paths and _path_overlaps(local_path, changed):
                     blockers.append("Local change overlaps Ragnar update path: " + local_path)
         return {"ok": not blockers, "blockers": blockers, "current": head,
                 "latest": latest, "branch": upstream.get("branch"),
