@@ -257,10 +257,11 @@ def _refresh_ulfberht_release_source() -> None:
     if code or changes:
         raise ValueError("Ulfbehrt integration source has tracked local changes; preserve or resolve them before checking releases.")
     code, output = software_update._run_as_checkout_owner(
-        red_repo, ["git", "-C", red_repo, "pull", "--ff-only", "origin", "main"], timeout=300)
+        red_repo, ["git", "-C", red_repo, "pull", "--ff-only", "origin", "main"], timeout=45)
     if code:
-        raise ValueError("Could not refresh Ulfbehrt release metadata: "
-                         + (output.splitlines()[-1] if output else "Git failed."))
+        detail = "\n".join(output.splitlines()[-4:]) if output else "Git failed without diagnostic output."
+        detail = re.sub(r"(https?://)[^/@\s]+@", r"\1[redacted]@", detail)
+        raise ValueError("Could not refresh Ulfbehrt release metadata: " + detail)
 
 
 def _software_update_status() -> int:

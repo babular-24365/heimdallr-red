@@ -65,7 +65,9 @@ def _run_as_checkout_owner(path: str, args: list[str], timeout: int = 30) -> tup
         account = pwd.getpwuid(info.st_uid)
     except (OSError, KeyError) as exc:
         return 127, str(exc)
-    command = ["runuser", "-u", account.pw_name, "--", "env", "HOME=" + account.pw_dir, *args]
+    command = ["runuser", "-u", account.pw_name, "--", "env",
+               "HOME=" + account.pw_dir, "GIT_TERMINAL_PROMPT=0",
+               "GIT_SSH_COMMAND=ssh -o BatchMode=yes -o ConnectTimeout=15", *args]
     try:
         result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -255,9 +257,11 @@ def _refresh_integration_runner(red_repo: str) -> None:
     code, changes = _run_as_checkout_owner(red_repo, ["git", "-C", red_repo, "status", "--porcelain", "--untracked-files=no"])
     if code or changes:
         raise ValueError("Ulfbehrt integration source has tracked local changes; preserve or resolve them before updating.")
-    code, output = _run_as_checkout_owner(red_repo, ["git", "-C", red_repo, "pull", "--ff-only", "origin", "main"], timeout=300)
+    code, output = _run_as_checkout_owner(red_repo, ["git", "-C", red_repo, "pull", "--ff-only", "origin", "main"], timeout=45)
     if code:
-        raise ValueError("Could not fetch the Ulfbehrt integration update: " + (output.splitlines()[-1] if output else "Git failed."))
+        detail = "\n".join(output.splitlines()[-4:]) if output else "Git failed without diagnostic output."
+        detail = re.sub(r"(https?://)[^/@\s]+@", r"\1[redacted]@", detail)
+        raise ValueError("Could not fetch the Ulfbehrt integration update: " + detail)
     installer = Path(red_repo, "integration", "install_ulfberht_actions.py")
     if not installer.is_file():
         raise ValueError("Ulfbehrt integration installer is missing.")
