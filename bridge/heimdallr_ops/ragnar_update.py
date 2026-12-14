@@ -20,6 +20,7 @@ STATUS_FILE = Path("/var/lib/heimdallr-red/ragnar-update-status.json")
 LOCK_FILE = "/run/lock/ulfberht-heimdallr-action.lock"
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 TERMINAL_STATES = {"done", "nothing", "failed", "refused", "rolled_back"}
+POST_UPDATE_TIMEOUT_S = 25 * 60
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -330,6 +331,31 @@ def run_update(expected: str, request_at: float | None = None) -> None:
             raise ValueError("Patched Python did not compile: " + (detail.splitlines()[-1] if detail else "compile failed."))
         _save_step(state, "apply_new", "ok", "New Ulfbehrt patch applied and touched Python files compile.")
 
+        post_update = Path(ragnar_dir) / "scripts" / "post_update.sh"
+        warnings: list[str] = []
+        if post_update.is_file():
+            _save_step(state, "post_update", "running", "Running Ragnar post-update tasks before the service restart.")
+            command = ["bash", str(post_update), "--repo", ragnar_dir, "--no-restart"]
+            if "requirements.txt" in actual_changed:
+                command.append("--deps")
+            try:
+                result = subprocess.run(command, cwd=ragnar_dir, capture_output=True, text=True,
+                                        timeout=POST_UPDATE_TIMEOUT_S)
+                post_code = result.returncode
+                post_output = ((result.stdout or "") + (result.stderr or "")).strip()
+            except (OSError, subprocess.SubprocessError) as exc:
+                post_code, post_output = 127, str(exc)
+            if post_code:
+                detail = [line.strip() for line in post_output.splitlines() if line.strip()]
+                warning = "Ragnar post_update.sh reported a problem" + (
+                    ": " + detail[-1][-300:] if detail else ". See Ragnar's post_update.log.")
+                warnings.append(warning)
+                _save_step(state, "post_update", "warning", warning)
+            else:
+                _save_step(state, "post_update", "ok", "Ragnar post-update tasks completed.")
+        else:
+            _save_step(state, "post_update", "skipped", "This Ragnar revision has no scripts/post_update.sh.")
+
         _save_step(state, "restart", "running", "Restarting Ragnar and waiting for it to remain healthy.")
         try:
             restarted = subprocess.run(["systemctl", "restart", "ragnar"], capture_output=True,
@@ -339,7 +365,10 @@ def run_update(expected: str, request_at: float | None = None) -> None:
         if restarted.returncode or not _wait_active():
             raise ValueError("Ragnar did not stay active after the update; the previous revision and Ulfbehrt patch will be restored.")
         _save_step(state, "restart", "ok", "Ragnar is active and stable.")
-        state.update(state="done", message=f"Ragnar updated to {target[:7]} with Ulfbehrt patch {new_release['version']}.",
+        message = f"Ragnar updated to {target[:7]} with Ulfbehrt patch {new_release['version']}."
+        if warnings:
+            message += " " + " ".join(warnings)
+        state.update(state="done", message=message,
                      finished=round(time.time()))
         _write_status(state)
     except Exception as exc:

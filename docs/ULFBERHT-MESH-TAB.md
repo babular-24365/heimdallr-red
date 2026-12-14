@@ -37,10 +37,14 @@ Settings. It only offers an update when the Bridge has a fresh release check, an
 revision has a catalogued Ragnar OS-Ulfbehrt patch that passes Git's reverse-check, the index has no staged changes,
 upstream changes do not overlap unrelated local edits, and both old-patch removal and new-patch
 application pass Git checks. After explicit confirmation, a transient systemd worker removes the Ragnar OS-Ulfbehrt
-patch, fast-forwards Ragnar, applies the matching Ragnar OS-Ulfbehrt patch, checks patched Python, restarts Ragnar,
-and waits for the service to remain active. If the update fails, it attempts to restore the prior
-Ragnar revision and patch. Updates for upstream revisions without a published Ragnar OS-Ulfbehrt patch remain
-blocked. The catalog covers installed revision `fe3c166` and target revision `aa9b6f9` with the current Ulfbehrt patch.
+patch, fast-forwards Ragnar, applies the matching Ragnar OS-Ulfbehrt patch, and checks patched Python. It then
+runs Ragnar's `scripts/post_update.sh --repo <checkout> --no-restart`; it adds `--deps` only when the reviewed
+upstream changes include `requirements.txt`. Post-update failures are reported as warnings, consistent with
+Ragnar OS's updater, while the worker restarts Ragnar and verifies that the service remains active. If the
+update or health check fails, it attempts to restore the prior Ragnar revision and patch. Updates for upstream
+revisions without a published Ragnar OS-Ulfbehrt patch remain blocked. The catalog covers installed revision
+`fe3c166` and target revision `aa9b6f9` with the current Ulfbehrt patch. The separate **OS Packages** card
+continues to manage Kali packages and is not part of this Ragnar service update path.
 Continuing from Recon only prefills the form; it never starts a run.
 
 The web app reads the bridge's existing files under `/var/lib/heimdallr` and a read-only Target Intel
