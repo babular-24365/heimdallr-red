@@ -7,7 +7,7 @@
       "version": "0.1.2",
       "ragnar_commit": "fe3c166c89cfc7276ab247681e593976eb5625e7",
       "patch": "integration/ulfberht-ragnar-fe3c166.patch",
-      "sha256": "767d15762f37ff2bda5f6bea5d86ac86105be42e49985de047e47a5884b1e228"
+      "sha256": "7d3df4ff827554b289abb15eab3b8f9276c3bf41891e1dff82a437c1cf0f2358"
     },
     {
       "version": "0.1.4",
