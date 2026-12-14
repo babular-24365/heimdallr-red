@@ -495,7 +495,11 @@ def main() -> int:
         new_html = new_html.replace(RECON_MARKER, ACTION_SECTION + "\n" + RECON_MARKER, 1)
     if not has_settings_section:
         new_html = new_html.replace(RECON_MARKER, SETTINGS_SECTION + "\n" + RECON_MARKER, 1)
-    elif 'id="red-heimdallr-settings-firmware-install"' not in new_html:
+    elif any(marker not in new_html for marker in (
+            'id="red-heimdallr-settings-firmware-install"',
+            'id="red-heimdallr-settings-ragnar-install"',
+            'id="red-heimdallr-settings-ragnar-progress"',
+            'Ragnar updates remove the recorded Red patch')):
         settings_start = new_html.find('<div id="red-heimdallr-section-settings"')
         recon_start = new_html.find(RECON_MARKER, settings_start)
         if settings_start < 0 or recon_start < 0:
@@ -528,11 +532,11 @@ def main() -> int:
             return 2
         new_html = new_html.replace(marker, marker + INTEL_CLIENT_SLOT, 1)
     if ACTION_SCRIPT_RE.search(new_html):
-        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v8"></script>', new_html, count=1)
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v9"></script>', new_html, count=1)
     else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v8"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v9"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     new_app = app
