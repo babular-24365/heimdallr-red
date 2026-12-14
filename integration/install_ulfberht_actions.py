@@ -534,9 +534,13 @@ def capture_installed_patch(root: Path, repo_root: Path) -> tuple[str, list[str]
             app = (root / "webapp_modern.py")
             if not (html.is_file() and script.is_file() and app.is_file()):
                 continue
-            if ('id="red-heimdallr-tab-settings"' not in html.read_text(encoding="utf-8", errors="replace")
-                    or "red-heimdallr-settings-software-check" not in script.read_text(encoding="utf-8", errors="replace")
-                    or "settings/software-preview" not in app.read_text(encoding="utf-8", errors="replace")):
+            html_text = html.read_text(encoding="utf-8", errors="replace")
+            script_text = script.read_text(encoding="utf-8", errors="replace")
+            app_text = app.read_text(encoding="utf-8", errors="replace")
+            if ('id="red-heimdallr-tab-settings"' not in html_text
+                    or 'id="red-heimdallr-settings-software-check"' not in html_text
+                    or "/settings/software-preview" not in script_text
+                    or "settings/software-preview" not in app_text):
                 continue
             recovered = dict(release)
             recovered["_patch_path"] = ""
