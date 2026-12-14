@@ -96,21 +96,40 @@ def _release_manifest(red_repo: str) -> tuple[dict[str, Any], dict[str, Any], di
                 item["patch"] = fallback.get("patch")
                 item["_catalog_root"] = str(source_root)
         resolved_releases.append(item)
-    releases = resolved_releases
+    releases = [row for row in resolved_releases
+                if re.fullmatch(r"\d+\.\d+\.\d+", str(row.get("version", "")))]
+    # Keep the device-local snapshots, but also expose newer published
+    # integration releases. Patch versioning is independent of the Ragnar
+    # commit recorded as the patch's source base; target compatibility is
+    # established by the apply preflight below.
+    known_versions = {str(row.get("version")) for row in releases}
+    for row in source_manifest.get("releases", []):
+        if not isinstance(row, dict):
+            continue
+        version = str(row.get("version", ""))
+        if version in known_versions or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+            continue
+        candidate = dict(row, _catalog_root=str(source_root))
+        try:
+            _resolve_patch(red_repo, candidate)
+        except (OSError, ValueError):
+            continue
+        releases.append(candidate)
+        known_versions.add(version)
+    if not releases:
+        raise ValueError("Ulfbehrt Ragnar patch catalog contains no valid releases.")
+    releases.sort(key=lambda row: tuple(int(part) for part in str(row.get("version", "0.0.0")).split(".")))
     manifest["releases"] = releases
+    manifest["latest"] = releases[-1].get("version")
     by_sha = {row.get("ragnar_commit"): row for row in releases}
-    latest = next((row for row in releases if isinstance(row, dict) and row.get("version") == manifest.get("latest")), None)
-    if latest is None:
-        raise ValueError("Ulfbehrt Ragnar patch catalog does not identify its latest release.")
+    latest = releases[-1]
     return manifest, by_sha, latest
 
 
 def _installed_release(red_repo: str, ragnar_dir: str, releases: list[dict[str, Any]], head: str) -> dict[str, Any] | None:
-    """Identify the applied patch by reverse-checking every catalog entry for this base."""
+    """Identify the applied patch by content, regardless of its recorded source base."""
     matches = []
     for release in releases:
-        if release.get("ragnar_commit") != head:
-            continue
         try:
             patch = _resolve_patch(red_repo, release)
         except (OSError, ValueError):
@@ -147,7 +166,7 @@ def preview() -> dict[str, Any]:
     if not isinstance(red_repo, str) or not isinstance(ragnar_dir, str):
         return {"ok": False, "blockers": ["Ulfbehrt and Ragnar checkout paths are not configured."]}
     try:
-        manifest, by_sha, latest_release = _release_manifest(red_repo)
+        manifest, _by_sha, latest_release = _release_manifest(red_repo)
         updates = _read_json(UPDATES_FILE)
         upstream = updates.get("ragnar") if isinstance(updates.get("ragnar"), dict) else {}
         latest = upstream.get("latest")
@@ -171,18 +190,30 @@ def preview() -> dict[str, Any]:
         current_release = _installed_release(red_repo, ragnar_dir, manifest["releases"], head)
         if current_release is None:
             blockers.append("The installed Ulfbehrt patch baseline is not in the patch catalog.")
-        target_release = by_sha.get(latest)
-        if target_release is None or target_release.get("ragnar_commit") != latest:
-            blockers.append("No Ulfbehrt patch is published for the exact Ragnar revision currently available.")
+        target_release = latest_release
         current_patch_path = None
         if current_release:
             current_patch_path = _resolve_patch(red_repo, current_release)
             code, out = _git(ragnar_dir, "apply", "--reverse", "--check", str(current_patch_path))
             if code:
                 blockers.append("The installed Ulfbehrt patch does not reverse cleanly: " + (out.splitlines()[-1] if out else "Git check failed."))
+        target_patch_path = None
         if target_release:
-            _resolve_patch(red_repo, target_release)
-        changed = set(latest_release.get("upstream_changed_paths", []))
+            target_patch_path = _resolve_patch(red_repo, target_release)
+            if latest and SHA_RE.fullmatch(latest):
+                okay, detail = _temp_patch_check(ragnar_dir, latest, target_patch_path)
+                if not okay:
+                    blockers.append("Latest Ulfbehrt patch " + str(target_release.get("version"))
+                                    + " does not apply cleanly to the available Ragnar revision: "
+                                    + (detail.splitlines()[-1] if detail else "Git check failed."))
+        changed: set[str] = set()
+        if head and latest and SHA_RE.fullmatch(latest):
+            code, incoming = _git(ragnar_dir, "diff", "--name-only", head, latest)
+            if code:
+                blockers.append("Could not inspect files changed by the available Ragnar update: "
+                                + (incoming.splitlines()[-1] if incoming else "Git failed."))
+            else:
+                changed = set(incoming.splitlines())
         patched_paths = {path.decode("utf-8") for path in re.findall(
             rb"^diff --git a/(\S+) b/", current_patch_path.read_bytes(), re.MULTILINE
         )} if current_patch_path else set()
@@ -205,6 +236,7 @@ def preview() -> dict[str, Any]:
                 "latest": latest, "branch": upstream.get("branch"),
                 "current_patch": current_release.get("version") if current_release else None,
                 "target_patch": target_release.get("version") if target_release else None,
+                "upstream_changed_paths": sorted(changed),
                 "checked": checked}
     except (OSError, ValueError, TypeError) as exc:
         blockers.append(str(exc))
@@ -296,11 +328,14 @@ def run_update(expected: str, request_at: float | None = None) -> None:
             raise ValueError("Update preflight refused: " + "; ".join(plan.get("blockers", [])))
         config = _read_json(CONFIG_FILE)
         red_repo, ragnar_dir = config["red_repo"], config["ragnar_dir"]
-        manifest, by_sha, candidate = _release_manifest(red_repo)
+        manifest, _by_sha, _candidate = _release_manifest(red_repo)
         old_head = plan["current"]
         target = expected
         old_release = _installed_release(red_repo, ragnar_dir, manifest["releases"], old_head)
-        new_release = by_sha[target]
+        new_release = next((row for row in manifest["releases"]
+                            if row.get("version") == plan.get("target_patch")), None)
+        if new_release is None:
+            raise ValueError("Could not resolve the reviewed Ulfbehrt patch release.")
         if old_release is None:
             raise ValueError("Could not identify the installed Ulfbehrt patch version by its catalogued reverse-check.")
         old_patch, new_patch = _resolve_patch(red_repo, old_release), _resolve_patch(red_repo, new_release)
@@ -315,8 +350,8 @@ def run_update(expected: str, request_at: float | None = None) -> None:
             raise ValueError("Ragnar upstream moved after the check; run Check for Updates again.")
         code, incoming = _git(ragnar_dir, "diff", "--name-only", old_head, target)
         actual_changed = set(incoming.splitlines()) if code == 0 else set()
-        if code or actual_changed != set(new_release.get("upstream_changed_paths", [])):
-            raise ValueError("Upstream changed-file list differs from the reviewed Ulfbehrt patch release.")
+        if code or actual_changed != set(plan.get("upstream_changed_paths", [])):
+            raise ValueError("Ragnar's changed-file list differs from the reviewed update; run Check for Updates again.")
         okay, detail = _temp_patch_check(ragnar_dir, target, new_patch)
         if not okay:
             raise ValueError("Ulfbehrt patch no longer applies cleanly to the target: " + (detail.splitlines()[-1] if detail else "Git check failed."))
@@ -338,7 +373,7 @@ def run_update(expected: str, request_at: float | None = None) -> None:
             if len(line) < 4:
                 continue
             local_path = line[3:].split(" -> ")[-1].strip().strip('"')
-            if local_path and _path_overlaps(local_path, set(new_release.get("upstream_changed_paths", []))):
+            if local_path and _path_overlaps(local_path, actual_changed):
                 remaining.append(local_path)
         if remaining:
             raise ValueError("Local changes remain on upstream update paths after Ulfbehrt patch removal: " + ", ".join(sorted(set(remaining))))
