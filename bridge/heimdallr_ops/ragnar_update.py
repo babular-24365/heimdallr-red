@@ -58,25 +58,45 @@ def _git(repo: str, *args: str, timeout: int = 30, env: dict[str, str] | None = 
 
 
 def _release_manifest(red_repo: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    path = Path(red_repo) / "integration" / "ulfberht-ragnar-patch.json"
+    override = Path("/var/lib/heimdallr-red/ulfberht-ragnar-patch.json")
+    path = override if override.is_file() else Path(red_repo) / "integration" / "ulfberht-ragnar-patch.json"
+    catalog_root = path.parent.resolve()
     manifest = _read_json(path)
     if manifest.get("schema") != 1 or manifest.get("channel") != "ulfberht-ragnar":
         raise ValueError("Ulfbehrt Ragnar patch catalog is missing or has an unsupported format.")
     releases = manifest.get("releases")
     if not isinstance(releases, list) or not releases:
         raise ValueError("Ulfbehrt Ragnar patch catalog contains no releases.")
-    by_sha = {row.get("ragnar_commit"): row for row in releases if isinstance(row, dict)}
+    releases = [dict(row, _catalog_root=str(catalog_root)) for row in releases if isinstance(row, dict)]
+    manifest["releases"] = releases
+    by_sha = {row.get("ragnar_commit"): row for row in releases}
     latest = next((row for row in releases if isinstance(row, dict) and row.get("version") == manifest.get("latest")), None)
     if latest is None:
         raise ValueError("Ulfbehrt Ragnar patch catalog does not identify its latest release.")
     return manifest, by_sha, latest
 
 
+def _installed_release(red_repo: str, ragnar_dir: str, releases: list[dict[str, Any]], head: str) -> dict[str, Any] | None:
+    """Identify the applied patch by reverse-checking every catalog entry for this base."""
+    matches = []
+    for release in releases:
+        if release.get("ragnar_commit") != head:
+            continue
+        try:
+            patch = _resolve_patch(red_repo, release)
+        except (OSError, ValueError):
+            continue
+        code, _ = _git(ragnar_dir, "apply", "--reverse", "--check", str(patch))
+        if code == 0:
+            matches.append(release)
+    return matches[-1] if matches else None
+
+
 def _resolve_patch(red_repo: str, release: dict[str, Any]) -> Path:
     relative = release.get("patch")
     if not isinstance(relative, str) or Path(relative).is_absolute() or ".." in Path(relative).parts:
         raise ValueError("Patch catalog contains an unsafe file path.")
-    root = Path(red_repo).resolve()
+    root = Path(str(release.get("_catalog_root") or red_repo)).resolve()
     path = (root / relative).resolve()
     if root not in path.parents or not path.is_file():
         raise ValueError("A Ulfbehrt Ragnar patch file is missing.")
@@ -119,11 +139,11 @@ def preview() -> dict[str, Any]:
             code, branch = _git(ragnar_dir, "rev-parse", "--abbrev-ref", "HEAD")
             if code or branch != upstream.get("branch"):
                 blockers.append("Installed Ragnar is not on the branch reported by Heimdallr.")
-        current_release = by_sha.get(head)
+        current_release = _installed_release(red_repo, ragnar_dir, manifest["releases"], head)
         if current_release is None:
             blockers.append("The installed Ulfbehrt patch baseline is not in the patch catalog.")
         target_release = by_sha.get(latest)
-        if target_release is None or latest_release.get("ragnar_commit") != latest:
+        if target_release is None or target_release.get("ragnar_commit") != latest:
             blockers.append("No Ulfbehrt patch is published for the exact Ragnar revision currently available.")
         current_patch_path = None
         if current_release:
@@ -250,7 +270,10 @@ def run_update(expected: str, request_at: float | None = None) -> None:
         manifest, by_sha, candidate = _release_manifest(red_repo)
         old_head = plan["current"]
         target = expected
-        old_release, new_release = by_sha[old_head], by_sha[target]
+        old_release = _installed_release(red_repo, ragnar_dir, manifest["releases"], old_head)
+        new_release = by_sha[target]
+        if old_release is None:
+            raise ValueError("Could not identify the installed Ulfbehrt patch version by its catalogued reverse-check.")
         old_patch, new_patch = _resolve_patch(red_repo, old_release), _resolve_patch(red_repo, new_release)
 
         _save_step(state, "fetch", "running", "Fetching the exact revision reported by Heimdallr.")

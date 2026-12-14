@@ -226,6 +226,77 @@ def _ragnar_update_start(data: dict[str, Any]) -> int:
     return _reply(True, request_at=request_at, expected_commit=expected)
 
 
+def _software_update_preview() -> int:
+    from . import software_update
+    return _reply(True, preview=software_update.preview())
+
+
+def _software_update_status() -> int:
+    update = _json_file(Path("/var/lib/heimdallr-red/software-update-status.json"))
+    if update.get("state") in {"queued", "running"}:
+        unit = update.get("worker_unit")
+        active = False
+        if isinstance(unit, str) and unit:
+            try:
+                result = subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True, timeout=5)
+                active = (result.stdout or "").strip() in {"active", "activating", "reloading", "deactivating"}
+            except (OSError, subprocess.SubprocessError):
+                pass
+        startup_grace = time.time() - float(update.get("request_at") or 0) < 30
+        if not active and not startup_grace:
+            update = dict(update)
+            update.update(state="failed", message="The Ulfbehrt software-update worker stopped; inspect service status before retrying.")
+    return _reply(True, update=update)
+
+
+def _software_update_start(data: dict[str, Any]) -> int:
+    if set(data) != {"op", "confirmed", "expected_bridge", "expected_patch"} or data.get("confirmed") is not True:
+        raise ValueError("explicit Heimdallr software-update confirmation is required")
+    expected_bridge, expected_patch = data.get("expected_bridge"), data.get("expected_patch")
+    if (not isinstance(expected_bridge, str) or not re.fullmatch(r"\d+\.\d+\.\d+", expected_bridge)
+            or not isinstance(expected_patch, str) or not re.fullmatch(r"\d+\.\d+\.\d+", expected_patch)):
+        raise ValueError("reviewed software release versions are invalid")
+    from . import software_update
+    preview = software_update.preview()
+    if not preview.get("ok") or preview.get("bridge_latest") != expected_bridge or preview.get("patch_latest") != expected_patch:
+        raise ValueError("Heimdallr software-update preflight refused: " + "; ".join(preview.get("blockers", [])))
+    status_path = Path("/var/lib/heimdallr-red/software-update-status.json")
+    status = _json_file(status_path)
+    if status.get("state") in {"queued", "running"}:
+        unit = status.get("worker_unit")
+        if isinstance(unit, str) and unit:
+            try:
+                result = subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True, timeout=5)
+                if (result.stdout or "").strip() in {"active", "activating", "reloading", "deactivating"}:
+                    raise ValueError("A Heimdallr software update is already queued or running.")
+            except (OSError, subprocess.SubprocessError):
+                pass
+    request_at = round(time.time(), 3)
+    unit_name = f"ulfberht-software-update-{int(request_at * 1000)}.service"
+    software_update._write({"what": "software", "request_at": request_at,
+                            "expected_bridge": expected_bridge, "expected_patch": expected_patch,
+                            "state": "queued", "worker_unit": unit_name,
+                            "message": "Waiting for the Ulfbehrt-aware software-update worker.", "steps": {}})
+    package_root = str(Path(__file__).resolve().parents[1])
+    try:
+        started = subprocess.run(["systemd-run", f"--unit={unit_name}", "--collect", "--quiet",
+                                  "--property=Type=exec", f"--property=WorkingDirectory={package_root}",
+                                  sys.executable, "-m", "heimdallr_ops.software_update", "--run",
+                                  expected_bridge, expected_patch, str(request_at)],
+                                 capture_output=True, text=True, timeout=20)
+        if started.returncode:
+            detail = ((started.stdout or "") + (started.stderr or "")).strip()
+            raise RuntimeError(detail or "systemd-run returned an error")
+    except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
+        software_update._write({"what": "software", "request_at": request_at,
+                                "expected_bridge": expected_bridge, "expected_patch": expected_patch,
+                                "state": "failed", "worker_unit": unit_name,
+                                "message": "Could not start the Heimdallr software-update worker: " + str(exc),
+                                "steps": {}, "finished": round(time.time())})
+        raise ValueError("Could not start the Heimdallr software-update worker: " + str(exc)) from exc
+    return _reply(True, request_at=request_at)
+
+
 def _validated_target(data: dict[str, Any], config: dict[str, str]) -> tuple[ActiveEngagement, str | None, bool, dict[str, Any]]:
     bssid = str(data.get("bssid") or "").strip().lower()
     if not _unicast_mac(bssid) or bssid == BROADCAST_MAC:
@@ -411,6 +482,16 @@ def main() -> int:
             return _ragnar_update_status()
         if operation == "ragnar-update-start":
             return _ragnar_update_start(data)
+        if operation == "software-update-preview":
+            if set(data) != {"op"}:
+                raise ValueError("invalid software update preview request")
+            return _software_update_preview()
+        if operation == "software-update-status":
+            if set(data) != {"op"}:
+                raise ValueError("invalid software update status request")
+            return _software_update_status()
+        if operation == "software-update-start":
+            return _software_update_start(data)
         if operation == "preview":
             return _preview(data)
         if operation == "run":

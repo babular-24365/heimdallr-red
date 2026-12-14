@@ -10,6 +10,7 @@
     let chosenPlaybook = '';
     let actionInterfacesLoaded = false;
     let ragnarPollRequest = null;
+    let softwarePollRequest = null;
 
     const $ = id => document.getElementById(id);
     const uiLabel = value => String(value ?? '').replace(/\bRed\b/g, 'Ulfbehrt');
@@ -546,9 +547,117 @@
                 if (noteNode) noteNode.textContent = uiLabel(card.extra);
             }
             if (note) note.textContent = uiLabel(u.checked ? `Last release check: ${new Date(u.checked * 1000).toLocaleString()}${u.ok ? '' : ` · ${u.error || 'check failed'}`}` : 'No published update-check result is available yet.');
+            await loadSoftwareUpdatePreview();
             await loadRagnarUpdatePreview(data);
         } catch (error) {
             if (note) note.textContent = error.message || 'Could not load update status.';
+        }
+    }
+
+    async function loadSoftwareUpdatePreview() {
+        const button = $('red-heimdallr-settings-software-install');
+        const state = $('red-heimdallr-settings-software-state');
+        const note = $('red-heimdallr-settings-software-note');
+        const progress = $('red-heimdallr-settings-software-progress');
+        if (!button) return;
+        try {
+            const statusResponse = await fetch('/api/ulfberht/heimdallr/settings/software-status', {cache: 'no-store'});
+            const saved = (await statusResponse.json()).update || {};
+            const recent = saved.what === 'software' && Date.now() / 1000 - Number(saved.request_at || 0) < 86400;
+            if (recent && progress) {
+                progress.classList.remove('hidden');
+                progress.textContent = [uiLabel(saved.message || 'Heimdallr software update status'),
+                    ...Object.entries(saved.steps || {}).map(([name, row]) =>
+                        (row.state || 'waiting') + ' · ' + name + ': ' + uiLabel(row.message || ''))].join('\n');
+                if (['queued', 'running'].includes(saved.state)) {
+                    progress.dataset.running = '1';
+                    button.disabled = true;
+                    void followSoftwareUpdate(Number(saved.request_at), progress);
+                }
+            }
+            const response = await fetch('/api/ulfberht/heimdallr/settings/software-preview', {cache: 'no-store'});
+            const data = await response.json();
+            if (!response.ok || !data.ok) throw new Error(data.error || 'Heimdallr software readiness is unavailable.');
+            const plan = data.preview || {};
+            button.classList.toggle('hidden', plan.ok !== true);
+            if (state) state.textContent = plan.ok ? 'Update available' :
+                ((plan.blockers || []).some(item => item.includes('already current')) ? 'Up to date' : 'Readiness blocked');
+            if (note) {
+                if (plan.ok) note.textContent = 'Ready: Bridge ' + plan.bridge_current + ' → ' + plan.bridge_latest +
+                    '; Ulfbehrt patch ' + plan.patch_current + ' → ' + plan.patch_latest + '.';
+                else note.textContent = uiLabel((plan.blockers || ['Update readiness check did not pass.']).join(' '));
+            }
+            if (progress && !progress.dataset.running && !progress.textContent) progress.classList.add('hidden');
+        } catch (error) {
+            button.classList.add('hidden');
+            if (state) state.textContent = 'Readiness unavailable';
+            if (note) note.textContent = uiLabel(error.message || 'Could not check Heimdallr software readiness.');
+        }
+    }
+
+    async function followSoftwareUpdate(requestAt, progress) {
+        if (softwarePollRequest === requestAt) return;
+        softwarePollRequest = requestAt;
+        const button = $('red-heimdallr-settings-software-install');
+        const deadline = Date.now() + 25 * 60 * 1000;
+        try {
+            while (Date.now() < deadline) {
+                await new Promise(resolve => setTimeout(resolve, 2500));
+                try {
+                    const response = await fetch('/api/ulfberht/heimdallr/settings/software-status', {cache: 'no-store'});
+                    const data = await response.json();
+                    const update = data.update || {};
+                    if (update.what !== 'software' || Number(update.request_at || 0) !== requestAt) continue;
+                    progress.textContent = [uiLabel(update.message || 'Heimdallr software update is running…'),
+                        ...Object.entries(update.steps || {}).map(([name, row]) =>
+                            (row.state || 'waiting') + ' · ' + name + ': ' + uiLabel(row.message || ''))].join('\n');
+                    if (['done', 'nothing', 'failed', 'refused', 'rolled_back'].includes(update.state)) {
+                        delete progress.dataset.running;
+                        await loadSettingsStatus();
+                        return;
+                    }
+                } catch (_) {
+                    progress.textContent = 'The Bridge or Ragnar service is restarting; waiting for update status to return…';
+                }
+            }
+            progress.textContent = 'The updater has not reported a final result yet. Refresh Heimdallr status before retrying.';
+        } finally {
+            if (softwarePollRequest === requestAt) softwarePollRequest = null;
+            delete progress.dataset.running;
+            if (button) button.disabled = false;
+        }
+    }
+
+    async function updateHeimdallrSoftware() {
+        const button = $('red-heimdallr-settings-software-install');
+        const progress = $('red-heimdallr-settings-software-progress');
+        if (!button || !progress) return;
+        button.disabled = true;
+        progress.classList.remove('hidden');
+        try {
+            const previewResponse = await fetch('/api/ulfberht/heimdallr/settings/software-preview', {cache: 'no-store'});
+            const payload = await previewResponse.json();
+            const plan = payload.preview || {};
+            if (!previewResponse.ok || !payload.ok || !plan.ok) {
+                throw new Error((plan.blockers || [payload.error || 'Heimdallr software update preflight refused.']).join(' '));
+            }
+            const prompt = 'Ulfbehrt will update Heimdallr Bridge and its matching integration patch. The updater checks the Bridge source, backs up the installed Bridge, applies the catalogued Ulfbehrt patch to this Ragnar revision, and verifies both services. It restores the previous files and patch if a health check fails.\n\nBridge: ' +
+                plan.bridge_current + ' → ' + plan.bridge_latest + '\nUlfbehrt patch: ' + plan.patch_current + ' → ' +
+                plan.patch_latest + '\nRagnar revision: ' + String(plan.ragnar_commit).slice(0, 7) + '\n\nStart the update?';
+            if (!window.confirm(prompt)) { progress.classList.add('hidden'); return; }
+            const response = await fetch('/api/ulfberht/heimdallr/settings/software-start', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({confirmed: true, expected_bridge: plan.bridge_latest, expected_patch: plan.patch_latest})
+            });
+            const started = await response.json();
+            if (!response.ok || !started.ok) throw new Error(started.error || 'Could not start Heimdallr software update.');
+            progress.dataset.running = '1';
+            await followSoftwareUpdate(Number(started.request_at), progress);
+        } catch (error) {
+            progress.textContent = uiLabel(error.message || 'Heimdallr software update did not start.');
+        } finally {
+            delete progress.dataset.running;
+            button.disabled = false;
         }
     }
 
@@ -774,6 +883,7 @@
         $('red-heimdallr-actions-review')?.addEventListener('click', window.redHeimdallrActionsReview);
         $('red-heimdallr-actions-refresh')?.addEventListener('click', () => loadCatalogs(true));
         $('red-heimdallr-settings-check')?.addEventListener('click', requestUpdateCheck);
+        $('red-heimdallr-settings-software-install')?.addEventListener('click', updateHeimdallrSoftware);
         $('red-heimdallr-settings-firmware-install')?.addEventListener('click', updateFirmware);
         $('red-heimdallr-settings-ragnar-install')?.addEventListener('click', updateRagnar);
         $('red-heimdallr-settings-auto')?.addEventListener('change', event => {

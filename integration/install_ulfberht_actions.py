@@ -8,6 +8,7 @@ It requires an existing Heimdallr Recon / Target Intel integration.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from datetime import datetime
@@ -16,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 
 TAB_MARKER = '                    <button id="red-heimdallr-tab-intel"'
@@ -108,9 +110,9 @@ SETTINGS_SECTION = '''                <div id="red-heimdallr-section-settings" c
                         <div><h3 class="text-lg font-semibold">Settings</h3><p class="text-xs text-gray-400 mt-1">Check Heimdallr, sensor firmware, and Ragnar update status for this Ulfberht installation.</p></div>
                         <div class="flex flex-wrap items-center gap-3"><label class="flex items-center gap-2 text-xs text-gray-300"><input id="red-heimdallr-settings-auto" type="checkbox" class="accent-blue-500">Check for updates automatically</label><button id="red-heimdallr-settings-check" type="button" class="bg-blue-700 hover:bg-blue-600 text-white px-3 py-2 rounded-lg text-xs">Check for Updates</button></div>
                     </div>
-                    <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4 text-sm text-gray-300">Release checks do not install anything. Sensor firmware and Ragnar updates have separate readiness checks and require explicit confirmation. Ragnar updates remove the recorded Ulfbehrt patch, fast-forward the reviewed Ragnar revision, reapply its matching Ulfbehrt patch, and restart the service with rollback on failure.</div>
+                    <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4 text-sm text-gray-300">Release checks do not install anything. Heimdallr software updates install the Bridge and matching Ulfbehrt integration patch together after readiness checks and confirmation. Sensor firmware and Ragnar updates remain separate actions.</div>
                     <div class="grid lg:grid-cols-3 gap-4">
-                        <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Heimdallr software</h4><span id="red-heimdallr-settings-software-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">Bridge and Ulfberht integration</p><div id="red-heimdallr-settings-software-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-software-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p></article>
+                        <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Heimdallr software</h4><span id="red-heimdallr-settings-software-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">Bridge and Ulfbehrt integration</p><div id="red-heimdallr-settings-software-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-software-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p><button id="red-heimdallr-settings-software-install" type="button" class="hidden bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-3">Review Heimdallr update…</button><pre id="red-heimdallr-settings-software-progress" class="hidden whitespace-pre-wrap rounded bg-slate-950 p-3 mt-3 text-xs text-gray-300" aria-live="polite"></pre></article>
                         <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Sensor firmware</h4><span id="red-heimdallr-settings-firmware-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">XIAO sensor</p><div id="red-heimdallr-settings-firmware-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-firmware-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p><button id="red-heimdallr-settings-firmware-install" type="button" class="hidden bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-3">Review firmware update…</button><pre id="red-heimdallr-settings-firmware-progress" class="hidden whitespace-pre-wrap rounded bg-slate-950 p-3 mt-3 text-xs text-gray-300" aria-live="polite"></pre></article>
                         <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Ragnar</h4><span id="red-heimdallr-settings-ragnar-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">Ulfberht host</p><div id="red-heimdallr-settings-ragnar-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-ragnar-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p><button id="red-heimdallr-settings-ragnar-install" type="button" class="hidden bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-3">Review Ragnar update…</button><pre id="red-heimdallr-settings-ragnar-progress" class="hidden whitespace-pre-wrap rounded bg-slate-950 p-3 mt-3 text-xs text-gray-300" aria-live="polite"></pre></article>
                     </div>
@@ -381,6 +383,37 @@ def ulfberht_heimdallr_ragnar_start():
 
 '''
 
+SOFTWARE_UPDATE_ROUTES = '''@app.route('/api/ulfberht/heimdallr/settings/software-preview', methods=['GET'])
+def ulfberht_heimdallr_software_preview():
+    if not _ulf_enabled():
+        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
+    return _ulf_heimdallr_runner_call({"op": "software-update-preview"})
+
+
+@app.route('/api/ulfberht/heimdallr/settings/software-status', methods=['GET'])
+def ulfberht_heimdallr_software_status():
+    if not _ulf_enabled():
+        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
+    return _ulf_heimdallr_runner_call({"op": "software-update-status"})
+
+
+@app.route('/api/ulfberht/heimdallr/settings/software-start', methods=['POST'])
+def ulfberht_heimdallr_software_start():
+    from flask import request
+    if not _ulf_enabled():
+        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
+    origin = request.headers.get("Origin")
+    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+        return jsonify({"ok": False, "error": "Cross-origin update request rejected."}), 403
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or set(payload) != {"confirmed", "expected_bridge", "expected_patch"} or payload.get("confirmed") is not True:
+        return jsonify({"ok": False, "error": "Explicit Heimdallr software-update confirmation is required."}), 400
+    payload["op"] = "software-update-start"
+    return _ulf_heimdallr_runner_call(payload)
+
+
+'''
+
 SETTINGS_BASE_ROUTES = SETTINGS_ROUTE.split(
     "@app.route('/api/ulfberht/heimdallr/settings/firmware-preview', methods=['GET'])", 1)[0]
 
@@ -441,13 +474,174 @@ def install_privileged_runner(repo_root: Path) -> None:
     temporary.replace(sudoers)
 
 
+def capture_installed_patch(root: Path, repo_root: Path) -> tuple[str, list[str], dict] | None:
+    """Record the clean, applied catalog patch before this installer edits its files."""
+    override = Path("/var/lib/heimdallr-red/ulfberht-ragnar-patch.json")
+    catalog_path = override if override.is_file() else repo_root / "integration" / "ulfberht-ragnar-patch.json"
+    try:
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        head_result = subprocess.run(["git", "-c", "safe.directory=" + str(root), "-C", str(root),
+                                      "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5)
+        if head_result.returncode:
+            return None
+        head = head_result.stdout.strip()
+        patch_root = catalog_path.parent
+        for release in reversed(catalog.get("releases", [])):
+            if release.get("ragnar_commit") != head:
+                continue
+            rel = Path(release.get("patch", ""))
+            if rel.is_absolute() or ".." in rel.parts:
+                continue
+            patch_path = (patch_root / rel).resolve()
+            if patch_root.resolve() not in patch_path.parents or not patch_path.is_file():
+                continue
+            if hashlib.sha256(patch_path.read_bytes()).hexdigest() != release.get("sha256"):
+                continue
+            check = subprocess.run(["git", "-c", "safe.directory=" + str(root), "-c", "core.fileMode=false",
+                                    "-C", str(root), "apply", "--reverse", "--check", str(patch_path)],
+                                   capture_output=True, text=True, timeout=20)
+            if check.returncode:
+                continue
+            paths = sorted(set(re.findall(rb"^diff --git a/(\S+) b/", patch_path.read_bytes(), re.MULTILINE)))
+            names = [path.decode("utf-8") for path in paths]
+            matched_release = dict(release)
+            matched_release["_patch_path"] = str(patch_path)
+            return head, names, matched_release
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        return None
+    return None
+
+
+def refresh_local_patch_catalog(root: Path, repo_root: Path, basis: tuple[str, list[str], dict]) -> str | None:
+    """Snapshot only catalogued overlay paths into a local patch release after UI edits."""
+    head, paths, old_release = basis
+    current = subprocess.run(["git", "-c", "safe.directory=" + str(root), "-C", str(root),
+                              "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5)
+    if current.returncode or current.stdout.strip() != head:
+        return None
+    index_fd, index_name = tempfile.mkstemp(prefix="ulfberht-patch-index-")
+    os.close(index_fd)
+    env = dict(os.environ, GIT_INDEX_FILE=index_name)
+    try:
+        read = subprocess.run(["git", "-c", "safe.directory=" + str(root), "-C", str(root),
+                               "read-tree", "HEAD"], capture_output=True, text=True, timeout=10, env=env)
+        if read.returncode:
+            return None
+        add = subprocess.run(["git", "-c", "safe.directory=" + str(root), "-c", "core.fileMode=false",
+                              "-C", str(root), "add", "-N", "--", *paths],
+                             capture_output=True, text=True, timeout=20, env=env)
+        if add.returncode:
+            return None
+        diff = subprocess.run(["git", "-c", "safe.directory=" + str(root), "-c", "core.fileMode=false",
+                               "-C", str(root), "diff", "--binary", "HEAD", "--", *paths],
+                              capture_output=True, timeout=30, env=env)
+        if diff.returncode or not diff.stdout:
+            return None
+        source_catalog_path = repo_root / "integration" / "ulfberht-ragnar-patch.json"
+        source_catalog = json.loads(source_catalog_path.read_text(encoding="utf-8"))
+        override_root = Path("/var/lib/heimdallr-red")
+        patch_dir = override_root / "patches"
+        patch_dir.mkdir(parents=True, exist_ok=True)
+        override_path = override_root / "ulfberht-ragnar-patch.json"
+        existing = json.loads(override_path.read_text(encoding="utf-8")) if override_path.is_file() else None
+        merged = {"schema": 1, "channel": "ulfberht-ragnar", "latest": source_catalog.get("latest"),
+                  "releases": [], "note": source_catalog.get("note", "")}
+        by_version = {}
+        for catalog, base in ((source_catalog, repo_root),
+                              (existing, override_root) if existing else ({"releases": []}, override_root)):
+            for row in catalog.get("releases", []):
+                version = row.get("version")
+                if not isinstance(version, str):
+                    continue
+                rel = Path(row.get("patch", ""))
+                if rel.is_absolute() or ".." in rel.parts:
+                    continue
+                source_patch = (base / rel).resolve()
+                if base.resolve() not in source_patch.parents or not source_patch.is_file():
+                    continue
+                payload = source_patch.read_bytes()
+                if hashlib.sha256(payload).hexdigest() != row.get("sha256"):
+                    continue
+                name = "ulfberht-ragnar-" + version + ".patch"
+                destination = patch_dir / name
+                if destination.exists() and hashlib.sha256(destination.read_bytes()).hexdigest() != row.get("sha256"):
+                    name = "ulfberht-ragnar-" + version + "-" + str(row.get("sha256", ""))[:8] + ".patch"
+                    destination = patch_dir / name
+                if not destination.exists():
+                    temp = destination.with_suffix(destination.suffix + ".tmp")
+                    temp.write_bytes(payload)
+                    os.replace(temp, destination)
+                cloned = dict(row)
+                cloned["patch"] = "patches/" + name
+                cloned["sha256"] = hashlib.sha256(payload).hexdigest()
+                by_version[version] = cloned
+        versions = sorted(by_version, key=lambda value: tuple(int(part) for part in value.split(".")))
+        latest_version = versions[-1] if versions else "0.0.0"
+        def write_catalog(latest: str) -> None:
+            merged["releases"] = [by_version[item] for item in sorted(
+                by_version, key=lambda value: tuple(int(part) for part in value.split(".")))]
+            merged["latest"] = latest
+            fd, catalog_tmp = tempfile.mkstemp(prefix=".ulfberht-catalog-", dir=str(override_root))
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                    json.dump(merged, stream, indent=2)
+                    stream.write("\n")
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.chmod(catalog_tmp, 0o644)
+                os.replace(catalog_tmp, override_path)
+            finally:
+                try:
+                    os.unlink(catalog_tmp)
+                except FileNotFoundError:
+                    pass
+        for release in by_version.values():
+            if release.get("ragnar_commit") != head:
+                continue
+            release_path = (override_root / release["patch"]).resolve()
+            if override_root.resolve() in release_path.parents and release_path.is_file() and diff.stdout == release_path.read_bytes():
+                write_catalog(latest_version)
+                return None
+        old_patch_path = Path(str(old_release.get("_patch_path") or ""))
+        if old_patch_path.is_file() and diff.stdout == old_patch_path.read_bytes():
+            write_catalog(latest_version)
+            return None
+        parts = [int(part) for part in latest_version.split(".")]
+        if len(parts) != 3:
+            return None
+        parts[2] += 1
+        version = ".".join(str(part) for part in parts)
+        patch_name = "ulfberht-ragnar-" + version + ".patch"
+        patch_path = patch_dir / patch_name
+        temp_patch = patch_path.with_suffix(patch_path.suffix + ".tmp")
+        temp_patch.write_bytes(diff.stdout)
+        os.replace(temp_patch, patch_path)
+        release = {"version": version, "ragnar_commit": head, "patch": "patches/" + patch_name,
+                   "sha256": hashlib.sha256(diff.stdout).hexdigest()}
+        if isinstance(old_release.get("upstream_changed_paths"), list):
+            release["upstream_changed_paths"] = old_release["upstream_changed_paths"]
+        by_version[version] = release
+        write_catalog(version)
+        return version
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        return None
+    finally:
+        try:
+            os.unlink(index_name)
+        except FileNotFoundError:
+            pass
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ragnar", type=Path, default=Path("/home/ragnar/Ragnar"),
                         help="Ragnar checkout (default: /home/ragnar/Ragnar)")
+    parser.add_argument("--no-runner-install", action="store_true",
+                        help="update a staged Ragnar tree without installing the privileged runner")
     args = parser.parse_args()
     root = args.ragnar
     repo_root = Path(__file__).resolve().parents[1]
+    patch_basis = None if args.no_runner_install else capture_installed_patch(root, repo_root)
     html_path = root / "web" / "index_modern.html"
     app_path = root / "webapp_modern.py"
     scripts_dir = root / "web" / "scripts"
@@ -496,6 +690,8 @@ def main() -> int:
     if not has_settings_section:
         new_html = new_html.replace(RECON_MARKER, SETTINGS_SECTION + "\n" + RECON_MARKER, 1)
     elif any(marker not in new_html for marker in (
+            'id="red-heimdallr-settings-software-install"',
+            'id="red-heimdallr-settings-software-progress"',
             'id="red-heimdallr-settings-firmware-install"',
             'id="red-heimdallr-settings-ragnar-install"',
             'id="red-heimdallr-settings-ragnar-progress"',
@@ -550,11 +746,11 @@ def main() -> int:
             return 2
         new_html = new_html.replace(marker, marker + INTEL_CLIENT_SLOT, 1)
     if ACTION_SCRIPT_RE.search(new_html):
-        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v11"></script>', new_html, count=1)
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261214-ulfberht-software-updater-v12"></script>', new_html, count=1)
     else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v11"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261214-ulfberht-software-updater-v12"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     new_app = app
@@ -577,6 +773,8 @@ def main() -> int:
         new_app = new_app.replace(RUNNER_ROUTE_MARKER, SETTINGS_FIRMWARE_ROUTES + RUNNER_ROUTE_MARKER, 1)
     if "def ulfberht_heimdallr_ragnar_preview():" not in new_app:
         new_app = new_app.replace(RUNNER_ROUTE_MARKER, RAGNAR_UPDATE_ROUTES + RUNNER_ROUTE_MARKER, 1)
+    if "def ulfberht_heimdallr_software_preview():" not in new_app:
+        new_app = new_app.replace(RUNNER_ROUTE_MARKER, SOFTWARE_UPDATE_ROUTES + RUNNER_ROUTE_MARKER, 1)
 
     new_script = script_source.read_bytes()
     old_script = script_dest.read_bytes() if script_dest.exists() else None
@@ -584,11 +782,16 @@ def main() -> int:
     app_changed = new_app != app
     script_changed = old_script != new_script
     if not html_changed and not app_changed and not script_changed:
-        try:
-            install_privileged_runner(repo_root)
-        except (OSError, RuntimeError) as exc:
-            print(f"error: could not refresh the scoped runner: {exc}", file=sys.stderr)
-            return 2
+        if not args.no_runner_install:
+            try:
+                install_privileged_runner(repo_root)
+            except (OSError, RuntimeError) as exc:
+                print(f"error: could not refresh the scoped runner: {exc}", file=sys.stderr)
+                return 2
+            if patch_basis:
+                local_version = refresh_local_patch_catalog(root, repo_root, patch_basis)
+                if local_version:
+                    print(f"Refreshed the local Ulfbehrt patch catalog at version {local_version}.")
         print("Heimdallr Actions UI is current; refreshed the privileged runner package.")
         return 0
 
@@ -599,11 +802,12 @@ def main() -> int:
         backups.append(backup(app_path))
     if script_changed and old_script is not None:
         backups.append(backup(script_dest))
-    try:
-        install_privileged_runner(repo_root)
-    except (OSError, RuntimeError) as exc:
-        print(f"error: could not install the scoped runner: {exc}", file=sys.stderr)
-        return 2
+    if not args.no_runner_install:
+        try:
+            install_privileged_runner(repo_root)
+        except (OSError, RuntimeError) as exc:
+            print(f"error: could not install the scoped runner: {exc}", file=sys.stderr)
+            return 2
     scripts_dir.mkdir(parents=True, exist_ok=True)
     if html_changed:
         html_path.write_text(new_html, encoding="utf-8")
@@ -611,6 +815,12 @@ def main() -> int:
         app_path.write_text(new_app, encoding="utf-8")
     if script_changed:
         script_dest.write_bytes(new_script)
+    if patch_basis:
+        local_version = refresh_local_patch_catalog(root, repo_root, patch_basis)
+        if local_version:
+            print(f"Refreshed the local Ulfbehrt patch catalog at version {local_version}.")
+    elif not args.no_runner_install:
+        print("Note: the applied Ulfbehrt patch did not pass its catalog reverse-check; patch catalog was not changed.")
     for path in backups:
         print(f"backup: {path}")
     print("Installed Heimdallr Actions markup, scoped runner routes, and live catalogs.")
