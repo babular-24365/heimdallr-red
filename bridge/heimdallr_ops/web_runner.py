@@ -160,6 +160,28 @@ def _ragnar_update_status() -> int:
     return _reply(True, update=_json_file(Path("/var/lib/heimdallr-red/ragnar-update-status.json")))
 
 
+def _ragnar_update_worker_active(status: dict[str, Any]) -> bool:
+    unit = status.get("worker_unit")
+    if isinstance(unit, str) and unit:
+        try:
+            result = subprocess.run(["systemctl", "is-active", unit], capture_output=True,
+                                    text=True, timeout=5)
+            if (result.stdout or "").strip() in {"active", "activating", "reloading"}:
+                return True
+        except (OSError, subprocess.SubprocessError):
+            pass
+    # Also recognize workers launched by earlier versions, which were not
+    # attached to a transient systemd unit and did not record their PID.
+    for entry in Path("/proc").glob("[0-9]*/cmdline"):
+        try:
+            args = entry.read_bytes().split(b"\0")
+        except OSError:
+            continue
+        if b"heimdallr_ops.ragnar_update" in args and b"--run" in args:
+            return True
+    return False
+
+
 def _ragnar_update_start(data: dict[str, Any]) -> int:
     if set(data) != {"op", "confirmed", "expected_commit"} or data.get("confirmed") is not True:
         raise ValueError("explicit Ragnar update confirmation is required")
@@ -173,25 +195,30 @@ def _ragnar_update_start(data: dict[str, Any]) -> int:
     status_path = Path("/var/lib/heimdallr-red/ragnar-update-status.json")
     status = _json_file(status_path)
     if status.get("state") in {"queued", "running"}:
-        age = time.time() - float(status.get("request_at") or status.get("started") or time.time())
-        if age < 3600:
+        if _ragnar_update_worker_active(status):
             raise ValueError("A Ragnar update is already queued or running.")
     package_root = str(Path(__file__).resolve().parents[1])
     request_at = round(time.time(), 3)
+    unit_name = f"ulfberht-ragnar-update-{int(request_at * 1000)}.service"
     ragnar_update._write_status({"what": "ragnar", "request_at": request_at,
                                  "expected_commit": expected, "state": "queued",
+                                 "worker_unit": unit_name,
                                  "message": "Waiting for the Red-aware update worker.", "steps": {}})
     try:
-        subprocess.Popen([sys.executable, "-m", "heimdallr_ops.ragnar_update", "--run", expected,
-                          str(request_at)],
-                         cwd=package_root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, close_fds=True, start_new_session=True)
-    except OSError as exc:
+        started = subprocess.run(["systemd-run", f"--unit={unit_name}", "--collect", "--quiet",
+                                  "--property=Type=exec", f"--property=WorkingDirectory={package_root}", sys.executable,
+                                  "-m", "heimdallr_ops.ragnar_update", "--run", expected,
+                                  str(request_at)], capture_output=True, text=True, timeout=20)
+        if started.returncode:
+            detail = ((started.stdout or "") + (started.stderr or "")).strip()
+            raise RuntimeError(detail or "systemd-run returned an error")
+    except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
         ragnar_update._write_status({"what": "ragnar", "request_at": request_at,
                                      "expected_commit": expected, "state": "failed",
+                                     "worker_unit": unit_name,
                                      "message": "Could not start the Red-aware update worker: " + str(exc),
                                      "steps": {}, "finished": round(time.time())})
-        raise ValueError("Could not start the Ragnar update worker.") from exc
+        raise ValueError("Could not start the Ragnar update worker: " + str(exc)) from exc
     return _reply(True, request_at=request_at, expected_commit=expected)
 
 

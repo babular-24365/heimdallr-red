@@ -24,9 +24,9 @@ sensor reconnects. The sensor is not monitoring Wi-Fi during the update.
 
 Bridge installation remains unavailable from this tab. Ragnar now has a Red-aware update path in
 Settings. It only offers an update when the Bridge has a fresh release check, an exact Ragnar
-revision has a catalogued Red patch that passes Git's reverse-check, upstream changes do not
-overlap unrelated local edits, and both old-patch removal and new-patch application pass Git checks.
-After explicit confirmation, a background worker removes the Red
+revision has a catalogued Red patch that passes Git's reverse-check, the index has no staged changes,
+upstream changes do not overlap unrelated local edits, and both old-patch removal and new-patch
+application pass Git checks. After explicit confirmation, a transient systemd worker removes the Red
 patch, fast-forwards Ragnar, applies the matching Red patch, checks patched Python, restarts Ragnar,
 and waits for the service to remain active. If the update fails, it attempts to restore the prior
 Ragnar revision and patch. Updates for upstream revisions without a published Red patch remain

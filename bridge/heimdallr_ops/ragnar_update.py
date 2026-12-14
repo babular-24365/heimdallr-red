@@ -141,6 +141,11 @@ def preview() -> dict[str, Any]:
         if code:
             blockers.append("Could not inspect local Ragnar changes.")
         else:
+            staged_code, staged = _git(ragnar_dir, "diff", "--cached", "--name-only")
+            if staged_code:
+                blockers.append("Could not inspect staged Ragnar changes.")
+            elif staged:
+                blockers.append("Staged Ragnar changes must be unstaged before updating; this preserves their file contents.")
             for line in status.splitlines():
                 if len(line) < 4:
                     continue
@@ -273,6 +278,18 @@ def run_update(expected: str, request_at: float | None = None) -> None:
         if code:
             raise ValueError("Could not remove the old Red patch: " + (out.splitlines()[-1] if out else "Git failed."))
         removed_old = True
+        code, status = _git(ragnar_dir, "status", "--porcelain=v1", "--untracked-files=all")
+        if code:
+            raise ValueError("Could not verify Ragnar changes after removing the old Red patch.")
+        remaining = []
+        for line in status.splitlines():
+            if len(line) < 4:
+                continue
+            local_path = line[3:].split(" -> ")[-1].strip().strip('"')
+            if local_path and _path_overlaps(local_path, set(new_release.get("upstream_changed_paths", []))):
+                remaining.append(local_path)
+        if remaining:
+            raise ValueError("Local changes remain on upstream update paths after Red patch removal: " + ", ".join(sorted(set(remaining))))
         code, out = _git(ragnar_dir, "merge", "--ff-only", target, timeout=300)
         if code:
             raise ValueError("Ragnar did not fast-forward: " + (out.splitlines()[-1] if out else "Git failed."))
