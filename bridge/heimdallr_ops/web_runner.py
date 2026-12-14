@@ -157,7 +157,11 @@ def _ragnar_update_preview() -> int:
 
 
 def _ragnar_update_status() -> int:
-    return _reply(True, update=_json_file(Path("/var/lib/heimdallr-red/ragnar-update-status.json")))
+    update = _json_file(Path("/var/lib/heimdallr-red/ragnar-update-status.json"))
+    if update.get("state") in {"queued", "running"} and not _ragnar_update_worker_active(update):
+        update = dict(update)
+        update.update(state="failed", message="The Ulfbehrt update worker is no longer active; review the installed Ragnar revision before retrying.")
+    return _reply(True, update=update)
 
 
 def _ragnar_update_worker_active(status: dict[str, Any]) -> bool:
@@ -166,7 +170,7 @@ def _ragnar_update_worker_active(status: dict[str, Any]) -> bool:
         try:
             result = subprocess.run(["systemctl", "is-active", unit], capture_output=True,
                                     text=True, timeout=5)
-            if (result.stdout or "").strip() in {"active", "activating", "reloading"}:
+            if (result.stdout or "").strip() in {"active", "activating", "reloading", "deactivating"}:
                 return True
         except (OSError, subprocess.SubprocessError):
             pass
@@ -203,7 +207,7 @@ def _ragnar_update_start(data: dict[str, Any]) -> int:
     ragnar_update._write_status({"what": "ragnar", "request_at": request_at,
                                  "expected_commit": expected, "state": "queued",
                                  "worker_unit": unit_name,
-                                 "message": "Waiting for the Red-aware update worker.", "steps": {}})
+                                 "message": "Waiting for the Ulfbehrt-aware update worker.", "steps": {}})
     try:
         started = subprocess.run(["systemd-run", f"--unit={unit_name}", "--collect", "--quiet",
                                   "--property=Type=exec", f"--property=WorkingDirectory={package_root}", sys.executable,
@@ -216,7 +220,7 @@ def _ragnar_update_start(data: dict[str, Any]) -> int:
         ragnar_update._write_status({"what": "ragnar", "request_at": request_at,
                                      "expected_commit": expected, "state": "failed",
                                      "worker_unit": unit_name,
-                                     "message": "Could not start the Red-aware update worker: " + str(exc),
+                                     "message": "Could not start the Ulfbehrt-aware update worker: " + str(exc),
                                      "steps": {}, "finished": round(time.time())})
         raise ValueError("Could not start the Ragnar update worker: " + str(exc)) from exc
     return _reply(True, request_at=request_at, expected_commit=expected)

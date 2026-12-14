@@ -12,6 +12,7 @@
     let ragnarPollRequest = null;
 
     const $ = id => document.getElementById(id);
+    const uiLabel = value => String(value ?? '').replace(/\bRed\b/g, 'Ulfbehrt');
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[c]));
@@ -530,19 +531,19 @@
                     ((data.firmware_blockers || []).length ? (data.firmware_blockers || []).join(' ') : 'Firmware readiness is not available; run Check for Updates again.'),
                  state: updateState('firmware', data.firmware || installed.firmware, latest.firmware)},
                 {key: 'ragnar', current: data.ragnar_commit, latest: data.ragnar_latest_commit,
-                 extra: data.ragnar_update_error || (data.ragnar_branch ? `Branch ${data.ragnar_branch} · Red patch readiness not assessed.` : 'Red patch readiness not assessed.'),
+                 extra: uiLabel(data.ragnar_update_error || (data.ragnar_branch ? `Branch ${data.ragnar_branch} · Ulfbehrt patch readiness not assessed.` : 'Ulfbehrt patch readiness not assessed.')),
                  state: ({current: 'Up to date', update: 'Update available', ahead: 'Installed revision is ahead'})[ragnarState] || 'Latest unavailable'}
             ];
             for (const card of cards) {
                 const stateNode = $(`red-heimdallr-settings-${card.key}-state`);
                 const versionNode = $(`red-heimdallr-settings-${card.key}-version`);
                 const noteNode = $(`red-heimdallr-settings-${card.key}-note`);
-                if (stateNode) stateNode.textContent = card.state;
+                if (stateNode) stateNode.textContent = uiLabel(card.state);
                 const short = value => value ? String(value).slice(0, 7) : 'not available';
                 if (versionNode) versionNode.textContent = `Installed: ${short(card.current)} · Latest checked: ${short(card.latest)}`;
-                if (noteNode) noteNode.textContent = card.extra;
+                if (noteNode) noteNode.textContent = uiLabel(card.extra);
             }
-            if (note) note.textContent = u.checked ? `Last release check: ${new Date(u.checked * 1000).toLocaleString()}${u.ok ? '' : ` · ${u.error || 'check failed'}`}` : 'No published update-check result is available yet.';
+            if (note) note.textContent = uiLabel(u.checked ? `Last release check: ${new Date(u.checked * 1000).toLocaleString()}${u.ok ? '' : ` · ${u.error || 'check failed'}`}` : 'No published update-check result is available yet.');
             await loadRagnarUpdatePreview(data);
         } catch (error) {
             if (note) note.textContent = error.message || 'Could not load update status.';
@@ -561,8 +562,8 @@
             const freshSaved = saved.what === 'ragnar' && Date.now() / 1000 - Number(saved.request_at || 0) < 86400;
             if (freshSaved && progress) {
                 progress.classList.remove('hidden');
-                const rows = Object.entries(saved.steps || {}).map(([name, row]) => `${row.state || 'waiting'} · ${name}: ${row.message || ''}`);
-                progress.textContent = [saved.message || 'Ragnar update status', ...rows].join('\n');
+                const rows = Object.entries(saved.steps || {}).map(([name, row]) => `${row.state || 'waiting'} · ${name}: ${uiLabel(row.message || '')}`);
+                progress.textContent = [uiLabel(saved.message || 'Ragnar update status'), ...rows].join('\n');
                 if (['queued', 'running'].includes(saved.state)) {
                     progress.dataset.running = '1';
                     button.disabled = true;
@@ -578,15 +579,15 @@
             if (ready) ready.textContent = available ? (plan.ok ? 'Update ready' : 'Update blocked') :
                 (settings.ragnar_update_state === 'current' ? 'Up to date' : 'No compatible update');
             if (note) {
-                if (available && plan.ok) note.textContent = `Branch ${plan.branch || 'main'} · Ragnar ${String(plan.current).slice(0, 7)} → ${String(plan.latest).slice(0, 7)} · Red patch ${plan.current_patch} → ${plan.target_patch}.`;
-                else if (available) note.textContent = (plan.blockers || ['Red patch readiness check did not pass.']).join(' ');
-                else note.textContent = (plan.blockers || ['No newer compatible Ragnar release is available.']).join(' ');
+                if (available && plan.ok) note.textContent = uiLabel(`Branch ${plan.branch || 'main'} · Ragnar ${String(plan.current).slice(0, 7)} → ${String(plan.latest).slice(0, 7)} · Ulfbehrt patch ${plan.current_patch} → ${plan.target_patch}.`);
+                else if (available) note.textContent = uiLabel((plan.blockers || ['Ulfbehrt patch readiness check did not pass.']).join(' '));
+                else note.textContent = uiLabel((plan.blockers || ['No newer compatible Ragnar release is available.']).join(' '));
             }
             if (progress && !progress.dataset.running && !progress.textContent) progress.classList.add('hidden');
         } catch (error) {
             button.classList.add('hidden');
             if (ready) ready.textContent = 'Readiness unavailable';
-            if (note) note.textContent = error.message || 'Could not check Red patch readiness.';
+            if (note) note.textContent = uiLabel(error.message || 'Could not check Ulfbehrt patch readiness.');
         }
     }
 
@@ -603,8 +604,8 @@
                     const data = await response.json();
                     const update = data.update || {};
                     if (update.what !== 'ragnar' || Number(update.request_at || 0) !== requestAt) continue;
-                    const rows = Object.entries(update.steps || {}).map(([name, row]) => `${row.state || 'waiting'} · ${name}: ${row.message || ''}`);
-                    progress.textContent = [update.message || 'Ragnar update is running…', ...rows].join('\n');
+                    const rows = Object.entries(update.steps || {}).map(([name, row]) => `${row.state || 'waiting'} · ${name}: ${uiLabel(row.message || '')}`);
+                    progress.textContent = [uiLabel(update.message || 'Ragnar update is running…'), ...rows].join('\n');
                     if (['done', 'nothing', 'failed', 'refused', 'rolled_back'].includes(update.state)) {
                         await loadSettingsStatus();
                         return;
@@ -634,7 +635,7 @@
             if (!previewResponse.ok || !payload.ok || !plan.ok) {
                 throw new Error((plan.blockers || [payload.error || 'Ragnar update preflight refused.']).join(' '));
             }
-            const warning = `Ragnar will be updated with the reviewed Red-compatible patch. The current patch will be removed, Ragnar will fast-forward to the checked revision, the matching Red patch will be applied, and Ragnar will restart. A health check runs afterward; the updater attempts to restore the previous revision and patch if anything fails.\n\nRagnar: ${String(plan.current).slice(0, 7)} → ${String(plan.latest).slice(0, 7)}\nRed patch: ${plan.current_patch} → ${plan.target_patch}\nBranch: ${plan.branch}\n\nStart this Ragnar update?`;
+            const warning = uiLabel(`Ragnar will be updated with the reviewed Ulfbehrt-compatible patch. The current patch will be removed, Ragnar will fast-forward to the checked revision, the matching Ulfbehrt patch will be applied, and Ragnar will restart. A health check runs afterward; the updater attempts to restore the previous revision and patch if anything fails.\n\nRagnar: ${String(plan.current).slice(0, 7)} → ${String(plan.latest).slice(0, 7)}\nUlfbehrt patch: ${plan.current_patch} → ${plan.target_patch}\nBranch: ${plan.branch}\n\nStart this Ragnar update?`);
             if (!window.confirm(warning)) { progress.classList.add('hidden'); return; }
             const startResponse = await fetch('/api/ulfberht/heimdallr/settings/ragnar-start', {
                 method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -645,7 +646,7 @@
             progress.dataset.running = '1';
             await followRagnarUpdate(Number(started.request_at), progress);
         } catch (error) {
-            progress.textContent = error.message || 'Ragnar update did not start.';
+            progress.textContent = uiLabel(error.message || 'Ragnar update did not start.');
         } finally {
             delete progress.dataset.running;
             button.disabled = false;

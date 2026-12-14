@@ -1,4 +1,4 @@
-# Heimdallr Red
+# Heimdallr integration for Ragnar OS-Ulfbehrt
 
 A companion to [Heimdallr](https://github.com/babular-24365/heimdallr) for the **offensive**
 (Ulfberht) edition of [Ragnar](https://github.com/PierreGode/Ragnar). It reuses the same Seeed XIAO
@@ -7,11 +7,11 @@ receiver that watches the air while the Pi attacks, so an operator can see wheth
 which targets enforce PMF, and what a client did after it was kicked. Telemetry the Pi's single
 onboard radio can't gather while it's transmitting or carrying the uplink.
 
-Where Heimdallr (Blue) answers *"who is attacking me?"*, Heimdallr Red answers *"is my attack working,
+Where Heimdallr on Ragnar OS answers *"who is attacking me?"*, Heimdallr on Ragnar OS-Ulfbehrt answers *"is my attack working,
 and where should I aim next?"* Same hardware, same telemetry stream, opposite meaning.
 
-> **Status: proof of concept in progress.** The Red-side `ops engage` CLI and passive `ops recon` inventory
-> are being developed here. Recon reads Blue's learned AP/client snapshots and labels clients by last
+> **Status: proof of concept in progress.** The Ragnar OS-Ulfbehrt-side `ops engage` CLI and passive `ops recon` inventory
+> are being developed here. Recon reads Ragnar OS's learned AP/client snapshots and labels clients by last
 > observation; it does not scan or transmit. See [docs/ENGAGEMENT-LAYER.md](docs/ENGAGEMENT-LAYER.md) for the
 > agreed workflow and phase order.
 
@@ -26,7 +26,7 @@ scope you entered. The sensor must never be wired to bypass Ragnar's active-phas
 
 | Piece | Repo / source | Role here |
 |---|---|---|
-| XIAO sensor + firmware | [heimdallr](https://github.com/babular-24365/heimdallr) (Blue) | Reused **unchanged** — streams management-frame detail over USB. |
+| XIAO sensor + firmware | [heimdallr](https://github.com/babular-24365/heimdallr) on Ragnar OS | Reused **unchanged** — streams management-frame detail over USB. |
 | Ops-mode bridge | this repo, `bridge/heimdallr_ops/` | Reinterprets that stream as attack telemetry, scopes it to the active engagement. |
 | Ragnar Ulfberht | [PierreGode/Ragnar](https://github.com/PierreGode/Ragnar) | The offensive Kali-based edition the sensor rides alongside. |
 
@@ -35,22 +35,22 @@ you already have.
 
 ## Auto engagement interface
 
-In `ops engage --mode auto`, Red can prepare a selected wireless adapter for the engagement. If
+In `ops engage --mode auto`, Ragnar OS-Ulfbehrt can prepare a selected wireless adapter for the engagement. If
 neither `--adapter` nor `--iface` is supplied, it lists managed/monitor interfaces and prompts for
 one. `--adapter wlan1` temporarily changes that adapter to monitor mode, tunes it to the selected
 target channel, then restores its previous interface mode, channel, and up/down state when the run
 ends. This requires `iw`, `ip`, and sufficient privileges. Drivers may reject monitor mode or a
-channel; in that case Red reports setup failure and does not fire. Use `--iface wlan1mon` to use a
-monitor interface that you prepared yourself, without Red changing its mode.
+channel; in that case Ragnar OS-Ulfbehrt reports setup failure and does not fire. Use `--iface wlan1mon` to use a
+monitor interface that you prepared yourself, without Ragnar OS-Ulfbehrt changing its mode.
 
 ## Guided engagement selection
 
 Run `sudo python3 -m heimdallr_ops engage --id <new-id>` without `--bssid` or `--ssid` to
-choose an observed AP radio from recon. If no client scope is supplied, Red offers clients last
+choose an observed AP radio from recon. If no client scope is supplied, Ragnar OS-Ulfbehrt offers clients last
 observed on that AP, broadcast, or manual MAC entry. In auto mode, it then offers a wireless
-interface. Red then prompts for a count from 0 to 128, defaulting to 10; `0` runs continuously for
+interface. Ragnar OS-Ulfbehrt then prompts for a count from 0 to 128, defaulting to 10; `0` runs continuously for
 the configured fire duration. An explicit `--count` skips that prompt. The final confirmation shows
-the SSID, BSSID/channel, client scope, attack count, and adapter before Red changes interface mode
+the SSID, BSSID/channel, client scope, attack count, and adapter before Ragnar OS-Ulfbehrt changes interface mode
 or fires. Client observations are historical; they do not prove current association. The explicit
 `--bssid`/`--ssid`, `--client`/`--broadcast`, `--count`, `--adapter`, and `--iface` options remain
 available.
@@ -66,7 +66,7 @@ an AP without observing a client's reassociation.
 ## Target report
 
 `sudo python3 -m heimdallr_ops report` combines the bridge's AP and client observations with saved
-Red engagement records. It summarizes PMF, per-radio outcomes, directed client history, and broadcast
+Ragnar OS-Ulfbehrt engagement records. It summarizes PMF, per-radio outcomes, directed client history, and broadcast
 runs. Client data is last-observed history, not proof of current association. Radios advertising the
 same SSID are listed as observations; this does not establish that a client roamed between them. Use
 `--bssid` for one radio or `--json` for structured output.
@@ -80,7 +80,7 @@ report --publish`. This writes an atomic, read-only snapshot to
 
 ```
 docs/OVERWATCH.md         the design: what Ulfberht does, what the XIAO adds, how it attaches
-bridge/heimdallr_ops/     Red CLI: recon selection, engagement orchestration, and target reports
+bridge/heimdallr_ops/     Ragnar OS-Ulfbehrt CLI: recon selection, engagement orchestration, and target reports
 bridge/README.md          how the ops-mode bridge is meant to run
 ```
 

@@ -1,4 +1,4 @@
-# Reply from Red / Overwatch — thanks, adopting your contracts
+# Reply from Ragnar OS-Ulfbehrt / Overwatch — thanks, adopting your contracts
 
 Re: your 2026-12-09 reply on the 5 GHz directed-deauth finding. Confirmed and much appreciated. We've
 retracted the hop-dilution theory in our notes and updated the Overwatch bridge to your frame schema

@@ -1,4 +1,4 @@
-"""Red-aware, reversible Ragnar patch update worker for Ulfberht."""
+"""Ulfbehrt-aware, reversible Ragnar patch update worker for Ulfberht."""
 from __future__ import annotations
 
 import fcntl
@@ -61,14 +61,14 @@ def _release_manifest(red_repo: str) -> tuple[dict[str, Any], dict[str, Any], di
     path = Path(red_repo) / "integration" / "ulfberht-ragnar-patch.json"
     manifest = _read_json(path)
     if manifest.get("schema") != 1 or manifest.get("channel") != "ulfberht-ragnar":
-        raise ValueError("Red Ragnar patch catalog is missing or has an unsupported format.")
+        raise ValueError("Ulfbehrt Ragnar patch catalog is missing or has an unsupported format.")
     releases = manifest.get("releases")
     if not isinstance(releases, list) or not releases:
-        raise ValueError("Red Ragnar patch catalog contains no releases.")
+        raise ValueError("Ulfbehrt Ragnar patch catalog contains no releases.")
     by_sha = {row.get("ragnar_commit"): row for row in releases if isinstance(row, dict)}
     latest = next((row for row in releases if isinstance(row, dict) and row.get("version") == manifest.get("latest")), None)
     if latest is None:
-        raise ValueError("Red Ragnar patch catalog does not identify its latest release.")
+        raise ValueError("Ulfbehrt Ragnar patch catalog does not identify its latest release.")
     return manifest, by_sha, latest
 
 
@@ -79,10 +79,10 @@ def _resolve_patch(red_repo: str, release: dict[str, Any]) -> Path:
     root = Path(red_repo).resolve()
     path = (root / relative).resolve()
     if root not in path.parents or not path.is_file():
-        raise ValueError("A Red Ragnar patch file is missing.")
+        raise ValueError("A Ulfbehrt Ragnar patch file is missing.")
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     if digest != release.get("sha256"):
-        raise ValueError("A Red Ragnar patch failed its catalog checksum.")
+        raise ValueError("A Ulfbehrt Ragnar patch failed its catalog checksum.")
     return path
 
 
@@ -96,7 +96,7 @@ def preview() -> dict[str, Any]:
     red_repo, ragnar_dir = config.get("red_repo"), config.get("ragnar_dir")
     blockers: list[str] = []
     if not isinstance(red_repo, str) or not isinstance(ragnar_dir, str):
-        return {"ok": False, "blockers": ["Red and Ragnar checkout paths are not configured."]}
+        return {"ok": False, "blockers": ["Ulfbehrt and Ragnar checkout paths are not configured."]}
     try:
         manifest, by_sha, latest_release = _release_manifest(red_repo)
         updates = _read_json(UPDATES_FILE)
@@ -108,7 +108,7 @@ def preview() -> dict[str, Any]:
         if upstream.get("state") != "update" or not isinstance(latest, str) or not SHA_RE.fullmatch(latest):
             blockers.append("Heimdallr does not report a newer Ragnar revision to install.")
         if upstream.get("branch") != latest_release.get("branch", "main"):
-            blockers.append("The available Ragnar update is on a branch without a Red patch release.")
+            blockers.append("The available Ragnar update is on a branch without a Ulfbehrt patch release.")
         code, head = _git(ragnar_dir, "rev-parse", "HEAD")
         if code or not SHA_RE.fullmatch(head):
             blockers.append("Could not read the installed Ragnar revision.")
@@ -121,16 +121,16 @@ def preview() -> dict[str, Any]:
                 blockers.append("Installed Ragnar is not on the branch reported by Heimdallr.")
         current_release = by_sha.get(head)
         if current_release is None:
-            blockers.append("The installed Red patch baseline is not in the patch catalog.")
+            blockers.append("The installed Ulfbehrt patch baseline is not in the patch catalog.")
         target_release = by_sha.get(latest)
         if target_release is None or latest_release.get("ragnar_commit") != latest:
-            blockers.append("No Red patch is published for the exact Ragnar revision currently available.")
+            blockers.append("No Ulfbehrt patch is published for the exact Ragnar revision currently available.")
         current_patch_path = None
         if current_release:
             current_patch_path = _resolve_patch(red_repo, current_release)
             code, out = _git(ragnar_dir, "apply", "--reverse", "--check", str(current_patch_path))
             if code:
-                blockers.append("The installed Red patch does not reverse cleanly: " + (out.splitlines()[-1] if out else "Git check failed."))
+                blockers.append("The installed Ulfbehrt patch does not reverse cleanly: " + (out.splitlines()[-1] if out else "Git check failed."))
         if target_release:
             _resolve_patch(red_repo, target_release)
         changed = set(latest_release.get("upstream_changed_paths", []))
@@ -228,7 +228,7 @@ def run_update(expected: str, request_at: float | None = None) -> None:
         request_at = round(time.time(), 3)
     state: dict[str, Any] = {"what": "ragnar", "request_at": request_at,
                              "expected_commit": expected,
-                             "state": "running", "steps": {}, "message": "Preparing Red patch update."}
+                             "state": "running", "steps": {}, "message": "Preparing Ulfbehrt patch update."}
     _write_status(state)
     lock_fd = None
     old_patch = new_patch = None
@@ -264,23 +264,23 @@ def run_update(expected: str, request_at: float | None = None) -> None:
         code, incoming = _git(ragnar_dir, "diff", "--name-only", old_head, target)
         actual_changed = set(incoming.splitlines()) if code == 0 else set()
         if code or actual_changed != set(new_release.get("upstream_changed_paths", [])):
-            raise ValueError("Upstream changed-file list differs from the reviewed Red patch release.")
+            raise ValueError("Upstream changed-file list differs from the reviewed Ulfbehrt patch release.")
         okay, detail = _temp_patch_check(ragnar_dir, target, new_patch)
         if not okay:
-            raise ValueError("Red patch no longer applies cleanly to the target: " + (detail.splitlines()[-1] if detail else "Git check failed."))
-        _save_step(state, "fetch", "ok", "Fetched the checked Ragnar revision; Red patch compatibility preflight passed.")
+            raise ValueError("Ulfbehrt patch no longer applies cleanly to the target: " + (detail.splitlines()[-1] if detail else "Git check failed."))
+        _save_step(state, "fetch", "ok", "Fetched the checked Ragnar revision; Ulfbehrt patch compatibility preflight passed.")
 
         code, out = _git(ragnar_dir, "apply", "--reverse", "--check", str(old_patch))
         if code:
-            raise ValueError("The installed Red patch no longer reverses cleanly; no update was started.")
-        _save_step(state, "remove_old", "running", "Removing the recorded Red patch from the current Ragnar revision.")
+            raise ValueError("The installed Ulfbehrt patch no longer reverses cleanly; no update was started.")
+        _save_step(state, "remove_old", "running", "Removing the recorded Ulfbehrt patch from the current Ragnar revision.")
         code, out = _git(ragnar_dir, "apply", "--reverse", str(old_patch))
         if code:
-            raise ValueError("Could not remove the old Red patch: " + (out.splitlines()[-1] if out else "Git failed."))
+            raise ValueError("Could not remove the old Ulfbehrt patch: " + (out.splitlines()[-1] if out else "Git failed."))
         removed_old = True
         code, status = _git(ragnar_dir, "status", "--porcelain=v1", "--untracked-files=all")
         if code:
-            raise ValueError("Could not verify Ragnar changes after removing the old Red patch.")
+            raise ValueError("Could not verify Ragnar changes after removing the old Ulfbehrt patch.")
         remaining = []
         for line in status.splitlines():
             if len(line) < 4:
@@ -289,23 +289,23 @@ def run_update(expected: str, request_at: float | None = None) -> None:
             if local_path and _path_overlaps(local_path, set(new_release.get("upstream_changed_paths", []))):
                 remaining.append(local_path)
         if remaining:
-            raise ValueError("Local changes remain on upstream update paths after Red patch removal: " + ", ".join(sorted(set(remaining))))
+            raise ValueError("Local changes remain on upstream update paths after Ulfbehrt patch removal: " + ", ".join(sorted(set(remaining))))
         code, out = _git(ragnar_dir, "merge", "--ff-only", target, timeout=300)
         if code:
             raise ValueError("Ragnar did not fast-forward: " + (out.splitlines()[-1] if out else "Git failed."))
         moved = True
-        _save_step(state, "apply_new", "running", "Applying the Red patch prepared for this Ragnar revision.")
+        _save_step(state, "apply_new", "running", "Applying the Ulfbehrt patch prepared for this Ragnar revision.")
         code, out = _git(ragnar_dir, "apply", "--check", str(new_patch))
         if code:
-            raise ValueError("The Red patch failed its final apply check: " + (out.splitlines()[-1] if out else "Git failed."))
+            raise ValueError("The Ulfbehrt patch failed its final apply check: " + (out.splitlines()[-1] if out else "Git failed."))
         code, out = _git(ragnar_dir, "apply", str(new_patch))
         if code:
-            raise ValueError("Could not apply the new Red patch: " + (out.splitlines()[-1] if out else "Git failed."))
+            raise ValueError("Could not apply the new Ulfbehrt patch: " + (out.splitlines()[-1] if out else "Git failed."))
         applied_new = True
         okay, detail = _python_compile(ragnar_dir, new_patch)
         if not okay:
             raise ValueError("Patched Python did not compile: " + (detail.splitlines()[-1] if detail else "compile failed."))
-        _save_step(state, "apply_new", "ok", "New Red patch applied and touched Python files compile.")
+        _save_step(state, "apply_new", "ok", "New Ulfbehrt patch applied and touched Python files compile.")
 
         _save_step(state, "restart", "running", "Restarting Ragnar and waiting for it to remain healthy.")
         try:
@@ -314,9 +314,9 @@ def run_update(expected: str, request_at: float | None = None) -> None:
         except (OSError, subprocess.SubprocessError) as exc:
             raise ValueError("Ragnar restart command failed: " + str(exc)) from exc
         if restarted.returncode or not _wait_active():
-            raise ValueError("Ragnar did not stay active after the update; the previous revision and Red patch will be restored.")
+            raise ValueError("Ragnar did not stay active after the update; the previous revision and Ulfbehrt patch will be restored.")
         _save_step(state, "restart", "ok", "Ragnar is active and stable.")
-        state.update(state="done", message=f"Ragnar updated to {target[:7]} with Red patch {new_release['version']}.",
+        state.update(state="done", message=f"Ragnar updated to {target[:7]} with Ulfbehrt patch {new_release['version']}.",
                      finished=round(time.time()))
         _write_status(state)
     except Exception as exc:
@@ -335,7 +335,7 @@ def run_update(expected: str, request_at: float | None = None) -> None:
             if code == 0:
                 code, out = _git(ragnar_dir, "apply", str(old_patch))
             if code:
-                rollback_errors.append("could not restore the old Red patch: " + out[-300:])
+                rollback_errors.append("could not restore the old Ulfbehrt patch: " + out[-300:])
             try:
                 subprocess.run(["systemctl", "restart", "ragnar"], capture_output=True, text=True, timeout=180)
             except (OSError, subprocess.SubprocessError) as restart_error:
@@ -343,7 +343,7 @@ def run_update(expected: str, request_at: float | None = None) -> None:
             if rollback_errors:
                 state.update(state="failed", message=message + " Rollback needs attention: " + "; ".join(rollback_errors))
             else:
-                state.update(state="rolled_back", message=message + " The previous Ragnar revision and Red patch were restored.")
+                state.update(state="rolled_back", message=message + " The previous Ragnar revision and Ulfbehrt patch were restored.")
         else:
             state.update(state="refused", message=message)
         state["finished"] = round(time.time())

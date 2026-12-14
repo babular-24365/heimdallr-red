@@ -1,4 +1,4 @@
-# Request to Blue — focus-scoped handshake detection (so Overwatch can confirm "landed")
+# Request to Ragnar OS — focus-scoped handshake detection (so Overwatch can confirm "landed")
 
 Follow-up to RED-TO-BLUE.md. The focus-request contract (0.20.0) is wired on our side and **the whole
 Overwatch loop now runs end-to-end on hardware** — focus pin → our ACM deauth → on-channel reconnect →
@@ -16,7 +16,7 @@ if not self.own.is_trusted(bssid):
     return out                      # other people's networks: not ours to judge
 ```
 
-That's exactly right for Blue as a **defensive** tool — you protect *your* devices from deauth-and-capture
+That's exactly right for Ragnar OS as a **defensive** tool — you protect *your* devices from deauth-and-capture
 and don't judge strangers' networks. But an Overwatch **target is by definition never the operator's own
 network**, so `handshake_harvest` can never fire for it, and "landed" is undetectable.
 
@@ -50,9 +50,9 @@ Suggested seam: `HandshakeWatch` gets told the active focus BSSID (a setter the 
 small callback), and line 136 becomes `if not (self.own.is_trusted(bssid) or self._focus_bssid ==
 bssid):`. Minimal and self-contained.
 
-## Why this belongs in Blue (mechanism), not Red (policy)
+## Why this belongs in Ragnar OS (mechanism), not Ragnar OS-Ulfbehrt (policy)
 
-It's generic. A Blue-only user who focuses on a *suspect neighbor AP* to watch for a deauth-and-capture
+It's generic. A Ragnar OS-only user who focuses on a *suspect neighbor AP* to watch for a deauth-and-capture
 against someone they care about gets the same benefit. "Focus means: watch this AP fully, handshakes
 included" is a clean, defensible mechanism that keeps both repos standalone — which is our standing rule.
 We'd rather this live in your focus handler than as trust-poking on our side.

@@ -14,17 +14,17 @@ Same hardware, same telemetry, opposite meaning.
 threat→telemetry relabel + classification, engagement scope + sidecar, landed/PMF-held verdict; 13
 tests; Ulfberht Heimdallr tab under Ragnar Mesh). Phase 5 (contextual workflow/report hooks) and 6
 (playbook action) remain. This documents the design decisions
-and the real Ulfberht code surfaces it attaches to, the way the Blue repo's `docs/DESIGN.md` does for
+and the real Ulfberht code surfaces it attaches to, the way the Ragnar OS repo's `docs/DESIGN.md` does for
 the defensive side. The sensing role needs **no firmware change** — relevant while the firmware reflash
 is parked.
 
-**Integration contract (2026-12-09, agreed with Blue — see docs/RED-TO-BLUE.md).** The verdict is
-sourced from Blue's **findings log**, not raw frames: `handshake_harvest` on the target = *landed*;
-`deauth_flood` without harvest = *PMF held (no-op)*; no flood in the window = *no-signal*. Blue 0.19.0's
+**Integration contract (2026-12-09, agreed with Ragnar OS — see docs/RED-TO-BLUE.md).** The verdict is
+sourced from Ragnar OS's **findings log**, not raw frames: `handshake_harvest` on the target = *landed*;
+`deauth_flood` without harvest = *PMF held (no-op)*; no flood in the window = *no-signal*. Ragnar OS 0.19.0's
 **end-of-flood summary** finding (`"ended": true`, with `frames`/`duration_s`/`peak`/`started`) is the
 authoritative true flood size (lands ~30–60 s after the attack ends); `OverwatchSummary`'s frame-summed
-`count` is the live running figure before it. Sensor pinning will use a **focus-request file** Blue
-polls (fields: `engagement_id`, `channel`, `secs`, optional `bssid`, plus a release) — and Blue tags
+`count` is the live running figure before it. Sensor pinning will use a **focus-request file** Ragnar OS
+polls (fields: `engagement_id`, `channel`, `secs`, optional `bssid`, plus a release) — and Ragnar OS tags
 findings with `engagement_id` so Overwatch correlates by id, not time. **20 MHz caveat:** on wide 5 GHz
 channels the client side may be unheard, so a no-reaction result there is labelled "no reaction observed
 (sensor is 20 MHz)", not a confident "PMF held". The raw `df` stream (`sub`/`ch`/`prot`/`count`) still
@@ -82,7 +82,7 @@ PR #971 (edition introduction), PR #1028 (stable uplink).
 ### The onboard radio and the uplink are the same chip (PR #1028)
 - Ulfberht can do monitor mode + frame injection on the **onboard** Pi radio via Nexmon, no USB
   adapter (chipset-dependent; monitor/injection restored for the Pi 5 in Kali 2025.3).
-- PR #1028 ("keep a stable uplink IP on the Red-Team edition") documents the catch: **monitor mode,
+- PR #1028 ("keep a stable uplink IP on the Ulfbehrt edition") documents the catch: **monitor mode,
   `macchanger`, `airmon-ng` and Nexmon all change the interface MAC**, and because NetworkManager's
   uplink used `cloned-mac-address=preserve`, the managed uplink inherited the changed MAC and the
   router handed out a **new DHCP lease** — IP churn on both Wi-Fi and Ethernet. The fix pins the
@@ -107,10 +107,10 @@ proposal fills.
 
 ## 2. The idea
 
-Run the existing Heimdallr XIAO on the Ulfberht Pi as a dedicated **passive overwatch radio**. It
+Run the existing Heimdallr XIAO on the Ragnar OS-Ulfbehrt Pi as a dedicated **passive overwatch radio**. It
 listens on 2.4/5 GHz and reports every management frame with full detail over USB — sender, BSSID,
 reason code, RSSI, channel, sequence number, PMF status — exactly as it does on the defensive side
-(see the Blue repo's `docs/DESIGN.md`). A new **ops mode** in the bridge reinterprets that stream as
+(see the Ragnar OS repo's `docs/DESIGN.md`). A new **ops mode** in the bridge reinterprets that stream as
 **attack telemetry**, scopes it to the engagement in progress, and surfaces it where the operator is
 already looking.
 
@@ -174,7 +174,7 @@ Two sinks, both reusing existing Ulfberht storage conventions rather than invent
   rolled into the report. This piggybacks on `data/engagements/<id>.json`'s directory and lifecycle.
 
 ### 4.4 UI surface
-- The home for Red's Heimdallr integration is a dedicated **Heimdallr tab under Ragnar Mesh**.
+- The home for Ragnar OS-Ulfbehrt's Heimdallr integration is a dedicated **Heimdallr tab under Ragnar Mesh**.
   It owns sensor/bridge status, passive AP and client recon, and the standalone target report.
 - Other sections link into that home and surface only the context needed there. Engagements can
   select an observed AP/client and show live Overwatch status for the active run; the engagement
@@ -224,7 +224,7 @@ remaining choice is what the onboard Pi radio does:
 
 Either way, keep the XIAO's role passive and off the attack/uplink chips. The sensor should also be
 on a USB port the Ragnar wardriving monitor won't grab (the `serial_claims` port-ownership question
-in the Blue repo's `docs/DESIGN.md` §1 applies here too).
+in the Ragnar OS repo's `docs/DESIGN.md` §1 applies here too).
 
 ---
 
@@ -265,7 +265,7 @@ in the Blue repo's `docs/DESIGN.md` §1 applies here too).
   catch target reactions, since much of the point is seeing roams the onboard radio misses.
 - **Report hook vs standalone.** Ship Overwatch as a standalone live panel first, or go straight for
   the report section? (Recommend: panel first, report second.)
-- **Licence.** Same stance as the Blue repo's `docs/DESIGN.md` — keep Heimdallr independent, don't
+- **Licence.** Same stance as the Ragnar OS repo's `docs/DESIGN.md` — keep Heimdallr independent, don't
   copy Ragnar/Ulfberht source into this repo; anything contributed upstream falls under Ragnar's
   dual licence.
 
@@ -273,7 +273,7 @@ in the Blue repo's `docs/DESIGN.md` §1 applies here too).
 
 ## 10. Phased plan
 
-1. **Smoke test.** Run the existing bridge on the Ulfberht Pi; confirm the sensor enumerates and the
+1. **Smoke test.** Run the existing bridge on the Ragnar OS-Ulfbehrt Pi; confirm the sensor enumerates and the
    stream is clean on the Kali base (option 3 path, throwaway).
 2. ✅ **Ops mode (built, v0.1.0).** `edition.py` detects the edition; `ops_mode.classify` / `to_telemetry`
    relabel a frame about the target as *attack* vs *reaction* vs *collateral*. Verified against

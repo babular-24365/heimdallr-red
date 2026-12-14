@@ -110,7 +110,7 @@ runner accepts only JSON operations for interface listing, preview, and the boun
 does not accept shell commands or arbitrary paths. It validates that the BSSID/channel are in the
 current bridge AP inventory, accepts only an available managed/monitor interface, caps the finite
 count at 128, bounds dwell to 5–180 seconds, and serializes runs with a lock. It writes records to the
-Red checkout's engagement directory and republishes Target Intel after a completed run.
+Ragnar OS-Ulfbehrt checkout's engagement directory and republishes Target Intel after a completed run.
 The confirmation shows when the AP and selected client were last observed, with an advisory warning
 for observations older than five minutes; freshness never blocks an explicit operator choice and
 does not establish current client association.
@@ -119,7 +119,7 @@ The Recon handoff advances to Target Intel; the Target Intel handoff advances to
 renderer normalizes the object records returned by `/api/edition` and uses each record's binary name
 when building a Playbook.
 
-After pulling the Red repository on the Ulfberht Pi, install the markup and browser script with:
+After pulling the Heimdallr integration repository on the Ragnar OS-Ulfbehrt Pi, install the markup and browser script with:
 
 ```bash
 cd ~/heimdallr-red

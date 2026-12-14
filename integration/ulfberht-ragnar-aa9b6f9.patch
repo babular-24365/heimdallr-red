@@ -137,7 +137,7 @@ index 00000000..72f89062
 +
 +
 +def target_intel_snapshot():
-+    """Read Red's published report without duplicating its aggregation logic."""
++    """Read Ulfbehrt's published report without duplicating its aggregation logic."""
 +    report = _read_json(TARGET_INTEL_PATH)
 +    if not isinstance(report, dict) or report.get("schema_version") != 1:
 +        return {"available": False, "targets": [], "generated_at": None}
@@ -384,7 +384,7 @@ index 692096b3..d9fd88ad 100644
 +                        <div><h3 class="text-lg font-semibold">Settings</h3><p class="text-xs text-gray-400 mt-1">Check Heimdallr, sensor firmware, and Ragnar update status for this Ulfberht installation.</p></div>
 +                        <div class="flex flex-wrap items-center gap-3"><label class="flex items-center gap-2 text-xs text-gray-300"><input id="red-heimdallr-settings-auto" type="checkbox" class="accent-blue-500">Check for updates automatically</label><button id="red-heimdallr-settings-check" type="button" class="bg-blue-700 hover:bg-blue-600 text-white px-3 py-2 rounded-lg text-xs">Check for Updates</button></div>
 +                    </div>
-+                    <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4 text-sm text-gray-300">Release checks do not install anything. Sensor firmware and Ragnar updates have separate readiness checks and require explicit confirmation. Ragnar updates remove the recorded Red patch, fast-forward the reviewed Ragnar revision, reapply its matching Red patch, and restart the service with rollback on failure.</div>
++                    <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4 text-sm text-gray-300">Release checks do not install anything. Sensor firmware and Ragnar updates have separate readiness checks and require explicit confirmation. Ragnar updates remove the recorded Ulfbehrt patch, fast-forward the reviewed Ragnar revision, reapply its matching Ulfbehrt patch, and restart the service with rollback on failure.</div>
 +                    <div class="grid lg:grid-cols-3 gap-4">
 +                        <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Heimdallr software</h4><span id="red-heimdallr-settings-software-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">Bridge and Ulfberht integration</p><div id="red-heimdallr-settings-software-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-software-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p></article>
 +                        <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Sensor firmware</h4><span id="red-heimdallr-settings-firmware-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">XIAO sensor</p><div id="red-heimdallr-settings-firmware-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-firmware-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p><button id="red-heimdallr-settings-firmware-install" type="button" class="hidden bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-3">Review firmware update…</button><pre id="red-heimdallr-settings-firmware-progress" class="hidden whitespace-pre-wrap rounded bg-slate-950 p-3 mt-3 text-xs text-gray-300" aria-live="polite"></pre></article>
@@ -470,16 +470,16 @@ index 692096b3..d9fd88ad 100644
 -
 -
 +    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261211-red-target-intel"></script>
-+                    <script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v9"></script>
++                    <script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v10"></script>
  <script>
  // UPS Lite telemetry, written by ups_api.py to /battery.json. The card stays
  // hidden unless that service is running, so boards without a UPS show nothing.
 diff --git a/web/scripts/heimdallr_actions.js b/web/scripts/heimdallr_actions.js
 new file mode 100644
-index 00000000..57ac77f6
+index 00000000..7194cbea
 --- /dev/null
 +++ b/web/scripts/heimdallr_actions.js
-@@ -0,0 +1,827 @@
+@@ -0,0 +1,828 @@
 +// Heimdallr Actions + Arsenal-backed sequence authoring for Ulfberht.
 +// Loaded after heimdallr_ulfberht.js and ragnar_modern.js.
 +(() => {
@@ -494,6 +494,7 @@ index 00000000..57ac77f6
 +    let ragnarPollRequest = null;
 +
 +    const $ = id => document.getElementById(id);
++    const uiLabel = value => String(value ?? '').replace(/\bRed\b/g, 'Ulfbehrt');
 +    const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
 +        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 +    }[c]));
@@ -1012,19 +1013,19 @@ index 00000000..57ac77f6
 +                    ((data.firmware_blockers || []).length ? (data.firmware_blockers || []).join(' ') : 'Firmware readiness is not available; run Check for Updates again.'),
 +                 state: updateState('firmware', data.firmware || installed.firmware, latest.firmware)},
 +                {key: 'ragnar', current: data.ragnar_commit, latest: data.ragnar_latest_commit,
-+                 extra: data.ragnar_update_error || (data.ragnar_branch ? `Branch ${data.ragnar_branch} · Red patch readiness not assessed.` : 'Red patch readiness not assessed.'),
++                 extra: uiLabel(data.ragnar_update_error || (data.ragnar_branch ? `Branch ${data.ragnar_branch} · Ulfbehrt patch readiness not assessed.` : 'Ulfbehrt patch readiness not assessed.')),
 +                 state: ({current: 'Up to date', update: 'Update available', ahead: 'Installed revision is ahead'})[ragnarState] || 'Latest unavailable'}
 +            ];
 +            for (const card of cards) {
 +                const stateNode = $(`red-heimdallr-settings-${card.key}-state`);
 +                const versionNode = $(`red-heimdallr-settings-${card.key}-version`);
 +                const noteNode = $(`red-heimdallr-settings-${card.key}-note`);
-+                if (stateNode) stateNode.textContent = card.state;
++                if (stateNode) stateNode.textContent = uiLabel(card.state);
 +                const short = value => value ? String(value).slice(0, 7) : 'not available';
 +                if (versionNode) versionNode.textContent = `Installed: ${short(card.current)} · Latest checked: ${short(card.latest)}`;
-+                if (noteNode) noteNode.textContent = card.extra;
++                if (noteNode) noteNode.textContent = uiLabel(card.extra);
 +            }
-+            if (note) note.textContent = u.checked ? `Last release check: ${new Date(u.checked * 1000).toLocaleString()}${u.ok ? '' : ` · ${u.error || 'check failed'}`}` : 'No published update-check result is available yet.';
++            if (note) note.textContent = uiLabel(u.checked ? `Last release check: ${new Date(u.checked * 1000).toLocaleString()}${u.ok ? '' : ` · ${u.error || 'check failed'}`}` : 'No published update-check result is available yet.');
 +            await loadRagnarUpdatePreview(data);
 +        } catch (error) {
 +            if (note) note.textContent = error.message || 'Could not load update status.';
@@ -1043,8 +1044,8 @@ index 00000000..57ac77f6
 +            const freshSaved = saved.what === 'ragnar' && Date.now() / 1000 - Number(saved.request_at || 0) < 86400;
 +            if (freshSaved && progress) {
 +                progress.classList.remove('hidden');
-+                const rows = Object.entries(saved.steps || {}).map(([name, row]) => `${row.state || 'waiting'} · ${name}: ${row.message || ''}`);
-+                progress.textContent = [saved.message || 'Ragnar update status', ...rows].join('\n');
++                const rows = Object.entries(saved.steps || {}).map(([name, row]) => `${row.state || 'waiting'} · ${name}: ${uiLabel(row.message || '')}`);
++                progress.textContent = [uiLabel(saved.message || 'Ragnar update status'), ...rows].join('\n');
 +                if (['queued', 'running'].includes(saved.state)) {
 +                    progress.dataset.running = '1';
 +                    button.disabled = true;
@@ -1060,15 +1061,15 @@ index 00000000..57ac77f6
 +            if (ready) ready.textContent = available ? (plan.ok ? 'Update ready' : 'Update blocked') :
 +                (settings.ragnar_update_state === 'current' ? 'Up to date' : 'No compatible update');
 +            if (note) {
-+                if (available && plan.ok) note.textContent = `Branch ${plan.branch || 'main'} · Ragnar ${String(plan.current).slice(0, 7)} → ${String(plan.latest).slice(0, 7)} · Red patch ${plan.current_patch} → ${plan.target_patch}.`;
-+                else if (available) note.textContent = (plan.blockers || ['Red patch readiness check did not pass.']).join(' ');
-+                else note.textContent = (plan.blockers || ['No newer compatible Ragnar release is available.']).join(' ');
++                if (available && plan.ok) note.textContent = uiLabel(`Branch ${plan.branch || 'main'} · Ragnar ${String(plan.current).slice(0, 7)} → ${String(plan.latest).slice(0, 7)} · Ulfbehrt patch ${plan.current_patch} → ${plan.target_patch}.`);
++                else if (available) note.textContent = uiLabel((plan.blockers || ['Ulfbehrt patch readiness check did not pass.']).join(' '));
++                else note.textContent = uiLabel((plan.blockers || ['No newer compatible Ragnar release is available.']).join(' '));
 +            }
 +            if (progress && !progress.dataset.running && !progress.textContent) progress.classList.add('hidden');
 +        } catch (error) {
 +            button.classList.add('hidden');
 +            if (ready) ready.textContent = 'Readiness unavailable';
-+            if (note) note.textContent = error.message || 'Could not check Red patch readiness.';
++            if (note) note.textContent = uiLabel(error.message || 'Could not check Ulfbehrt patch readiness.');
 +        }
 +    }
 +
@@ -1085,8 +1086,8 @@ index 00000000..57ac77f6
 +                    const data = await response.json();
 +                    const update = data.update || {};
 +                    if (update.what !== 'ragnar' || Number(update.request_at || 0) !== requestAt) continue;
-+                    const rows = Object.entries(update.steps || {}).map(([name, row]) => `${row.state || 'waiting'} · ${name}: ${row.message || ''}`);
-+                    progress.textContent = [update.message || 'Ragnar update is running…', ...rows].join('\n');
++                    const rows = Object.entries(update.steps || {}).map(([name, row]) => `${row.state || 'waiting'} · ${name}: ${uiLabel(row.message || '')}`);
++                    progress.textContent = [uiLabel(update.message || 'Ragnar update is running…'), ...rows].join('\n');
 +                    if (['done', 'nothing', 'failed', 'refused', 'rolled_back'].includes(update.state)) {
 +                        await loadSettingsStatus();
 +                        return;
@@ -1116,7 +1117,7 @@ index 00000000..57ac77f6
 +            if (!previewResponse.ok || !payload.ok || !plan.ok) {
 +                throw new Error((plan.blockers || [payload.error || 'Ragnar update preflight refused.']).join(' '));
 +            }
-+            const warning = `Ragnar will be updated with the reviewed Red-compatible patch. The current patch will be removed, Ragnar will fast-forward to the checked revision, the matching Red patch will be applied, and Ragnar will restart. A health check runs afterward; the updater attempts to restore the previous revision and patch if anything fails.\n\nRagnar: ${String(plan.current).slice(0, 7)} → ${String(plan.latest).slice(0, 7)}\nRed patch: ${plan.current_patch} → ${plan.target_patch}\nBranch: ${plan.branch}\n\nStart this Ragnar update?`;
++            const warning = uiLabel(`Ragnar will be updated with the reviewed Ulfbehrt-compatible patch. The current patch will be removed, Ragnar will fast-forward to the checked revision, the matching Ulfbehrt patch will be applied, and Ragnar will restart. A health check runs afterward; the updater attempts to restore the previous revision and patch if anything fails.\n\nRagnar: ${String(plan.current).slice(0, 7)} → ${String(plan.latest).slice(0, 7)}\nUlfbehrt patch: ${plan.current_patch} → ${plan.target_patch}\nBranch: ${plan.branch}\n\nStart this Ragnar update?`);
 +            if (!window.confirm(warning)) { progress.classList.add('hidden'); return; }
 +            const startResponse = await fetch('/api/ulfberht/heimdallr/settings/ragnar-start', {
 +                method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -1127,7 +1128,7 @@ index 00000000..57ac77f6
 +            progress.dataset.running = '1';
 +            await followRagnarUpdate(Number(started.request_at), progress);
 +        } catch (error) {
-+            progress.textContent = error.message || 'Ragnar update did not start.';
++            progress.textContent = uiLabel(error.message || 'Ragnar update did not start.');
 +        } finally {
 +            delete progress.dataset.running;
 +            button.disabled = false;
@@ -1613,11 +1614,11 @@ index 00000000..232bf3f7
 +    const box = document.getElementById('red-heimdallr-intel-list');
 +    if (!box) return;
 +    if (!_redHeimdallrIntelLoaded) {
-+        box.innerHTML = '<div class="text-sm text-gray-400 p-2">No published report yet. From Red, run <code>sudo python3 -m heimdallr_ops report --publish</code>.</div>';
++        box.innerHTML = '<div class="text-sm text-gray-400 p-2">No published report yet. From Ulfbehrt, run <code>sudo python3 -m heimdallr_ops report --publish</code>.</div>';
 +        return;
 +    }
 +    if (!_redHeimdallrIntelAvailable) {
-+        box.innerHTML = '<div class="text-sm text-gray-400 p-2">No published report yet. From Red, run <code>sudo python3 -m heimdallr_ops report --publish</code>.</div>';
++        box.innerHTML = '<div class="text-sm text-gray-400 p-2">No published report yet. From Ulfbehrt, run <code>sudo python3 -m heimdallr_ops report --publish</code>.</div>';
 +        return;
 +    }
 +    const query = (document.getElementById('red-heimdallr-intel-search')?.value || '').trim().toLowerCase();
@@ -1842,7 +1843,7 @@ index 2b8bb82b..a21337a8 100755
 +
 +@app.route('/api/ulfberht/heimdallr/target-intel', methods=['GET'])
 +def ulfberht_heimdallr_target_intel():
-+    """Read Red's published target report; this endpoint never runs report calculations."""
++    """Read Ulfbehrt's published target report; this endpoint never runs report calculations."""
 +    if not _ulf_enabled():
 +        return jsonify({"enabled": False, "error": "Not the Ulfberht edition."}), 403
 +    try:

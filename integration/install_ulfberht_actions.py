@@ -108,7 +108,7 @@ SETTINGS_SECTION = '''                <div id="red-heimdallr-section-settings" c
                         <div><h3 class="text-lg font-semibold">Settings</h3><p class="text-xs text-gray-400 mt-1">Check Heimdallr, sensor firmware, and Ragnar update status for this Ulfberht installation.</p></div>
                         <div class="flex flex-wrap items-center gap-3"><label class="flex items-center gap-2 text-xs text-gray-300"><input id="red-heimdallr-settings-auto" type="checkbox" class="accent-blue-500">Check for updates automatically</label><button id="red-heimdallr-settings-check" type="button" class="bg-blue-700 hover:bg-blue-600 text-white px-3 py-2 rounded-lg text-xs">Check for Updates</button></div>
                     </div>
-                    <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4 text-sm text-gray-300">Release checks do not install anything. Sensor firmware and Ragnar updates have separate readiness checks and require explicit confirmation. Ragnar updates remove the recorded Red patch, fast-forward the reviewed Ragnar revision, reapply its matching Red patch, and restart the service with rollback on failure.</div>
+                    <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4 text-sm text-gray-300">Release checks do not install anything. Sensor firmware and Ragnar updates have separate readiness checks and require explicit confirmation. Ragnar updates remove the recorded Ulfbehrt patch, fast-forward the reviewed Ragnar revision, reapply its matching Ulfbehrt patch, and restart the service with rollback on failure.</div>
                     <div class="grid lg:grid-cols-3 gap-4">
                         <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Heimdallr software</h4><span id="red-heimdallr-settings-software-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">Bridge and Ulfberht integration</p><div id="red-heimdallr-settings-software-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-software-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p></article>
                         <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Sensor firmware</h4><span id="red-heimdallr-settings-firmware-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">XIAO sensor</p><div id="red-heimdallr-settings-firmware-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-firmware-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p><button id="red-heimdallr-settings-firmware-install" type="button" class="hidden bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-3">Review firmware update…</button><pre id="red-heimdallr-settings-firmware-progress" class="hidden whitespace-pre-wrap rounded bg-slate-950 p-3 mt-3 text-xs text-gray-300" aria-live="polite"></pre></article>
@@ -499,7 +499,7 @@ def main() -> int:
             'id="red-heimdallr-settings-firmware-install"',
             'id="red-heimdallr-settings-ragnar-install"',
             'id="red-heimdallr-settings-ragnar-progress"',
-            'Ragnar updates remove the recorded Red patch')):
+            'Ragnar updates remove the recorded Ulfbehrt patch')):
         settings_start = new_html.find('<div id="red-heimdallr-section-settings"')
         recon_start = new_html.find(RECON_MARKER, settings_start)
         if settings_start < 0 or recon_start < 0:
@@ -532,11 +532,11 @@ def main() -> int:
             return 2
         new_html = new_html.replace(marker, marker + INTEL_CLIENT_SLOT, 1)
     if ACTION_SCRIPT_RE.search(new_html):
-        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v9"></script>', new_html, count=1)
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v10"></script>', new_html, count=1)
     else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v9"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v10"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     new_app = app

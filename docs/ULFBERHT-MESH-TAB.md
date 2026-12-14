@@ -1,11 +1,11 @@
-# Heimdallr tab for Ulfberht
+# Heimdallr tab for Ragnar OS-Ulfbehrt
 
-This integration gives Red a Heimdallr home under **Ragnar Mesh**, organized into **Recon**,
+This integration gives Ragnar OS-Ulfbehrt a Heimdallr home under **Ragnar Mesh**, organized into **Recon**,
 **Target Intel**, **Actions**, and **Settings** tabs under one shared sensor-health header. Recon shows learned AP radios and
 last-observed clients. Operators can select an exact radio and client (or explicit broadcast scope),
 review sibling-radio observations, and carry that selection into the existing Engagements form.
-Target Intel reads Red's published report for per-radio history, observed outcomes, client history,
-and sibling-radio context. The tab is visible only when Ragnar reports the Ulfberht edition.
+Target Intel reads Ragnar OS-Ulfbehrt's published report for per-radio history, observed outcomes, client history,
+and sibling-radio context. The tab is visible only when Ragnar reports the Ragnar OS-Ulfbehrt edition.
 
 ## Settings tab
 
@@ -13,7 +13,7 @@ The Actions installer adds a Settings tab with status cards for the Heimdallr br
 firmware, and Ragnar. “Check for Updates” requests Heimdallr's existing read-only release check, and
 the automatic-check control updates the bridge's six-hour check preference. The Ragnar card checks the
 installed branch against its HTTPS GitHub origin and shows the latest revision; this read-only check
-does not establish Red patch compatibility or update readiness. The card reads Ragnar's upstream
+does not establish Ragnar OS-Ulfbehrt patch compatibility or update readiness. The card reads Ragnar's upstream
 result from Heimdallr's saved update status; the Bridge update service performs that network check
 outside the Ragnar web request.
 
@@ -22,24 +22,24 @@ readiness checks pass. It asks for confirmation, then shows the updater's progre
 path backs up the current firmware, verifies the downloaded image and flash, and checks that the
 sensor reconnects. The sensor is not monitoring Wi-Fi during the update.
 
-Bridge installation remains unavailable from this tab. Ragnar now has a Red-aware update path in
+Bridge installation remains unavailable from this tab. Ragnar now has a Ragnar OS-Ulfbehrt update path in
 Settings. It only offers an update when the Bridge has a fresh release check, an exact Ragnar
-revision has a catalogued Red patch that passes Git's reverse-check, the index has no staged changes,
+revision has a catalogued Ragnar OS-Ulfbehrt patch that passes Git's reverse-check, the index has no staged changes,
 upstream changes do not overlap unrelated local edits, and both old-patch removal and new-patch
-application pass Git checks. After explicit confirmation, a transient systemd worker removes the Red
-patch, fast-forwards Ragnar, applies the matching Red patch, checks patched Python, restarts Ragnar,
+application pass Git checks. After explicit confirmation, a transient systemd worker removes the Ragnar OS-Ulfbehrt
+patch, fast-forwards Ragnar, applies the matching Ragnar OS-Ulfbehrt patch, checks patched Python, restarts Ragnar,
 and waits for the service to remain active. If the update fails, it attempts to restore the prior
-Ragnar revision and patch. Updates for upstream revisions without a published Red patch remain
-blocked. The first catalog entries cover `fe3c166` and `aa9b6f9`.
+Ragnar revision and patch. Updates for upstream revisions without a published Ragnar OS-Ulfbehrt patch remain
+blocked. The catalog covers installed revision `fe3c166` and target revision `aa9b6f9` with the current Ulfbehrt patch.
 Continuing from Recon only prefills the form; it never starts a run.
 
 The web app reads the bridge's existing files under `/var/lib/heimdallr` and a read-only Target Intel
-snapshot at `/var/lib/heimdallr-red/target-intel.json`. Red's `ops report` command builds the
+snapshot at `/var/lib/heimdallr-red/target-intel.json`. Ragnar OS-Ulfbehrt's `ops report` command builds the
 snapshot; Ragnar does not duplicate report calculations, control the sensor, or initiate an
 engagement. AP and client rows are historical observations and must not be treated as proof of
 current association. Engagement outcomes describe observed past runs and do not predict future runs.
 
-After installing the Red CLI update, publish the initial snapshot from the Red checkout:
+After installing the Ragnar OS-Ulfbehrt CLI update, publish the initial snapshot from the Ragnar OS-Ulfbehrt checkout:
 
 ```bash
 cd /home/kali/heimdallr-red/bridge
@@ -58,9 +58,9 @@ current state:
 
 - If the Heimdallr tab is still read-only, use `integration/ulfberht-heimdallr-selection-update.patch`.
   It adds selection, the Engagements handoff, the compact scroll layout, and always-visible client-scope options.
-- If the selection workflow from Red commit `c537166` is installed but the compact layout is not, use
+- If the selection workflow from Ragnar OS-Ulfbehrt commit `c537166` is installed but the compact layout is not, use
   `integration/ulfberht-heimdallr-scrollable-cards.patch`.
-- If the selection workflow and compact layout from Red commit `642c48b` are installed, use
+- If the selection workflow and compact layout from Ragnar OS-Ulfbehrt commit `642c48b` are installed, use
   `integration/ulfberht-client-controls-update.patch` to keep the client-scope options visible above
   the scrolling client list.
 - If the current selection view and visible client controls are installed, use
@@ -69,7 +69,7 @@ current state:
 - If Target Intel is already installed and only the radio list scrollbar is missing, use
   `integration/ulfberht-target-intel-scrollbar.patch` instead of reapplying the feature update.
 
-For the incremental Target Intel update, run on Red:
+For the incremental Target Intel update, run on Ragnar OS-Ulfbehrt:
 
 ```bash
 cd ~/heimdallr-red
@@ -84,7 +84,7 @@ The incremental patch applies after the existing Heimdallr selection view with v
 controls. If applying to a fresh Ragnar checkout at the supported base revision, use the cumulative
 `integration/ulfberht-heimdallr-tab.patch` instead; do not apply both.
 
-For the scrollbar-only adjustment, run on Red:
+For the scrollbar-only adjustment, run on Ragnar OS-Ulfbehrt:
 
 ```bash
 cd ~/heimdallr-red
@@ -95,9 +95,9 @@ sudo -u ragnar git -C /home/ragnar/Ragnar apply /tmp/ulfberht-target-intel-scrol
 sudo systemctl restart ragnar
 ```
 
-On the Ulfberht Pi, pull Heimdallr-Red and check the Ragnar revision. It should be
+On the Ragnar OS-Ulfbehrt Pi, pull the Heimdallr integration repository and check the Ragnar revision. It should be
 `7beb93d96b1ea4b13fe61ef8226008fa2644293c`. Choose **one** patch below. Copying it to `/tmp` lets the
-`ragnar` account read it without changing permissions in the Red checkout. For the interactive
+`ragnar` account read it without changing permissions in the Ragnar OS-Ulfbehrt checkout. For the interactive
 selection patch, use:
 
 ```bash

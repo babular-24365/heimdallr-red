@@ -1,8 +1,8 @@
 # First purple-loop run — Cell 1 (WPA2 / 2.4 GHz / deauth lands)
 
-**Goal:** Red sends a small, scoped deauth at the Windows dummy on the WPA2 network (2.4 GHz, PMF
-off). Blue/Heimdallr should trace it — sender, target, reason, RSSI, channel — and the dummy should
-drop and rejoin. This is the first end-to-end calibration: Red generates, Blue sees it.
+**Goal:** Ragnar OS-Ulfbehrt sends a small, scoped deauth at the Windows dummy on the WPA2 network (2.4 GHz, PMF
+off). Ragnar OS/Heimdallr should trace it — sender, target, reason, RSSI, channel — and the dummy should
+drop and rejoin. This is the first end-to-end calibration: Ragnar OS-Ulfbehrt generates, Ragnar OS sees it.
 
 **Authorization:** lab gear only, on your isolated lab network. Keep the deauth count small (this is a
 countable test, not a flood) and watch for spill onto the office/neighbour networks.
@@ -23,7 +23,7 @@ device needed. Move a network to 5 GHz for cells 3–4.
 
 | Token | Meaning | Where to get it |
 |---|---|---|
-| `<ATK_IF>` | Red's attack radio | **`wlan0`** — onboard, free (Red's uplink is ethernet) |
+| `<ATK_IF>` | Ragnar OS-Ulfbehrt's attack radio | **`wlan0`** — onboard, free (Ragnar OS-Ulfbehrt's uplink is ethernet) |
 | `<MON_IF>` | the monitor interface it becomes | `airmon-ng start wlan0` → usually **`wlan0mon`** |
 | `<NOPMF_BSSID>` | **AP1_NoPMF**'s BSSID on 2.4 GHz | the discovery scan (Step 2), or AP1_NoPMF's detail in the controller |
 | `<NOPMF_CH>` | **AP1_NoPMF**'s 2.4 GHz channel (1/6/11) | same |
@@ -35,22 +35,22 @@ device needed. Move a network to 5 GHz for cells 3–4.
 
 - [ ] **PMF OFF** on **Example_NoPMF** (the name says it's done — confirm at the controller).
 - [ ] **Example_NoPMF is on 2.4 GHz** and the **Windows dummy is associated** to it and idle.
-- [ ] **Red's attack radio is free.** ✓ Red's uplink is **ethernet**, so onboard `wlan0` is free for
-      monitor+injection and the attack can't drop Red's own connection.
-- [ ] Red's **uplink is wired** (or on a non-target SSID) — so the attack radio is free *and* you don't
+- [ ] **Ragnar OS-Ulfbehrt's attack radio is free.** ✓ Ragnar OS-Ulfbehrt's uplink is **ethernet**, so onboard `wlan0` is free for
+      monitor+injection and the attack can't drop Ragnar OS-Ulfbehrt's own connection.
+- [ ] Ragnar OS-Ulfbehrt's **uplink is wired** (or on a non-target SSID) — so the attack radio is free *and* you don't
       deauth your own control plane. If the uplink is wireless on this radio, **do not** run
       `airmon-ng check kill` below.
-- [ ] **Blue: focus the sensor on `<NOPMF_CH>`.** Wi-Fi Defense → tick *"Listen only on your networks'
+- [ ] **Ragnar OS: focus the sensor on `<NOPMF_CH>`.** Wi-Fi Defense → tick *"Listen only on your networks'
       channels"* (or set channel focus) so the sensor is parked on the target channel. This is the #1
       silent failure if skipped.
-- [ ] Note Blue's **current deauth count** (baseline) so the jump is obvious.
+- [ ] Note Ragnar OS's **current deauth count** (baseline) so the jump is obvious.
 
 ---
 
-## Red — bring up monitor mode and fire a scoped deauth
+## Ragnar OS-Ulfbehrt — bring up monitor mode and fire a scoped deauth
 
-> **Red's uplink is ethernet, so `wlan0` is free to inject** — no conflict, and remote control stays on
-> the wire through the attack. (Blue's uplink is wired too, so Blue keeps reporting live while Red
+> **Ragnar OS-Ulfbehrt's uplink is ethernet, so `wlan0` is free to inject** — no conflict, and remote control stays on
+> the wire through the attack. (Ragnar OS's uplink is wired too, so Ragnar OS keeps reporting live while Ragnar OS-Ulfbehrt
 > fires.) `airmon-ng check kill` below is safe — it won't touch the wired uplink.
 
 1. Monitor mode on the attack radio. The onboard **Broadcom 43455 (Nexmon)** does monitor mode on
@@ -58,13 +58,13 @@ device needed. Move a network to 5 GHz for cells 3–4.
    `Operation not supported (-95)` on this chip. So switch `wlan0` directly, and use **`wlan0`** as
    `<MON_IF>` everywhere below:
    ```bash
-   sudo airmon-ng check kill          # safe here — Red's uplink is ethernet, not Wi-Fi
+   sudo airmon-ng check kill          # safe here — Ragnar OS-Ulfbehrt's uplink is ethernet, not Wi-Fi
    sudo ip link set wlan0 down
    sudo iw dev wlan0 set type monitor
    sudo ip link set wlan0 up
    iw dev wlan0 info                  # confirm it says: type monitor
    ```
-   *(If `-95` persists here too, the driver is wedged from a prior run — `sudo reboot` Red, then redo.)*
+   *(If `-95` persists here too, the driver is wedged from a prior run — `sudo reboot` Ragnar OS-Ulfbehrt, then redo.)*
 2. **Discover AP1_NoPMF, then confirm the Windows client.** Scan 2.4 GHz and read off `Example_NoPMF`'s
    BSSID and channel:
    ```bash
@@ -89,7 +89,7 @@ wifite flow; the manual burst above is cleaner for a first single-variable check
 
 ---
 
-## Blue — confirm the trace (the pass)
+## Ragnar OS — confirm the trace (the pass)
 
 - [ ] Deauth count **jumps above baseline**.
 - [ ] Heimdallr Nodes / Timeline shows the event with:
@@ -103,7 +103,7 @@ wifite flow; the manual burst above is cleaner for a first single-variable check
 
 **PASS:** counter jumps, correct target/BSSID/channel traced, client rejoined (+ handshake if scanning).
 
-**If nothing traced:** check Blue's channel focus is on `<NOPMF_CH>`; confirm the client was associated;
+**If nothing traced:** check Ragnar OS's channel focus is on `<NOPMF_CH>`; confirm the client was associated;
 confirm the deauth actually fired (airodump showed the client). **If the client didn't drop:** re-check
 PMF is off at the controller (the old 2.4 dongle should be unprotected regardless).
 
@@ -133,6 +133,6 @@ no-op):
 | 3 | WPA2 | 5 | off | Mint (or the new dual-band device) | **Lands**; **pin AP to 20 MHz**; proves 5 GHz injection |
 | 4 | WPA3 | 5 | required | Mint | **No-op**; trust it only after cell 3 fired |
 
-Per cell: re-point Blue's channel focus to that AP's channel; on 5 GHz pin the AP to 20 MHz (the XIAO
+Per cell: re-point Ragnar OS's channel focus to that AP's channel; on 5 GHz pin the AP to 20 MHz (the XIAO
 decodes only 20 MHz); make sure the victim is associated before firing. For the no-op cells (2, 4),
 "the deauth did nothing" **is** the pass — confirm Heimdallr reports PMF and the client stayed connected.

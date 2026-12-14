@@ -1,14 +1,14 @@
 # Ops-mode bridge
 
-The ops-mode bridge reads the Heimdallr XIAO sensor on an Ulfberht Pi and reinterprets its
+The ops-mode bridge reads the Heimdallr XIAO sensor on a Ragnar OS-Ulfbehrt Pi and reinterprets its
 management-frame stream as **attack telemetry**, scoped to the active engagement — instead of as
 threat findings the way the defensive-edition bridge does.
 
 > **Status: phases 2–3 implemented** (v0.2.0). Edition detection, the threat→telemetry relabel +
-> classification, the engagement scope/sidecar, the landed / PMF-held verdict, **and the Red-side
+> classification, the engagement scope/sidecar, the landed / PMF-held verdict, **and the Ragnar OS-Ulfbehrt-side
 > consumer** (`reader` + CLI: drive the focus-request file, read the bridge's tagged `frames.jsonl` +
 > findings into a verdict report) all work and are tested (`tests/`, 26 passing). Validated against the
-> real Blue 0.20.0 log schema on Red hardware. The live panel (phase 4) and report section (phase 5) are
+> real Ragnar OS 0.20.0 log schema on Ragnar OS-Ulfbehrt hardware. The live panel (phase 4) and report section (phase 5) are
 > still to come. See [../docs/OVERWATCH.md](../docs/OVERWATCH.md) for the design and the phased plan.
 
 ## Layout
@@ -19,12 +19,12 @@ heimdallr_ops/
   edition.py      detect the Ulfberht edition (/etc/ragnar-edition, GET /api/edition)
   engagement.py   learn the active engagement's id / BSSID / channel; name the sidecar
   ops_mode.py     relabel + classify frames, write data/engagements/<id>.overwatch.jsonl
-  recon.py        read-only view of Blue's learned APs and clients
+  recon.py        read-only view of Ragnar OS's learned APs and clients
 ```
 
 ## Passive recon
 
-On the Ulfberht Pi, review what Blue has observed:
+On the Ragnar OS-Ulfbehrt Pi, review what Ragnar OS has observed:
 
 ```bash
 python3 -m heimdallr_ops recon
@@ -32,15 +32,15 @@ python3 -m heimdallr_ops recon --bssid aa:bb:cc:dd:ee:ff
 python3 -m heimdallr_ops recon --json
 ```
 
-The command reads Blue's existing `aps.json` and `clients.json` snapshots. It does not trigger a scan,
+The command reads Ragnar OS's existing `aps.json` and `clients.json` snapshots. It does not trigger a scan,
 modify the bridge, or start an engagement. Client entries are labeled as last observed; they do not
 confirm current association. Use `--aps` and `--clients` to read alternate snapshot files.
 
 ## What's intentionally not here
 
-- **Firmware.** Unchanged from [Heimdallr (Blue)](https://github.com/babular-24365/heimdallr) — the
+- **Firmware.** Unchanged from [Heimdallr (Ragnar OS)](https://github.com/babular-24365/heimdallr) — the
   sensor and its firmware are reused as-is, so there is no `firmware/` in this repo.
-- **The sensor read path.** The plan is to reuse Blue's serial/stream handling rather than re-fork it;
+- **The sensor read path.** The plan is to reuse Ragnar OS's serial/stream handling rather than re-fork it;
   how that code is shared (vendored, imported, or submoduled) is an open decision, not yet made.
 
 ## Quick start

@@ -1,13 +1,13 @@
-# Handoff to Blue / Heimdallr — purple-loop bench results + Overwatch integration start
+# Handoff to Ragnar OS / Heimdallr — purple-loop bench results + Overwatch integration start
 
-From the two-Pi purple-loop bench (Red = Pi 5 / Ulfberht attacker, Blue = Pi 4 / Ragnar +
-Heimdallr sensor). For the "Ragnar deauth tracing with Forge" session.
+From the two-Pi purple-loop bench (Ragnar OS-Ulfbehrt on Pi 5, Ragnar OS with the Heimdallr sensor on Pi 4).
+For the "Ragnar deauth tracing with Forge" session.
 
 ---
 
 ## 1. What was validated (all 4 cells PASSED, 2026-12-07/08)
 
-| Cell | Band | PMF | Attack | Blue traced |
+| Cell | Band | PMF | Attack | Ragnar OS traced |
 |---|---|---|---|---|
 | 1 | 2.4 | off | **Lands** | `deauth_flood` + `handshake_harvest` |
 | 2 | 2.4 | required | **No-op** | `deauth_flood`, no harvest |
@@ -20,7 +20,7 @@ the reliable discriminator between "frames in the air" (flood) and "victim actua
 
 Hardware note: Pi onboard Broadcom 43455 (nexmon fw present) gives only a **cooked / Ethernet-linktype
 monitor** with no `nexutil` — it cannot inject. 5 GHz injection used an **Alfa AWUS036ACM (MT7612U,
-`mt76x2u`)**; 2.4 used an RTL8187. Relevant to Blue only as context for how the attacks were generated.
+`mt76x2u`)**; 2.4 used an RTL8187. Relevant to Ragnar OS only as context for how the attacks were generated.
 
 ---
 
@@ -30,12 +30,12 @@ monitor** with no `nexutil` — it cannot inject. 5 GHz injection used an **Alfa
 channels under the "Alert" profile.**
 
 Repro:
-- Red fired `aireplay-ng --deauth 10 -a <AP> -c <client>` (= 640 frames / 10 s) at a WPA3 client on
-  **ch 44**. Blue, "Alert" profile, *"listen only on your networks' channels"* = hopping **3/8/44/157**.
+- Ragnar OS-Ulfbehrt fired `aireplay-ng --deauth 10 -a <AP> -c <client>` (= 640 frames / 10 s) at a WPA3 client on
+  **ch 44**. Ragnar OS, "Alert" profile, *"listen only on your networks' channels"* = hopping **3/8/44/157**.
   → **0 findings, 3 consecutive runs.**
 - The *same* directed attack on **ch 157** (Cell 3) and **ch 3** (Cell 2) registered fine.
 - A **broadcast** deauth on ch 44 registered instantly (even 1 frame → `deauth_broadcast`).
-- **Continuous** `--deauth 0` + Blue **narrowed to ch 44** → tripped `deauth_flood` both directions,
+- **Continuous** `--deauth 0` + Ragnar OS **narrowed to ch 44** → tripped `deauth_flood` both directions,
   54–55 frames/10 s.
 - XIAO reception on ch 44 was never the issue — it saw the AP's beacons at −45 dBm (33 beacons).
 
@@ -59,13 +59,13 @@ Suggested improvements:
 
 ---
 
-## 3. Heimdallr-Red (Overwatch) integration — starting points
+## 3. Heimdallr integration on Ragnar OS-Ulfbehrt (Overwatch) — starting points
 
 The bench proves the XIAO is a viable passive RF witness for Ulfberht on both bands — the "Eyes for
 Ulfberht." Starting points (per `OVERWATCH.md` ops-mode):
 
-1. **The tuning gap above DISSOLVES in Red/Overwatch mode.** In passive-Blue mode the sensor hops and
-   doesn't know where the attack will be. In active-Red mode, **Red knows the engagement's target
+1. **The tuning gap above DISSOLVES in Ragnar OS-Ulfbehrt/Overwatch mode.** In passive-Ragnar OS mode the sensor hops and
+   doesn't know where the attack will be. In active-Ragnar OS-Ulfbehrt mode, **Ragnar OS-Ulfbehrt knows the engagement's target
    channel — it's the one attacking it.** So Overwatch can **auto-pin the XIAO to the engagement's
    `{channel}`** for the duration: no hopping, no dilution, directed attacks always cross threshold.
    The passive-mode weakness becomes a non-issue precisely where it matters most.
@@ -76,7 +76,7 @@ Ulfberht." Starting points (per `OVERWATCH.md` ops-mode):
    - *frames-on-air confirmation* — did my injection actually radiate? (`deauth_flood` seen)
    - *target-drop confirmation* — was the client kicked/reconnected? (`handshake_harvest` seen)
    - *PMF observation* — no-op = flood seen but no harvest = target protected.
-   This automates the exact manual Red→Blue correlation we did by hand across the 4 cells.
+   This automates the exact manual Ragnar OS-Ulfbehrt→Ragnar OS correlation we did by hand across the 4 cells.
 
 3. **Built-in "did it work?" verdict for the engine:** `handshake_harvest` present = attack landed
    (Cells 1/3); flood present + no harvest = target protected (Cells 2/4). The engine can label an
