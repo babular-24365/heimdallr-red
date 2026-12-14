@@ -477,7 +477,13 @@ def install_privileged_runner(repo_root: Path) -> None:
 def capture_installed_patch(root: Path, repo_root: Path) -> tuple[str, list[str], dict] | None:
     """Record the clean, applied catalog patch before this installer edits its files."""
     override = Path("/var/lib/heimdallr-red/ulfberht-ragnar-patch.json")
-    catalog_path = override if override.is_file() else repo_root / "integration" / "ulfberht-ragnar-patch.json"
+    if override.is_file():
+        catalog_path = override
+        patch_root = override.parent.resolve()
+    else:
+        catalog_path = repo_root / "integration" / "ulfberht-ragnar-patch.json"
+        # Checked-in catalog paths are rooted at the Heimdallr repository.
+        patch_root = repo_root.resolve()
     try:
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         head_result = subprocess.run(["git", "-c", "safe.directory=" + str(root), "-C", str(root),
@@ -485,15 +491,24 @@ def capture_installed_patch(root: Path, repo_root: Path) -> tuple[str, list[str]
         if head_result.returncode:
             return None
         head = head_result.stdout.strip()
-        patch_root = catalog_path.parent
-        for release in reversed(catalog.get("releases", [])):
+        candidates = []
+        entries = [(row, patch_root) for row in catalog.get("releases", []) if isinstance(row, dict)]
+        if override.is_file():
+            source_path = repo_root / "integration" / "ulfberht-ragnar-patch.json"
+            try:
+                source_catalog = json.loads(source_path.read_text(encoding="utf-8"))
+                entries.extend((row, repo_root.resolve()) for row in source_catalog.get("releases", [])
+                               if isinstance(row, dict))
+            except (OSError, ValueError, TypeError):
+                pass
+        for release, release_root in reversed(entries):
             if release.get("ragnar_commit") != head:
                 continue
             rel = Path(release.get("patch", ""))
             if rel.is_absolute() or ".." in rel.parts:
                 continue
-            patch_path = (patch_root / rel).resolve()
-            if patch_root.resolve() not in patch_path.parents or not patch_path.is_file():
+            patch_path = (release_root / rel).resolve()
+            if release_root not in patch_path.parents or not patch_path.is_file():
                 continue
             if hashlib.sha256(patch_path.read_bytes()).hexdigest() != release.get("sha256"):
                 continue
@@ -501,12 +516,31 @@ def capture_installed_patch(root: Path, repo_root: Path) -> tuple[str, list[str]
                                     "-C", str(root), "apply", "--reverse", "--check", str(patch_path)],
                                    capture_output=True, text=True, timeout=20)
             if check.returncode:
+                candidates.append((release, patch_path))
                 continue
             paths = sorted(set(re.findall(rb"^diff --git a/(\S+) b/", patch_path.read_bytes(), re.MULTILINE)))
             names = [path.decode("utf-8") for path in paths]
             matched_release = dict(release)
             matched_release["_patch_path"] = str(patch_path)
             return head, names, matched_release
+        # The installer can have already revised the Heimdallr UI since the last
+        # catalog snapshot. Recover only the known integration paths, and only if
+        # the expected Ulfbehrt Settings routes and controls are present.
+        for release, patch_path in candidates:
+            names = sorted(set(path.decode("utf-8") for path in re.findall(
+                rb"^diff --git a/(\S+) b/", patch_path.read_bytes(), re.MULTILINE)))
+            html = (root / "web" / "index_modern.html")
+            script = (root / "web" / "scripts" / "heimdallr_actions.js")
+            app = (root / "webapp_modern.py")
+            if not (html.is_file() and script.is_file() and app.is_file()):
+                continue
+            if ('id="red-heimdallr-tab-settings"' not in html.read_text(encoding="utf-8", errors="replace")
+                    or "red-heimdallr-settings-software-check" not in script.read_text(encoding="utf-8", errors="replace")
+                    or "settings/software-preview" not in app.read_text(encoding="utf-8", errors="replace")):
+                continue
+            recovered = dict(release)
+            recovered["_patch_path"] = ""
+            return head, names, recovered
     except (OSError, ValueError, TypeError, subprocess.SubprocessError):
         return None
     return None
