@@ -86,6 +86,22 @@ def _installed_bridge() -> str | None:
     return match.group(1) if match else None
 
 
+def _installed_patch(red_repo: str, ragnar_dir: str, releases: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Identify the applied integration patch by its content, independent of Ragnar's HEAD."""
+    matches = []
+    for release in releases:
+        if not SEMVER_RE.fullmatch(str(release.get("version", ""))):
+            continue
+        try:
+            patch = ru._resolve_patch(red_repo, release)
+        except (OSError, ValueError):
+            continue
+        code, _ = ru._git(ragnar_dir, "apply", "--reverse", "--check", str(patch))
+        if code == 0:
+            matches.append(release)
+    return max(matches, key=lambda row: _version_tuple(str(row.get("version", "0.0.0")))) if matches else None
+
+
 def preview() -> dict[str, Any]:
     blockers: list[str] = []
     config = ru._read_json(ru.CONFIG_FILE)
@@ -125,35 +141,30 @@ def preview() -> dict[str, Any]:
                 blockers.append("The Bridge source checkout is missing bridge/install.sh.")
     if isinstance(red_repo, str) and isinstance(ragnar_dir, str):
         try:
-            manifest, by_sha, latest_release = ru._release_manifest(red_repo)
+            manifest, _by_sha, latest_release = ru._release_manifest(red_repo)
             code, head = ru._git(ragnar_dir, "rev-parse", "HEAD")
             ragnar_head = head if code == 0 and ru.SHA_RE.fullmatch(head) else None
             if not ragnar_head:
                 blockers.append("Could not read the installed Ragnar revision.")
             else:
-                installed_patch = ru._installed_release(red_repo, ragnar_dir, manifest["releases"], ragnar_head)
+                installed_patch = _installed_patch(red_repo, ragnar_dir, manifest["releases"])
                 if installed_patch is None:
-                    blockers.append("The installed Ulfbehrt patch does not match a catalogued release for this Ragnar revision.")
-                candidate = by_sha.get(ragnar_head)
-                if candidate is not None:
-                    if not isinstance(candidate.get("version"), str) or not SEMVER_RE.fullmatch(candidate["version"]):
-                        blockers.append("The Ulfbehrt patch catalog contains an invalid release version.")
-                    else:
-                        target_patch = candidate
-                        patch_path = ru._resolve_patch(red_repo, candidate)
+                    blockers.append("Could not identify the installed Ulfbehrt integration patch from the catalogued patch files.")
+                if not isinstance(latest_release.get("version"), str) or not SEMVER_RE.fullmatch(latest_release["version"]):
+                    blockers.append("The Ulfbehrt integration patch catalog contains an invalid release version.")
+                else:
+                    target_patch = latest_release
+                    patch_path = ru._resolve_patch(red_repo, latest_release)
+                    if installed_patch is None or installed_patch.get("version") != latest_release.get("version"):
                         okay, detail = ru._temp_patch_check(ragnar_dir, ragnar_head, patch_path)
                         if not okay:
-                            blockers.append("The available Ulfbehrt patch does not fit the installed Ragnar revision: " +
+                            blockers.append("The latest Ulfbehrt integration patch does not apply to the installed Ragnar revision: " +
                                             (detail.splitlines()[-1] if detail else "Git check failed."))
-                elif installed_patch is not None:
-                    target_patch = installed_patch
                 if installed_patch is not None:
                     current_path = ru._resolve_patch(red_repo, installed_patch)
                     code, _ = ru._git(ragnar_dir, "apply", "--reverse", "--check", str(current_path))
                     if code:
-                        blockers.append("The installed Ulfbehrt patch does not reverse-check cleanly.")
-            if latest_release.get("ragnar_commit") == ragnar_head and SEMVER_RE.fullmatch(str(latest_release.get("version", ""))):
-                target_patch = latest_release
+                        blockers.append("The installed Ulfbehrt integration patch does not reverse-check cleanly.")
         except (OSError, ValueError, TypeError, KeyError) as exc:
             blockers.append(str(exc))
     want_bridge = bool(installed_bridge and latest_bridge and installed_bridge != latest_bridge)
@@ -161,7 +172,7 @@ def preview() -> dict[str, Any]:
     if installed_bridge and latest_bridge and _version_tuple(installed_bridge) > _version_tuple(latest_bridge):
         blockers.append("The installed Bridge is newer than the checked release; downgrades are blocked.")
         want_bridge = False
-    if not want_bridge and not want_patch:
+    if not want_bridge and not want_patch and not blockers:
         blockers.append("Heimdallr software and the Ulfbehrt integration patch are already current.")
     return {"ok": not blockers, "blockers": blockers, "source": source,
             "bridge_current": installed_bridge, "bridge_latest": latest_bridge,
@@ -227,11 +238,10 @@ def run_update(expected_bridge: str, expected_patch: str, request_at: float) -> 
         config = ru._read_json(ru.CONFIG_FILE)
         red_repo, ragnar_dir = config["red_repo"], config["ragnar_dir"]
         manifest, _, _ = ru._release_manifest(red_repo)
-        old_release = ru._installed_release(red_repo, ragnar_dir, manifest["releases"], plan["ragnar_commit"])
-        new_release = next((item for item in manifest["releases"]
-                            if item.get("version") == expected_patch and item.get("ragnar_commit") == plan["ragnar_commit"]), None)
+        old_release = _installed_patch(red_repo, ragnar_dir, manifest["releases"])
+        new_release = next((item for item in manifest["releases"] if item.get("version") == expected_patch), None)
         if old_release is None or new_release is None:
-            raise ValueError("Could not resolve the reviewed Ulfbehrt patch release.")
+            raise ValueError("Could not resolve the installed and reviewed Ulfbehrt integration patch versions.")
         old_patch_path = ru._resolve_patch(red_repo, old_release)
         new_patch_path = ru._resolve_patch(red_repo, new_release)
         source = plan["source"]
@@ -254,7 +264,7 @@ def run_update(expected_bridge: str, expected_patch: str, request_at: float) -> 
         if plan["want_patch"]:
             okay, detail = ru._temp_patch_check(ragnar_dir, plan["ragnar_commit"], new_patch_path)
             if not okay:
-                raise ValueError("The reviewed Ulfbehrt patch failed its final compatibility check: " +
+                raise ValueError("The reviewed Ulfbehrt integration patch failed its compatibility check against the installed Ragnar revision: " +
                                  (detail.splitlines()[-1] if detail else "Git check failed."))
         if plan["want_bridge"]:
             _step(state, "bridge", "running", "Backing up the installed Bridge and running its reviewed installer.")

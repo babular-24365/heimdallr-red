@@ -25,14 +25,14 @@ path backs up the current firmware, verifies the downloaded image and flash, and
 sensor reconnects. The sensor is not monitoring Wi-Fi during the update.
 
 The Heimdallr software card has a separate, explicit-confirmation update path for the Bridge and
-Ragnar OS-Ulfbehrt integration patch. Its read-only readiness check verifies the Bridge source
-checkout, the checked Bridge release, the exact Ragnar revision, and both the installed patch's
-reverse-check and replacement patch compatibility. The worker uses Heimdallr's recorded source
-checkout and Ragnar OS-Ulfbehrt's patch catalog; it never calls Ragnar OS's standard patch updater.
-It backs up the Bridge, updates the Bridge, applies the matching Ragnar OS-Ulfbehrt patch, compiles
-patched Python, restarts the services, and waits for health checks. Failure triggers restoration of
-the previous Bridge and patch. A clean source checkout and a fresh successful release check are
-required.
+the versioned Ulfbehrt Heimdallr integration patch. The patch version is independent of the Ragnar
+revision. Readiness verifies the Bridge source checkout and release, identifies the installed patch
+from its applied contents, and checks that the selected patch applies to the installed Ragnar tree.
+The worker uses Heimdallr's recorded source checkout and the Ulfbehrt patch catalog; it never calls
+Ragnar OS's standard patch updater. It backs up the Bridge, updates the Bridge, swaps the integration
+patch only when its version changes, compiles patched Python, restarts the services, and waits for
+health checks. Failure triggers restoration of the previous Bridge and patch. A clean source checkout
+and a fresh successful release check are required.
 
 Ragnar also has a Ragnar OS-Ulfbehrt update path in
 Settings. It only offers an update when the Bridge has a fresh release check, an exact Ragnar

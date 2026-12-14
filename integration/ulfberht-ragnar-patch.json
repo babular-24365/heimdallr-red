@@ -32,5 +32,5 @@
       ]
     }
   ],
-  "note": "Ragnar OS-Ulfbehrt updates identify the installed overlay by its catalogued Ragnar revision and require Git reverse-check, target patch preflight, and rollback metadata."
+  "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."
 }

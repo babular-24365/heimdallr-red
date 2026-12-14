@@ -60,15 +60,43 @@ def _git(repo: str, *args: str, timeout: int = 30, env: dict[str, str] | None = 
 
 def _release_manifest(red_repo: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     override = Path("/var/lib/heimdallr-red/ulfberht-ragnar-patch.json")
-    path = override if override.is_file() else Path(red_repo) / "integration" / "ulfberht-ragnar-patch.json"
-    catalog_root = path.parent.resolve()
+    source_root = Path(red_repo).resolve()
+    source_manifest = _read_json(source_root / "integration" / "ulfberht-ragnar-patch.json")
+    if override.is_file():
+        path = override
+        catalog_root = override.parent.resolve()
+    else:
+        path = Path(red_repo) / "integration" / "ulfberht-ragnar-patch.json"
+        # Repository catalog paths include the integration/ prefix and are rooted at the repo.
+        catalog_root = Path(red_repo).resolve()
     manifest = _read_json(path)
     if manifest.get("schema") != 1 or manifest.get("channel") != "ulfberht-ragnar":
         raise ValueError("Ulfbehrt Ragnar patch catalog is missing or has an unsupported format.")
     releases = manifest.get("releases")
     if not isinstance(releases, list) or not releases:
         raise ValueError("Ulfbehrt Ragnar patch catalog contains no releases.")
-    releases = [dict(row, _catalog_root=str(catalog_root)) for row in releases if isinstance(row, dict)]
+    source_by_version = {row.get("version"): row for row in source_manifest.get("releases", [])
+                         if isinstance(row, dict)}
+    resolved_releases = []
+    for row in releases:
+        if not isinstance(row, dict):
+            continue
+        item = dict(row, _catalog_root=str(catalog_root))
+        relative = item.get("patch")
+        patch_path = (catalog_root / relative).resolve() if isinstance(relative, str) and not Path(relative).is_absolute() else None
+        valid = bool(patch_path and catalog_root in patch_path.parents and patch_path.is_file())
+        if valid:
+            try:
+                valid = hashlib.sha256(patch_path.read_bytes()).hexdigest() == item.get("sha256")
+            except OSError:
+                valid = False
+        if not valid and override.is_file():
+            fallback = source_by_version.get(item.get("version"))
+            if fallback and fallback.get("sha256") == item.get("sha256"):
+                item["patch"] = fallback.get("patch")
+                item["_catalog_root"] = str(source_root)
+        resolved_releases.append(item)
+    releases = resolved_releases
     manifest["releases"] = releases
     by_sha = {row.get("ragnar_commit"): row for row in releases}
     latest = next((row for row in releases if isinstance(row, dict) and row.get("version") == manifest.get("latest")), None)

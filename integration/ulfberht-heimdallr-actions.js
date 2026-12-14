@@ -590,6 +590,11 @@
             const data = await response.json();
             if (!response.ok || !data.ok) throw new Error(data.error || 'Heimdallr software readiness is unavailable.');
             const plan = data.preview || {};
+            const version = $('red-heimdallr-settings-software-version');
+            if (version) {
+                version.classList.add('whitespace-pre-line');
+                version.textContent = `Bridge: ${plan.bridge_current || 'unknown'} → ${plan.bridge_latest || 'unknown'}\nUlfbehrt patch: ${plan.patch_current || 'unknown'} → ${plan.patch_latest || 'unknown'}`;
+            }
             button.classList.toggle('hidden', plan.ok !== true);
             if (state) setSettingsCardState('software', plan.ok ? 'Update available' :
                 ((plan.blockers || []).some(item => item.includes('already current')) ? 'Up to date' : 'Readiness blocked'));
