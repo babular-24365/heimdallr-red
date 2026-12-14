@@ -462,13 +462,10 @@ index a3fcc88..f81b864 100644
                              <div class="text-xs text-gray-500 mt-1">Needs an adapter in monitor mode (<code>airmon-ng start wlan1</code> → <code>wlan1mon</code>).</div>
                          </div>
                      </div>
-@@ -10290,9 +10452,8 @@
-     <script src="/web/scripts/skyview.js?v=20260822-mobile-opacity"></script>
-     <script src="/web/scripts/skyview_vr.js?v=20260822-rich-info-panel"></script>
-     <script src="/web/scripts/ragnar_modern.js?v=20261214-esp-c5-5ghz"></script>
--
--
--
+@@ -10293,4 +10455,6 @@
+
+
+
 +    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261211-red-target-intel"></script>
 +                    <script src="/web/scripts/heimdallr_actions.js?v=20261214-settings-cards-v14"></script>
  <script>
