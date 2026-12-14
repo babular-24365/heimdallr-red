@@ -102,6 +102,38 @@ def _installed_patch(red_repo: str, ragnar_dir: str, releases: list[dict[str, An
     return max(matches, key=lambda row: _version_tuple(str(row.get("version", "0.0.0")))) if matches else None
 
 
+def _software_patch_manifest(red_repo: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Merge published software-patch releases into the device-local catalog.
+
+    This is intentionally used only by the Heimdallr software updater. The
+    separate Ragnar updater continues to use its existing catalog selection.
+    """
+    manifest, _by_sha, _latest = ru._release_manifest(red_repo)
+    source_root = Path(red_repo).resolve()
+    source = ru._read_json(source_root / "integration" / "ulfberht-ragnar-patch.json")
+    releases = {str(row.get("version")): dict(row) for row in manifest.get("releases", [])
+                if isinstance(row, dict) and SEMVER_RE.fullmatch(str(row.get("version", "")))}
+    for row in source.get("releases", []):
+        if not isinstance(row, dict):
+            continue
+        version = str(row.get("version", ""))
+        if version in releases or not SEMVER_RE.fullmatch(version):
+            continue
+        candidate = dict(row, _catalog_root=str(source_root))
+        try:
+            ru._resolve_patch(red_repo, candidate)
+        except (OSError, ValueError):
+            continue
+        releases[version] = candidate
+    ordered = sorted(releases.values(), key=lambda row: _version_tuple(str(row["version"])))
+    if not ordered:
+        raise ValueError("The Ulfbehrt integration patch catalog contains no valid releases.")
+    manifest = dict(manifest)
+    manifest["releases"] = ordered
+    manifest["latest"] = ordered[-1]["version"]
+    return manifest, ordered[-1]
+
+
 def preview() -> dict[str, Any]:
     blockers: list[str] = []
     config = ru._read_json(ru.CONFIG_FILE)
@@ -141,7 +173,7 @@ def preview() -> dict[str, Any]:
                 blockers.append("The Bridge source checkout is missing bridge/install.sh.")
     if isinstance(red_repo, str) and isinstance(ragnar_dir, str):
         try:
-            manifest, _by_sha, latest_release = ru._release_manifest(red_repo)
+            manifest, latest_release = _software_patch_manifest(red_repo)
             code, head = ru._git(ragnar_dir, "rev-parse", "HEAD")
             ragnar_head = head if code == 0 and ru.SHA_RE.fullmatch(head) else None
             if not ragnar_head:
@@ -237,7 +269,7 @@ def run_update(expected_bridge: str, expected_patch: str, request_at: float) -> 
             raise ValueError("Update readiness changed; run Check for Updates again. " + "; ".join(plan.get("blockers", [])))
         config = ru._read_json(ru.CONFIG_FILE)
         red_repo, ragnar_dir = config["red_repo"], config["ragnar_dir"]
-        manifest, _, _ = ru._release_manifest(red_repo)
+        manifest, _latest_release = _software_patch_manifest(red_repo)
         old_release = _installed_patch(red_repo, ragnar_dir, manifest["releases"])
         new_release = next((item for item in manifest["releases"] if item.get("version") == expected_patch), None)
         if old_release is None or new_release is None:
