@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.4",
+  "latest": "0.1.7",
   "releases": [
     {
       "version": "0.1.2",
@@ -14,6 +14,28 @@
       "ragnar_commit": "aa9b6f9a2b7ec4a187606fffe11a377a705d2eb6",
       "patch": "integration/ulfberht-ragnar-aa9b6f9.patch",
       "sha256": "6afdee78cd13cd01ceb69b61ffcd0c99980410806a8eaf4712de8c5822d760cc",
+      "upstream_changed_paths": [
+        "docs/CREDITS.md",
+        "docs/CVE.md",
+        "docs/nettools.md",
+        "docs/ragnar_shell_cve_coverage.jpg",
+        "docs/releases.md",
+        "ip_intel.py",
+        "network_diagnostics.py",
+        "python/email_domain_check.py",
+        "python/selftest_email_domain_check.py",
+        "scripts/cisa_kev.json",
+        "tests/test_email_domain_check.py",
+        "tests/test_ip_intel.py",
+        "web/index_modern.html",
+        "web/scripts/ragnar_modern.js"
+      ]
+    },
+    {
+      "version": "0.1.7",
+      "ragnar_commit": "aa9b6f9a2b7ec4a187606fffe11a377a705d2eb6",
+      "patch": "integration/ulfberht-ragnar-0.1.7.patch",
+      "sha256": "b774bf92bd1a725e4ad292c2655f64fc6f8e74c590fec9d46a1b2dfbee8cc455",
       "upstream_changed_paths": [
         "docs/CREDITS.md",
         "docs/CVE.md",
