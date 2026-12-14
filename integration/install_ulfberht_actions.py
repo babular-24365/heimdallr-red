@@ -721,24 +721,40 @@ def main() -> int:
     new_html = new_html.replace(
         '<h3 class="text-lg font-semibold">Target Intel</h3><p class="text-xs text-gray-400 mt-1">Observed history by exact radio. Outcomes describe saved runs and do not predict future results.</p>',
         '<h3 class="text-lg font-semibold">Engagement history</h3><p class="text-xs text-gray-400 mt-1">Saved outcomes by exact radio. Outcomes describe past runs and do not predict future results.</p>')
-    new_html, nav_count = re.subn(
-        r'<div class="flex items-center gap-2 mb-4 border-b border-slate-700" role="tablist" aria-label="Heimdallr sections">',
-        '<div class="flex flex-wrap items-center gap-2 mb-4" role="tablist" aria-label="Heimdallr sections">',
-        new_html, count=1)
-    if nav_count != 1:
+    nav_open_re = re.compile(
+        r'<div\b(?=[^>]*\brole="tablist")(?=[^>]*\baria-label="Heimdallr sections")[^>]*>'
+    )
+    nav_matches = list(nav_open_re.finditer(new_html))
+    if len(nav_matches) != 1:
         print("error: could not locate the Heimdallr tab bar; no files changed", file=sys.stderr)
         return 2
+    nav_match = nav_matches[0]
+    nav_tag, nav_count = re.subn(
+        r'\bclass="[^"]*"', 'class="flex flex-wrap items-center gap-2 mb-4"',
+        nav_match.group(0), count=1)
+    if nav_count != 1:
+        print("error: Heimdallr tab bar has no class attribute; no files changed", file=sys.stderr)
+        return 2
+    new_html = new_html[:nav_match.start()] + nav_tag + new_html[nav_match.end():]
     for tab_name in ("recon", "intel", "actions", "settings"):
-        tab_pattern = re.compile(r'(<button id="red-heimdallr-tab-' + tab_name + r'"[^>]*\baria-selected="(true|false)"[^>]*\bclass=")[^"]*(")')
-        def style_tab(match):
-            selected = match.group(2) == "true"
-            classes = ("px-3 py-2 rounded-lg bg-sky-600 text-white font-semibold transition-colors" if selected
-                       else "px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors")
-            return match.group(1) + classes + match.group(3)
-        new_html, tab_count = tab_pattern.subn(style_tab, new_html, count=1)
-        if tab_count != 1:
+        tab_pattern = re.compile(
+            r'<button\b(?=[^>]*\bid="red-heimdallr-tab-' + tab_name + r'")'
+            r'(?=[^>]*\baria-selected="(?:true|false)")[^>]*>'
+        )
+        tab_matches = list(tab_pattern.finditer(new_html))
+        if len(tab_matches) != 1:
             print(f"error: could not style the Heimdallr {tab_name} tab; no files changed", file=sys.stderr)
             return 2
+        tab_match = tab_matches[0]
+        selected = re.search(r'\baria-selected="(true|false)"', tab_match.group(0))
+        classes = ("px-3 py-2 rounded-lg bg-sky-600 text-white font-semibold transition-colors" if selected.group(1) == "true"
+                   else "px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors")
+        tab_tag, tab_count = re.subn(r'\bclass="[^"]*"', 'class="' + classes + '"',
+                                     tab_match.group(0), count=1)
+        if tab_count != 1:
+            print(f"error: Heimdallr {tab_name} tab has no class attribute; no files changed", file=sys.stderr)
+            return 2
+        new_html = new_html[:tab_match.start()] + tab_tag + new_html[tab_match.end():]
     if not has_intel_slot:
         marker = '<div id="red-heimdallr-section-intel" class="hidden">'
         if new_html.count(marker) != 1:
