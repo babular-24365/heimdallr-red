@@ -458,6 +458,36 @@ def install_privileged_runner(repo_root: Path) -> None:
     config_file.write_text(json.dumps(config) + "\n", encoding="utf-8")
     config_file.chmod(0o644)
 
+    # Select Ulfbehrt's independent Ragnar patch channel in the shared Bridge
+    # configuration. Preserve every other Bridge setting and write atomically.
+    bridge_config_file = Path("/etc/ragnar/heimdallr.json")
+    bridge_config_file.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        bridge_config = json.loads(bridge_config_file.read_text(encoding="utf-8"))
+        if not isinstance(bridge_config, dict):
+            raise ValueError("Bridge config must be a JSON object")
+    except FileNotFoundError:
+        bridge_config = {}
+    bridge_config["patch_channel"] = "ulfberht-ragnar"
+    bridge_config["patch_catalog_file"] = "/var/lib/heimdallr-red/ulfberht-ragnar-patch.json"
+    old_stat = bridge_config_file.stat() if bridge_config_file.exists() else None
+    fd, bridge_temp = tempfile.mkstemp(prefix=".heimdallr-ulfberht-", dir=str(bridge_config_file.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(bridge_config, stream, indent=2)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(bridge_temp, (old_stat.st_mode & 0o777) if old_stat else 0o644)
+        if old_stat:
+            os.chown(bridge_temp, old_stat.st_uid, old_stat.st_gid)
+        os.replace(bridge_temp, bridge_config_file)
+    finally:
+        try:
+            os.unlink(bridge_temp)
+        except FileNotFoundError:
+            pass
+
     sudoers = Path("/etc/sudoers.d/ulfberht-heimdallr-action")
     temporary = sudoers.with_suffix(".tmp")
     temporary.write_text("ragnar ALL=(root) NOPASSWD: /usr/local/sbin/ulfberht-heimdallr-runner \"\"\n",

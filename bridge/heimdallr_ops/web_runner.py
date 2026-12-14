@@ -153,37 +153,40 @@ def _firmware_start(data: dict[str, Any]) -> int:
 
 def _ragnar_update_preview() -> int:
     from . import ragnar_update
-    return _reply(True, preview=ragnar_update.preview())
+    preview = ragnar_update.preview()
+    bridge_config = _json_file(Path("/etc/ragnar/heimdallr.json"))
+    if (bridge_config.get("patch_channel") != "ulfberht-ragnar"
+            or bridge_config.get("patch_catalog_file") != "/var/lib/heimdallr-red/ulfberht-ragnar-patch.json"):
+        preview.setdefault("blockers", []).append(
+            "The shared Heimdallr updater is not configured for the Ulfbehrt patch channel. Update Heimdallr software and rerun its installer.")
+    path_unit = Path("/etc/systemd/system/heimdallr-update.path")
+    try:
+        active = subprocess.run(["systemctl", "is-active", "heimdallr-update.path"],
+                                capture_output=True, text=True, timeout=5)
+        if not path_unit.is_file() or active.returncode != 0 or (active.stdout or "").strip() != "active":
+            preview.setdefault("blockers", []).append("The shared Heimdallr update service is not active.")
+    except (OSError, subprocess.SubprocessError):
+        preview.setdefault("blockers", []).append("Could not verify the shared Heimdallr update service.")
+    preview["ok"] = preview.get("ok") is True and not preview.get("blockers")
+    return _reply(True, preview=preview)
 
 
 def _ragnar_update_status() -> int:
-    update = _json_file(Path("/var/lib/heimdallr-red/ragnar-update-status.json"))
-    if update.get("state") in {"queued", "running"} and not _ragnar_update_worker_active(update):
-        update = dict(update)
-        update.update(state="failed", message="The Ulfbehrt update worker is no longer active; review the installed Ragnar revision before retrying.")
+    update = _json_file(UPDATE_STATUS_FILE)
+    if update.get("what") != "ragnar":
+        update = {}
+    request = _json_file(UPDATE_REQUEST_FILE)
+    if request.get("what") == "ragnar" and request.get("at") != update.get("request_at"):
+        update = {"what": "ragnar", "request_at": request.get("at"), "state": "queued",
+                  "message": "The shared Heimdallr updater has queued the Ragnar update.", "steps": {}}
+    update = dict(update)
+    steps = update.get("steps")
+    if isinstance(steps, dict):
+        update["steps"] = {name: ({**row, "message": row.get("message", row.get("msg", ""))}
+                                  if isinstance(row, dict) else row)
+                           for name, row in steps.items()}
+    update["queued"] = UPDATE_REQUEST_FILE.exists()
     return _reply(True, update=update)
-
-
-def _ragnar_update_worker_active(status: dict[str, Any]) -> bool:
-    unit = status.get("worker_unit")
-    if isinstance(unit, str) and unit:
-        try:
-            result = subprocess.run(["systemctl", "is-active", unit], capture_output=True,
-                                    text=True, timeout=5)
-            if (result.stdout or "").strip() in {"active", "activating", "reloading", "deactivating"}:
-                return True
-        except (OSError, subprocess.SubprocessError):
-            pass
-    # Also recognize workers launched by earlier versions, which were not
-    # attached to a transient systemd unit and did not record their PID.
-    for entry in Path("/proc").glob("[0-9]*/cmdline"):
-        try:
-            args = entry.read_bytes().split(b"\0")
-        except OSError:
-            continue
-        if b"heimdallr_ops.ragnar_update" in args and b"--run" in args:
-            return True
-    return False
 
 
 def _ragnar_update_start(data: dict[str, Any]) -> int:
@@ -192,37 +195,42 @@ def _ragnar_update_start(data: dict[str, Any]) -> int:
     expected = data.get("expected_commit")
     if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{40}", expected):
         raise ValueError("expected Ragnar commit is invalid")
+    bridge_config = _json_file(Path("/etc/ragnar/heimdallr.json"))
+    if (bridge_config.get("patch_channel") != "ulfberht-ragnar"
+            or bridge_config.get("patch_catalog_file") != "/var/lib/heimdallr-red/ulfberht-ragnar-patch.json"):
+        raise ValueError("The shared Heimdallr updater is not configured for the Ulfbehrt patch channel. Update Heimdallr software and rerun its installer first.")
+    try:
+        path_unit = subprocess.run(["systemctl", "is-active", "heimdallr-update.path"],
+                                   capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError("Could not verify the shared Heimdallr update service: " + str(exc)) from exc
+    if (not Path("/etc/systemd/system/heimdallr-update.path").is_file()
+            or path_unit.returncode != 0 or (path_unit.stdout or "").strip() != "active"):
+        raise ValueError("The shared Heimdallr update service is not active. Update Heimdallr software first.")
     from . import ragnar_update
     preview = ragnar_update.preview()
     if not preview.get("ok") or preview.get("latest") != expected:
         raise ValueError("Ragnar update preflight refused: " + "; ".join(preview.get("blockers", [])))
-    status_path = Path("/var/lib/heimdallr-red/ragnar-update-status.json")
-    status = _json_file(status_path)
-    if status.get("state") in {"queued", "running"}:
-        if _ragnar_update_worker_active(status):
-            raise ValueError("A Ragnar update is already queued or running.")
-    package_root = str(Path(__file__).resolve().parents[1])
+    status = _json_file(UPDATE_STATUS_FILE)
+    if UPDATE_REQUEST_FILE.exists() or (status.get("what") == "ragnar" and status.get("state") == "running"):
+        raise ValueError("A Ragnar update is already queued or running.")
     request_at = round(time.time(), 3)
-    unit_name = f"ulfberht-ragnar-update-{int(request_at * 1000)}.service"
-    ragnar_update._write_status({"what": "ragnar", "request_at": request_at,
-                                 "expected_commit": expected, "state": "queued",
-                                 "worker_unit": unit_name,
-                                 "message": "Waiting for the Ulfbehrt-aware update worker.", "steps": {}})
+    payload = {"at": request_at, "what": "ragnar", "expected_commit": expected}
+    UPDATE_REQUEST_FILE.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix=".update-request-", dir=str(UPDATE_REQUEST_FILE.parent))
     try:
-        started = subprocess.run(["systemd-run", f"--unit={unit_name}", "--collect", "--quiet",
-                                  "--property=Type=exec", f"--property=WorkingDirectory={package_root}", sys.executable,
-                                  "-m", "heimdallr_ops.ragnar_update", "--run", expected,
-                                  str(request_at)], capture_output=True, text=True, timeout=20)
-        if started.returncode:
-            detail = ((started.stdout or "") + (started.stderr or "")).strip()
-            raise RuntimeError(detail or "systemd-run returned an error")
-    except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
-        ragnar_update._write_status({"what": "ragnar", "request_at": request_at,
-                                     "expected_commit": expected, "state": "failed",
-                                     "worker_unit": unit_name,
-                                     "message": "Could not start the Ulfbehrt-aware update worker: " + str(exc),
-                                     "steps": {}, "finished": round(time.time())})
-        raise ValueError("Could not start the Ragnar update worker: " + str(exc)) from exc
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(payload, stream)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temp_name, 0o600)
+        os.replace(temp_name, UPDATE_REQUEST_FILE)
+    finally:
+        try:
+            os.unlink(temp_name)
+        except FileNotFoundError:
+            pass
     return _reply(True, request_at=request_at, expected_commit=expected)
 
 
