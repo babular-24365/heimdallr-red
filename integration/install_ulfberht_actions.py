@@ -733,13 +733,15 @@ def main() -> int:
             'id="red-heimdallr-settings-firmware-install"',
             'id="red-heimdallr-settings-ragnar-install"',
             'id="red-heimdallr-settings-ragnar-progress"',
-            'Ragnar updates remove the recorded Ulfbehrt patch')):
+            'Heimdallr software updates install the Bridge and matching Ulfbehrt integration patch together')):
         settings_start = new_html.find('<div id="red-heimdallr-section-settings"')
         recon_start = new_html.find(RECON_MARKER, settings_start)
         if settings_start < 0 or recon_start < 0:
             print("error: could not upgrade the existing Settings section; no files changed", file=sys.stderr)
             return 2
-        new_html = new_html[:settings_start] + SETTINGS_SECTION + "\n" + new_html[recon_start:]
+        settings_line_start = new_html.rfind("\n", 0, settings_start) + 1
+        new_html = (new_html[:settings_line_start] + SETTINGS_SECTION + "\n"
+                    + new_html[recon_start:])
     if 'id="red-heimdallr-action-run"' not in new_html:
         scope_matches = list(ACTION_SCOPE_RE.finditer(new_html))
         if len(scope_matches) != 1:
