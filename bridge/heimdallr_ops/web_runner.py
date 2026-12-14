@@ -153,6 +153,7 @@ def _firmware_start(data: dict[str, Any]) -> int:
 
 def _ragnar_update_preview() -> int:
     from . import ragnar_update
+    _refresh_ulfberht_release_source()
     preview = ragnar_update.preview()
     bridge_config = _json_file(Path("/etc/ragnar/heimdallr.json"))
     if (bridge_config.get("patch_channel") != "ulfberht-ragnar"
@@ -236,7 +237,30 @@ def _ragnar_update_start(data: dict[str, Any]) -> int:
 
 def _software_update_preview() -> int:
     from . import software_update
+    _refresh_ulfberht_release_source()
     return _reply(True, preview=software_update.preview())
+
+
+def _refresh_ulfberht_release_source() -> None:
+    """Refresh release metadata on an explicit Settings check, without installing it."""
+    from . import ragnar_update, software_update
+    config = ragnar_update._read_json(ragnar_update.CONFIG_FILE)
+    red_repo = config.get("red_repo")
+    if not isinstance(red_repo, str) or not red_repo:
+        raise ValueError("Ulfbehrt integration source path is not configured.")
+    code, branch = software_update._run_as_checkout_owner(
+        red_repo, ["git", "-C", red_repo, "rev-parse", "--abbrev-ref", "HEAD"])
+    if code or branch.strip() != "main":
+        raise ValueError("Ulfbehrt integration source must be on main to refresh release metadata.")
+    code, changes = software_update._run_as_checkout_owner(
+        red_repo, ["git", "-C", red_repo, "status", "--porcelain", "--untracked-files=no"])
+    if code or changes:
+        raise ValueError("Ulfbehrt integration source has tracked local changes; preserve or resolve them before checking releases.")
+    code, output = software_update._run_as_checkout_owner(
+        red_repo, ["git", "-C", red_repo, "pull", "--ff-only", "origin", "main"], timeout=300)
+    if code:
+        raise ValueError("Could not refresh Ulfbehrt release metadata: "
+                         + (output.splitlines()[-1] if output else "Git failed."))
 
 
 def _software_update_status() -> int:
