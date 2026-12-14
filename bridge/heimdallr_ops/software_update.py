@@ -241,6 +241,33 @@ def _restart_ragnar_stable() -> bool:
     return ru._wait_active(timeout=120, steady=10)
 
 
+def _refresh_integration_runner(red_repo: str) -> None:
+    """Update the host-side runner as part of the Heimdallr software action.
+
+    Ragnar's patch updates its WebUI routes; this refreshes the separate,
+    root-owned runner those routes invoke. Keep both on the same Red revision.
+    """
+    if not Path(red_repo, ".git").is_dir():
+        raise ValueError("Ulfbehrt integration source is not a Git checkout.")
+    code, branch = _run_as_checkout_owner(red_repo, ["git", "-C", red_repo, "rev-parse", "--abbrev-ref", "HEAD"])
+    if code or branch.strip() != "main":
+        raise ValueError("Ulfbehrt integration source must be on main for automatic updates.")
+    code, changes = _run_as_checkout_owner(red_repo, ["git", "-C", red_repo, "status", "--porcelain", "--untracked-files=no"])
+    if code or changes:
+        raise ValueError("Ulfbehrt integration source has tracked local changes; preserve or resolve them before updating.")
+    code, output = _run_as_checkout_owner(red_repo, ["git", "-C", red_repo, "pull", "--ff-only", "origin", "main"], timeout=300)
+    if code:
+        raise ValueError("Could not fetch the Ulfbehrt integration update: " + (output.splitlines()[-1] if output else "Git failed."))
+    installer = Path(red_repo, "integration", "install_ulfberht_actions.py")
+    if not installer.is_file():
+        raise ValueError("Ulfbehrt integration installer is missing.")
+    result = subprocess.run([sys.executable, str(installer), "--runner-only"],
+                            capture_output=True, text=True, timeout=90)
+    if result.returncode:
+        detail = (result.stderr or result.stdout or "installer failed").splitlines()
+        raise ValueError("Could not refresh the privileged Ulfbehrt runner: " + (detail[-1] if detail else "unknown error"))
+
+
 def run_update(expected_bridge: str, expected_patch: str, request_at: float) -> None:
     queued = ru._read_json(STATUS_FILE)
     state: dict[str, Any] = {"what": "software", "request_at": request_at, "expected_bridge": expected_bridge,
@@ -264,10 +291,16 @@ def run_update(expected_bridge: str, expected_patch: str, request_at: float) -> 
             fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise ValueError("Another Heimdallr action or update is running.") from exc
+        config = ru._read_json(ru.CONFIG_FILE)
+        red_repo = config.get("red_repo")
+        if not isinstance(red_repo, str) or not red_repo:
+            raise ValueError("Ulfbehrt integration source path is not configured.")
+        _step(state, "integration", "running", "Refreshing the Ulfbehrt web runner from its reviewed main branch.")
+        _refresh_integration_runner(red_repo)
+        _step(state, "integration", "ok", "Ulfbehrt web runner and shared Bridge patch-channel config are current.")
         plan = preview()
         if not plan.get("ok") or plan.get("bridge_latest") != expected_bridge or plan.get("patch_latest") != expected_patch:
             raise ValueError("Update readiness changed; run Check for Updates again. " + "; ".join(plan.get("blockers", [])))
-        config = ru._read_json(ru.CONFIG_FILE)
         red_repo, ragnar_dir = config["red_repo"], config["ragnar_dir"]
         manifest, _latest_release = _software_patch_manifest(red_repo)
         old_release = _installed_patch(red_repo, ragnar_dir, manifest["releases"])

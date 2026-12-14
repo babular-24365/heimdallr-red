@@ -706,9 +706,22 @@ def main() -> int:
                         help="Ragnar checkout (default: /home/ragnar/Ragnar)")
     parser.add_argument("--no-runner-install", action="store_true",
                         help="update a staged Ragnar tree without installing the privileged runner")
+    parser.add_argument("--runner-only", action="store_true",
+                        help="refresh only the privileged web runner and Bridge patch-channel config")
     args = parser.parse_args()
     root = args.ragnar
     repo_root = Path(__file__).resolve().parents[1]
+    if args.runner_only:
+        if os.geteuid() != 0:
+            print("error: run with sudo to refresh the privileged Ulfbehrt runner", file=sys.stderr)
+            return 2
+        try:
+            install_privileged_runner(repo_root)
+        except (OSError, RuntimeError, ValueError) as exc:
+            print(f"error: could not refresh the privileged runner: {exc}", file=sys.stderr)
+            return 2
+        print("Refreshed the privileged Ulfbehrt runner and selected its shared Bridge patch channel.")
+        return 0
     patch_basis = None if args.no_runner_install else capture_installed_patch(root, repo_root)
     html_path = root / "web" / "index_modern.html"
     app_path = root / "webapp_modern.py"
