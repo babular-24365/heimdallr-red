@@ -498,6 +498,16 @@
         return 'Update available';
     }
 
+    function setSettingsCardState(key, label) {
+        const node = $(`red-heimdallr-settings-${key}-state`);
+        if (!node) return;
+        node.textContent = uiLabel(label);
+        const tone = /up to date|current|ready to update/i.test(label) ? 'bg-emerald-700 text-emerald-100' :
+            /update available/i.test(label) ? 'bg-amber-600 text-white' :
+            /blocked|unavailable|ahead|newer|failed/i.test(label) ? 'bg-slate-700 text-gray-200' : 'bg-slate-700 text-gray-200';
+        node.className = `inline-flex items-center rounded px-2 py-1 text-xs ${tone}`;
+    }
+
     async function loadSettingsStatus() {
         const note = $('red-heimdallr-settings-updated');
         try {
@@ -532,16 +542,17 @@
                  extra: firmwareCurrent ? 'Firmware is current; no update is needed.' :
                     firmwareAvailable ? `Ready to update the connected sensor (${fwReady.device || 'device identity verified'}).` :
                     ((data.firmware_blockers || []).length ? (data.firmware_blockers || []).join(' ') : 'Firmware readiness is not available; run Check for Updates again.'),
-                 state: updateState('firmware', data.firmware || installed.firmware, latest.firmware)},
+                 state: firmwareCurrent ? 'Up to date' : firmwareAvailable ? 'Update available' :
+                    ((data.firmware_blockers || []).length ? 'Readiness blocked' :
+                        updateState('firmware', data.firmware || installed.firmware, latest.firmware))},
                 {key: 'ragnar', current: data.ragnar_commit, latest: data.ragnar_latest_commit,
                  extra: uiLabel(data.ragnar_update_error || (data.ragnar_branch ? `Branch ${data.ragnar_branch} · Ulfbehrt patch readiness not assessed.` : 'Ulfbehrt patch readiness not assessed.')),
                  state: ({current: 'Up to date', update: 'Update available', ahead: 'Installed revision is ahead'})[ragnarState] || 'Latest unavailable'}
             ];
             for (const card of cards) {
-                const stateNode = $(`red-heimdallr-settings-${card.key}-state`);
                 const versionNode = $(`red-heimdallr-settings-${card.key}-version`);
                 const noteNode = $(`red-heimdallr-settings-${card.key}-note`);
-                if (stateNode) stateNode.textContent = uiLabel(card.state);
+                setSettingsCardState(card.key, card.state);
                 const short = value => value ? String(value).slice(0, 7) : 'not available';
                 if (versionNode) versionNode.textContent = `Installed: ${short(card.current)} · Latest checked: ${short(card.latest)}`;
                 if (noteNode) noteNode.textContent = uiLabel(card.extra);
@@ -580,8 +591,8 @@
             if (!response.ok || !data.ok) throw new Error(data.error || 'Heimdallr software readiness is unavailable.');
             const plan = data.preview || {};
             button.classList.toggle('hidden', plan.ok !== true);
-            if (state) state.textContent = plan.ok ? 'Update available' :
-                ((plan.blockers || []).some(item => item.includes('already current')) ? 'Up to date' : 'Readiness blocked');
+            if (state) setSettingsCardState('software', plan.ok ? 'Update available' :
+                ((plan.blockers || []).some(item => item.includes('already current')) ? 'Up to date' : 'Readiness blocked'));
             if (note) {
                 if (plan.ok) note.textContent = 'Ready: Bridge ' + plan.bridge_current + ' → ' + plan.bridge_latest +
                     '; Ulfbehrt patch ' + plan.patch_current + ' → ' + plan.patch_latest + '.';
@@ -687,8 +698,8 @@
             const plan = payload.preview || {};
             const available = settings.ragnar_update_state === 'update';
             button.classList.toggle('hidden', !(available && plan.ok === true));
-            if (ready) ready.textContent = available ? (plan.ok ? 'Update ready' : 'Update blocked') :
-                (settings.ragnar_update_state === 'current' ? 'Up to date' : 'No compatible update');
+            if (ready) setSettingsCardState('ragnar', available ? (plan.ok ? 'Update ready' : 'Update blocked') :
+                (settings.ragnar_update_state === 'current' ? 'Up to date' : 'No compatible update'));
             if (note) {
                 if (available && plan.ok) note.textContent = uiLabel(`Branch ${plan.branch || 'main'} · Ragnar ${String(plan.current).slice(0, 7)} → ${String(plan.latest).slice(0, 7)} · Ulfbehrt patch ${plan.current_patch} → ${plan.target_patch}.`);
                 else if (available) note.textContent = uiLabel((plan.blockers || ['Ulfbehrt patch readiness check did not pass.']).join(' '));
@@ -776,9 +787,10 @@
     }
 
     async function requestUpdateCheck() {
-        const button = $('red-heimdallr-settings-check');
+        const buttons = ['software', 'firmware', 'ragnar']
+            .map(key => $(`red-heimdallr-settings-${key}-check`)).filter(Boolean);
         const note = $('red-heimdallr-settings-updated');
-        if (button) button.disabled = true;
+        buttons.forEach(button => { button.disabled = true; });
         if (note) note.textContent = 'Requesting a read-only release check…';
         try {
             const before = Number((await (await fetch('/api/ulfberht/heimdallr/settings-status', {cache: 'no-store'})).json()).updates?.checked || 0);
@@ -803,7 +815,7 @@
         } catch (error) {
             if (note) note.textContent = error.message || 'Could not check for updates.';
         } finally {
-            if (button) button.disabled = false;
+            buttons.forEach(button => { button.disabled = false; });
         }
     }
 
@@ -882,7 +894,9 @@
         $('red-heimdallr-actions-ai')?.addEventListener('click', draftWithAi);
         $('red-heimdallr-actions-review')?.addEventListener('click', window.redHeimdallrActionsReview);
         $('red-heimdallr-actions-refresh')?.addEventListener('click', () => loadCatalogs(true));
-        $('red-heimdallr-settings-check')?.addEventListener('click', requestUpdateCheck);
+        ['software', 'firmware', 'ragnar'].forEach(key => {
+            $(`red-heimdallr-settings-${key}-check`)?.addEventListener('click', requestUpdateCheck);
+        });
         $('red-heimdallr-settings-software-install')?.addEventListener('click', updateHeimdallrSoftware);
         $('red-heimdallr-settings-firmware-install')?.addEventListener('click', updateFirmware);
         $('red-heimdallr-settings-ragnar-install')?.addEventListener('click', updateRagnar);

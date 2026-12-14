@@ -10,8 +10,10 @@ and sibling-radio context. The tab is visible only when Ragnar reports the Ragna
 ## Settings tab
 
 The Actions installer adds a Settings tab with status cards for the Heimdallr bridge, shared sensor
-firmware, and Ragnar. “Check for Updates” requests Heimdallr's existing read-only release check, and
-the automatic-check control updates the bridge's six-hour check preference. The Ragnar card checks the
+firmware, and Ragnar. Each card has its own **Check for Updates** control and readiness feedback; these
+controls refresh Heimdallr's shared read-only release manifest, which supplies the version data used by
+the card-specific readiness checks. The automatic-check control updates the Bridge's six-hour check
+preference. The Ragnar card checks the
 installed branch against its HTTPS GitHub origin and shows the latest revision; this read-only check
 does not establish Ragnar OS-Ulfbehrt patch compatibility or update readiness. The card reads Ragnar's upstream
 result from Heimdallr's saved update status; the Bridge update service performs that network check
