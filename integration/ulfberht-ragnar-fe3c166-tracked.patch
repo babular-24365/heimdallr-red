@@ -1,5 +1,5 @@
 diff --git a/ulfberht_engine.py b/ulfberht_engine.py
-index a2b75b1..5d01215 100755
+index a2b75b10..5d01215a 100755
 --- a/ulfberht_engine.py
 +++ b/ulfberht_engine.py
 @@ -421,7 +421,7 @@ def list_action_catalog():
@@ -129,7 +129,7 @@ index a2b75b1..5d01215 100755
      else:
          A("<h2>Hosts &amp; services</h2>")
 diff --git a/web/index_modern.html b/web/index_modern.html
-index 5ce3b4e..9ba1683 100644
+index 5ce3b4ec..e23f03ff 100644
 --- a/web/index_modern.html
 +++ b/web/index_modern.html
 @@ -4489,6 +4489,163 @@
@@ -225,16 +225,16 @@ index 5ce3b4e..9ba1683 100644
 +                        </div>
 +                    </div>
 +                </div>
-+                                <div id="red-heimdallr-section-settings" class="hidden">
++                                                <div id="red-heimdallr-section-settings" class="hidden">
 +                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
 +                        <div><h3 class="text-lg font-semibold">Settings</h3><p class="text-xs text-gray-400 mt-1">Check Heimdallr, sensor firmware, and Ragnar update status for this Ulfberht installation.</p></div>
 +                        <div class="flex flex-wrap items-center gap-3"><label class="flex items-center gap-2 text-xs text-gray-300"><input id="red-heimdallr-settings-auto" type="checkbox" class="accent-blue-500">Check for updates automatically</label><button id="red-heimdallr-settings-check" type="button" class="bg-blue-700 hover:bg-blue-600 text-white px-3 py-2 rounded-lg text-xs">Check for Updates</button></div>
 +                    </div>
-+                    <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4 text-sm text-gray-300">Release checks do not install anything. A ready sensor firmware update can be started here after confirmation; monitoring pauses during the flash. Bridge and Ragnar installs remain unavailable until a Red-aware updater is in place.</div>
++                    <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4 text-sm text-gray-300">Release checks do not install anything. Sensor firmware and Ragnar updates have separate readiness checks and require explicit confirmation. Ragnar updates remove the recorded Red patch, fast-forward the reviewed Ragnar revision, reapply its matching Red patch, and restart the service with rollback on failure.</div>
 +                    <div class="grid lg:grid-cols-3 gap-4">
 +                        <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Heimdallr software</h4><span id="red-heimdallr-settings-software-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">Bridge and Ulfberht integration</p><div id="red-heimdallr-settings-software-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-software-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p></article>
 +                        <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Sensor firmware</h4><span id="red-heimdallr-settings-firmware-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">XIAO sensor</p><div id="red-heimdallr-settings-firmware-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-firmware-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p><button id="red-heimdallr-settings-firmware-install" type="button" class="hidden bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-3">Review firmware update…</button><pre id="red-heimdallr-settings-firmware-progress" class="hidden whitespace-pre-wrap rounded bg-slate-950 p-3 mt-3 text-xs text-gray-300" aria-live="polite"></pre></article>
-+                        <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Ragnar</h4><span id="red-heimdallr-settings-ragnar-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">Ulfberht host</p><div id="red-heimdallr-settings-ragnar-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-ragnar-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p></article>
++                        <article class="glass rounded-xl p-5"><div class="flex justify-between gap-2"><h4 class="font-semibold">Ragnar</h4><span id="red-heimdallr-settings-ragnar-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">Ulfberht host</p><div id="red-heimdallr-settings-ragnar-version" class="text-sm mt-1">—</div><p id="red-heimdallr-settings-ragnar-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p><button id="red-heimdallr-settings-ragnar-install" type="button" class="hidden bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-3">Review Ragnar update…</button><pre id="red-heimdallr-settings-ragnar-progress" class="hidden whitespace-pre-wrap rounded bg-slate-950 p-3 mt-3 text-xs text-gray-300" aria-live="polite"></pre></article>
 +                    </div>
 +                    <p id="red-heimdallr-settings-updated" class="text-xs text-gray-500 mt-4" aria-live="polite"></p>
 +                </div>
@@ -316,12 +316,12 @@ index 5ce3b4e..9ba1683 100644
 -
 -
 +    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261211-red-target-intel"></script>
-+                    <script src="/web/scripts/heimdallr_actions.js?v=20261212-settings-tab-v7"></script>
++                    <script src="/web/scripts/heimdallr_actions.js?v=20261214-ragnar-updater-v9"></script>
  <script>
  // UPS Lite telemetry, written by ups_api.py to /battery.json. The card stays
  // hidden unless that service is running, so boards without a UPS show nothing.
 diff --git a/web/scripts/ragnar_modern.js b/web/scripts/ragnar_modern.js
-index 0bc9d9e..679dea0 100644
+index 0bc9d9e8..679dea09 100644
 --- a/web/scripts/ragnar_modern.js
 +++ b/web/scripts/ragnar_modern.js
 @@ -29475,8 +29475,8 @@ let _xferPollTimer = null;
@@ -457,7 +457,7 @@ index 0bc9d9e..679dea0 100644
          body.targets = ulfScopeTargets;
      } else if (scope) {
 diff --git a/webapp_modern.py b/webapp_modern.py
-index 2b8bb82..d808319 100755
+index 2b8bb82b..a21337a8 100755
 --- a/webapp_modern.py
 +++ b/webapp_modern.py
 @@ -75,6 +75,7 @@ from actions.lynis_pentest_ssh import LynisPentestSSH
@@ -468,7 +468,7 @@ index 2b8bb82..d808319 100755
  try:
      import mesh_manager
      mesh_available = True
-@@ -28491,6 +28492,231 @@ def _ulf_enabled():
+@@ -28491,6 +28492,260 @@ def _ulf_enabled():
          return False
  
  
@@ -697,10 +697,39 @@ index 2b8bb82..d808319 100755
 +    return _ulf_heimdallr_runner_call(payload)
 +
 +
++@app.route('/api/ulfberht/heimdallr/settings/ragnar-preview', methods=['GET'])
++def ulfberht_heimdallr_ragnar_preview():
++    if not _ulf_enabled():
++        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
++    return _ulf_heimdallr_runner_call({"op": "ragnar-update-preview"})
++
++
++@app.route('/api/ulfberht/heimdallr/settings/ragnar-status', methods=['GET'])
++def ulfberht_heimdallr_ragnar_status():
++    if not _ulf_enabled():
++        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
++    return _ulf_heimdallr_runner_call({"op": "ragnar-update-status"})
++
++
++@app.route('/api/ulfberht/heimdallr/settings/ragnar-start', methods=['POST'])
++def ulfberht_heimdallr_ragnar_start():
++    from flask import request
++    if not _ulf_enabled():
++        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
++    origin = request.headers.get("Origin")
++    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
++        return jsonify({"ok": False, "error": "Cross-origin Ragnar update request rejected."}), 403
++    payload = request.get_json(silent=True)
++    if not isinstance(payload, dict) or set(payload) != {"confirmed", "expected_commit"} or payload.get("confirmed") is not True:
++        return jsonify({"ok": False, "error": "Explicit Ragnar update confirmation is required."}), 400
++    payload["op"] = "ragnar-update-start"
++    return _ulf_heimdallr_runner_call(payload)
++
++
  def _ulf_extras_status():
      """(list of {bin,name,category,present}, count present) for the extras set."""
      out, present = [], 0
-@@ -28716,11 +28942,12 @@ def ulfberht_run_api():
+@@ -28716,11 +28971,12 @@ def ulfberht_run_api():
          active = bool(data.get('enable_active'))
          # scope is a single IP/CIDR/host; targets is an optional list (e.g. from
          # an uploaded targets file, one per line) and takes precedence. A wireless
