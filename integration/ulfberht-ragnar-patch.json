@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "channel": "ulfberht-ragnar",
+  "latest": "0.1.1",
+  "releases": [
+    {
+      "version": "0.1.0",
+      "ragnar_commit": "fe3c166c89cfc7276ab247681e593976eb5625e7",
+      "patch": "integration/ulfberht-ragnar-fe3c166.patch",
+      "sha256": "4a1c15f67e65e23bed666bc550f581ba8b20e681228711bfe04a5f89f747925c",
+      "managed_paths": [
+        "heimdallr_ulfberht_view.py",
+        "ulfberht_engine.py",
+        "web/index_modern.html",
+        "web/scripts/heimdallr_actions.js",
+        "web/scripts/heimdallr_ulfberht.js",
+        "web/scripts/ragnar_modern.js",
+        "webapp_modern.py"
+      ],
+      "tracked_overlay_patch": "integration/ulfberht-ragnar-fe3c166-tracked.patch",
+      "tracked_overlay_sha256": "9f3b7466256e9f7ae8169a0f252a7ad05e55fce4207d87725f80af77e44cc7a9",
+      "added_files": {
+        "heimdallr_ulfberht_view.py": "37ec5e3043cde2ebf790baea7fdd801b4c190154ac5f90c64ec92ccf807d0dcd",
+        "web/scripts/heimdallr_actions.js": "4a32442a31e660120186e6c63acaab11b8ea09f37258e876a7be1c791790f6c0",
+        "web/scripts/heimdallr_ulfberht.js": "c6afc4231412ab1c5d7eb1c514162a8ec7f0e42cfc68f00ca86799bf5d7e8f9e"
+      }
+    },
+    {
+      "version": "0.1.1",
+      "ragnar_commit": "aa9b6f9a2b7ec4a187606fffe11a377a705d2eb6",
+      "patch": "integration/ulfberht-ragnar-aa9b6f9.patch",
+      "sha256": "5adac2cc6f7f1354cccec4889cb5a9ed32a893af3a5bd85df40bbcc8cac5c427",
+      "upstream_changed_paths": [
+        "docs/CREDITS.md",
+        "docs/CVE.md",
+        "docs/nettools.md",
+        "docs/ragnar_shell_cve_coverage.jpg",
+        "docs/releases.md",
+        "ip_intel.py",
+        "network_diagnostics.py",
+        "python/email_domain_check.py",
+        "python/selftest_email_domain_check.py",
+        "scripts/cisa_kev.json",
+        "tests/test_email_domain_check.py",
+        "tests/test_ip_intel.py",
+        "web/index_modern.html",
+        "web/scripts/ragnar_modern.js"
+      ],
+      "managed_paths": [
+        "heimdallr_ulfberht_view.py",
+        "ulfberht_engine.py",
+        "web/index_modern.html",
+        "web/scripts/heimdallr_actions.js",
+        "web/scripts/heimdallr_ulfberht.js",
+        "web/scripts/ragnar_modern.js",
+        "webapp_modern.py"
+      ],
+      "tracked_overlay_patch": "integration/ulfberht-ragnar-aa9b6f9-tracked.patch",
+      "tracked_overlay_sha256": "484c433bd10182c860f800969c46ac09c1982759044434e349b51277d3e8f33a"
+    }
+  ],
+  "note": "Red-aware Ragnar updates are enabled only for exact catalogued upstream commits with verified patch checksums and rollback metadata."
+}

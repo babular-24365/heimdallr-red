@@ -22,10 +22,15 @@ readiness checks pass. It asks for confirmation, then shows the updater's progre
 path backs up the current firmware, verifies the downloaded image and flash, and checks that the
 sensor reconnects. The sensor is not monitoring Wi-Fi during the update.
 
-Bridge software and Ragnar installation remain unavailable from this tab. The current Heimdallr
-software and Ragnar update paths apply the Blue Ragnar patch; Ulfberht needs a canonical reversible
-Red patch, target-commit compatibility checks, and rollback path before those actions can safely be
-offered here.
+Bridge installation remains unavailable from this tab. Ragnar now has a Red-aware update path in
+Settings. It only offers an update when the Bridge has a fresh release check, an exact Ragnar
+revision has a catalogued Red patch, the installed Red changes match their recorded fingerprint,
+upstream changes do not overlap unrelated local edits, and both old-patch removal and new-patch
+application pass Git checks. After explicit confirmation, a background worker removes the Red
+patch, fast-forwards Ragnar, applies the matching Red patch, checks patched Python, restarts Ragnar,
+and waits for the service to remain active. If the update fails, it attempts to restore the prior
+Ragnar revision and patch. Updates for upstream revisions without a published Red patch remain
+blocked. The first catalog entries cover `fe3c166` and `aa9b6f9`.
 Continuing from Recon only prefills the form; it never starts a run.
 
 The web app reads the bridge's existing files under `/var/lib/heimdallr` and a read-only Target Intel

@@ -1,0 +1,377 @@
+"""Red-aware, reversible Ragnar patch update worker for Ulfberht."""
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+
+CONFIG_FILE = Path("/etc/heimdallr-red/runner.json")
+UPDATES_FILE = Path("/var/lib/heimdallr/updates.json")
+STATUS_FILE = Path("/var/lib/heimdallr-red/ragnar-update-status.json")
+LOCK_FILE = "/run/lock/ulfberht-heimdallr-action.lock"
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+TERMINAL_STATES = {"done", "nothing", "failed", "refused", "rolled_back"}
+
+
+def _read_json(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_status(value: dict[str, Any]) -> None:
+    STATUS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".ragnar-update-", dir=str(STATUS_FILE.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(value, stream, separators=(",", ":"))
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, STATUS_FILE)
+    finally:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+
+
+def _git(repo: str, *args: str, timeout: int = 30, env: dict[str, str] | None = None) -> tuple[int, str]:
+    argv = ["git", "-c", "safe.directory=" + repo, "-c", "core.fileMode=false", "-C", repo, *args]
+    try:
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 127, str(exc)
+    return result.returncode, ((result.stdout or "") + (result.stderr or "")).strip()
+
+
+def _git_bytes(repo: str, *args: str, timeout: int = 30) -> tuple[int, bytes]:
+    argv = ["git", "-c", "safe.directory=" + repo, "-c", "core.fileMode=false", "-C", repo, *args]
+    try:
+        result = subprocess.run(argv, capture_output=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return 127, b""
+    return result.returncode, result.stdout
+
+
+def _release_manifest(red_repo: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    path = Path(red_repo) / "integration" / "ulfberht-ragnar-patch.json"
+    manifest = _read_json(path)
+    if manifest.get("schema") != 1 or manifest.get("channel") != "ulfberht-ragnar":
+        raise ValueError("Red Ragnar patch catalog is missing or has an unsupported format.")
+    releases = manifest.get("releases")
+    if not isinstance(releases, list) or not releases:
+        raise ValueError("Red Ragnar patch catalog contains no releases.")
+    by_sha = {row.get("ragnar_commit"): row for row in releases if isinstance(row, dict)}
+    latest = next((row for row in releases if isinstance(row, dict) and row.get("version") == manifest.get("latest")), None)
+    if latest is None:
+        raise ValueError("Red Ragnar patch catalog does not identify its latest release.")
+    return manifest, by_sha, latest
+
+
+def _resolve_patch(red_repo: str, release: dict[str, Any]) -> Path:
+    relative = release.get("patch")
+    if not isinstance(relative, str) or Path(relative).is_absolute() or ".." in Path(relative).parts:
+        raise ValueError("Patch catalog contains an unsafe file path.")
+    root = Path(red_repo).resolve()
+    path = (root / relative).resolve()
+    if root not in path.parents or not path.is_file():
+        raise ValueError("A Red Ragnar patch file is missing.")
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest != release.get("sha256"):
+        raise ValueError("A Red Ragnar patch failed its catalog checksum.")
+    return path
+
+
+def _tracked_overlay_matches(red_repo: str, ragnar_dir: str, release: dict[str, Any]) -> bool:
+    tracked_patch = release.get("tracked_overlay_patch")
+    expected_hash = release.get("tracked_overlay_sha256")
+    if not isinstance(tracked_patch, str) or not isinstance(expected_hash, str):
+        return False
+    path = (Path(red_repo) / tracked_patch).resolve()
+    if Path(red_repo).resolve() not in path.parents or not path.is_file():
+        return False
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected_hash:
+        return False
+    paths = list(dict.fromkeys(re.findall(rb"^diff --git a/(\S+) b/", data, re.MULTILINE)))
+    if not paths:
+        return False
+    code, actual = _git_bytes(ragnar_dir, "diff", "--binary", "HEAD", "--", *[p.decode() for p in paths])
+    return code == 0 and actual == data
+
+
+def _path_overlaps(path: str, targets: set[str]) -> bool:
+    return any(path == target or path.startswith(target.rstrip("/") + "/")
+               or target.startswith(path.rstrip("/") + "/") for target in targets)
+
+
+def preview() -> dict[str, Any]:
+    config = _read_json(CONFIG_FILE)
+    red_repo, ragnar_dir = config.get("red_repo"), config.get("ragnar_dir")
+    blockers: list[str] = []
+    if not isinstance(red_repo, str) or not isinstance(ragnar_dir, str):
+        return {"ok": False, "blockers": ["Red and Ragnar checkout paths are not configured."]}
+    try:
+        manifest, by_sha, latest_release = _release_manifest(red_repo)
+        updates = _read_json(UPDATES_FILE)
+        upstream = updates.get("ragnar") if isinstance(updates.get("ragnar"), dict) else {}
+        latest = upstream.get("latest")
+        checked = updates.get("checked")
+        if updates.get("ok") is not True or not isinstance(checked, (int, float)) or time.time() - checked > 86400:
+            blockers.append("Run Check for Updates and wait for a fresh successful Heimdallr check.")
+        if upstream.get("state") != "update" or not isinstance(latest, str) or not SHA_RE.fullmatch(latest):
+            blockers.append("Heimdallr does not report a newer Ragnar revision to install.")
+        if upstream.get("branch") != latest_release.get("branch", "main"):
+            blockers.append("The available Ragnar update is on a branch without a Red patch release.")
+        code, head = _git(ragnar_dir, "rev-parse", "HEAD")
+        if code or not SHA_RE.fullmatch(head):
+            blockers.append("Could not read the installed Ragnar revision.")
+            head = ""
+        if head and head == latest:
+            blockers.append("The installed Ragnar revision is already the checked latest revision.")
+        if upstream.get("branch"):
+            code, branch = _git(ragnar_dir, "rev-parse", "--abbrev-ref", "HEAD")
+            if code or branch != upstream.get("branch"):
+                blockers.append("Installed Ragnar is not on the branch reported by Heimdallr.")
+        current_release = by_sha.get(head)
+        if current_release is None:
+            blockers.append("The installed Red patch baseline is not in the patch catalog.")
+        target_release = by_sha.get(latest)
+        if target_release is None or latest_release.get("ragnar_commit") != latest:
+            blockers.append("No Red patch is published for the exact Ragnar revision currently available.")
+        if current_release and not _tracked_overlay_matches(red_repo, ragnar_dir, current_release):
+            blockers.append("Tracked Red changes differ from the recorded patch; refusing to replace them.")
+        if current_release:
+            old_patch = _resolve_patch(red_repo, current_release)
+            code, out = _git(ragnar_dir, "apply", "--reverse", "--check", str(old_patch))
+            if code:
+                blockers.append("The installed Red patch does not reverse cleanly: " + (out.splitlines()[-1] if out else "Git check failed."))
+        if target_release:
+            _resolve_patch(red_repo, target_release)
+        changed = set(latest_release.get("upstream_changed_paths", []))
+        managed = set(latest_release.get("managed_paths", []))
+        code, status = _git(ragnar_dir, "status", "--porcelain=v1", "--untracked-files=all")
+        if code:
+            blockers.append("Could not inspect local Ragnar changes.")
+        else:
+            for line in status.splitlines():
+                if len(line) < 4:
+                    continue
+                local_path = line[3:].split(" -> ")[-1].strip().strip('"')
+                if local_path and local_path not in managed and _path_overlaps(local_path, changed):
+                    blockers.append("Local change overlaps Ragnar update path: " + local_path)
+        return {"ok": not blockers, "blockers": blockers, "current": head,
+                "latest": latest, "branch": upstream.get("branch"),
+                "current_patch": current_release.get("version") if current_release else None,
+                "target_patch": target_release.get("version") if target_release else None,
+                "checked": checked}
+    except (OSError, ValueError, TypeError) as exc:
+        blockers.append(str(exc))
+        return {"ok": False, "blockers": blockers}
+
+
+def _save_step(state: dict[str, Any], name: str, status: str, message: str) -> None:
+    state.setdefault("steps", {})[name] = {"state": status, "message": message, "at": round(time.time(), 3)}
+    state["updated"] = round(time.time(), 3)
+    _write_status(state)
+
+
+def _temp_patch_check(ragnar_dir: str, target: str, patch_path: Path) -> tuple[bool, str]:
+    fd, index_path = tempfile.mkstemp(prefix="ulfberht-ragnar-index-")
+    os.close(fd)
+    try:
+        env = dict(os.environ, GIT_INDEX_FILE=index_path)
+        code, out = _git(ragnar_dir, "read-tree", target, env=env)
+        if code:
+            return False, out
+        code, out = _git(ragnar_dir, "apply", "--cached", "--check", str(patch_path), env=env)
+        return code == 0, out
+    finally:
+        try:
+            os.unlink(index_path)
+        except FileNotFoundError:
+            pass
+
+
+def _python_compile(ragnar_dir: str, patch_path: Path) -> tuple[bool, str]:
+    text = patch_path.read_text(encoding="utf-8", errors="replace")
+    files = sorted(set(re.findall(r"^\+\+\+ b/(\S+\.py)$", text, re.MULTILINE)))
+    files = [str(Path(ragnar_dir) / item) for item in files if (Path(ragnar_dir) / item).is_file()]
+    if not files:
+        return True, ""
+    source = "import sys\nfor p in sys.argv[1:]:\n compile(open(p, encoding='utf-8').read(), p, 'exec')"
+    try:
+        result = subprocess.run([sys.executable, "-c", source, *files], capture_output=True,
+                                text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, str(exc)
+    return result.returncode == 0, ((result.stdout or "") + (result.stderr or "")).strip()
+
+
+def _service_active() -> tuple[bool, str]:
+    try:
+        proc = subprocess.run(["systemctl", "show", "ragnar", "-p", "ActiveState", "-p", "NRestarts"],
+                              capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return False, ""
+    props = dict(line.split("=", 1) for line in (proc.stdout or "").splitlines() if "=" in line)
+    return proc.returncode == 0 and props.get("ActiveState") == "active", props.get("NRestarts", "")
+
+
+def _wait_active(timeout: int = 120, steady: int = 15) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        active, restarts = _service_active()
+        if active:
+            time.sleep(steady)
+            active2, restarts2 = _service_active()
+            return active2 and restarts2 == restarts
+        time.sleep(2)
+    return False
+
+
+def run_update(expected: str, request_at: float | None = None) -> None:
+    queued = _read_json(STATUS_FILE)
+    if not isinstance(request_at, (int, float)) or request_at != queued.get("request_at") or queued.get("expected_commit") != expected:
+        request_at = round(time.time(), 3)
+    state: dict[str, Any] = {"what": "ragnar", "request_at": request_at,
+                             "expected_commit": expected,
+                             "state": "running", "steps": {}, "message": "Preparing Red patch update."}
+    _write_status(state)
+    lock_fd = None
+    old_patch = new_patch = None
+    old_head = target = ragnar_dir = None
+    removed_old = moved = applied_new = False
+    try:
+        if not SHA_RE.fullmatch(expected):
+            raise ValueError("Invalid expected Ragnar revision.")
+        lock_fd = os.open(LOCK_FILE, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise ValueError("Another Heimdallr wireless action or Ragnar update is running.") from exc
+        plan = preview()
+        if not plan.get("ok") or plan.get("latest") != expected:
+            raise ValueError("Update preflight refused: " + "; ".join(plan.get("blockers", [])))
+        config = _read_json(CONFIG_FILE)
+        red_repo, ragnar_dir = config["red_repo"], config["ragnar_dir"]
+        manifest, by_sha, candidate = _release_manifest(red_repo)
+        old_head = plan["current"]
+        target = expected
+        old_release, new_release = by_sha[old_head], by_sha[target]
+        old_patch, new_patch = _resolve_patch(red_repo, old_release), _resolve_patch(red_repo, new_release)
+
+        _save_step(state, "fetch", "running", "Fetching the exact revision reported by Heimdallr.")
+        branch = plan.get("branch") or "main"
+        code, out = _git(ragnar_dir, "fetch", "--no-tags", "origin", branch, timeout=300)
+        if code:
+            raise ValueError("Could not fetch Ragnar upstream: " + (out.splitlines()[-1] if out else "Git failed."))
+        code, fetched = _git(ragnar_dir, "rev-parse", "FETCH_HEAD")
+        if code or fetched != target:
+            raise ValueError("Ragnar upstream moved after the check; run Check for Updates again.")
+        code, incoming = _git(ragnar_dir, "diff", "--name-only", old_head, target)
+        actual_changed = set(incoming.splitlines()) if code == 0 else set()
+        if code or actual_changed != set(new_release.get("upstream_changed_paths", [])):
+            raise ValueError("Upstream changed-file list differs from the reviewed Red patch release.")
+        okay, detail = _temp_patch_check(ragnar_dir, target, new_patch)
+        if not okay:
+            raise ValueError("Red patch no longer applies cleanly to the target: " + (detail.splitlines()[-1] if detail else "Git check failed."))
+        _save_step(state, "fetch", "ok", "Fetched the checked Ragnar revision; Red patch compatibility preflight passed.")
+
+        code, out = _git(ragnar_dir, "apply", "--reverse", "--check", str(old_patch))
+        if code:
+            raise ValueError("The installed Red patch no longer reverses cleanly; no update was started.")
+        _save_step(state, "remove_old", "running", "Removing the recorded Red patch from the current Ragnar revision.")
+        code, out = _git(ragnar_dir, "apply", "--reverse", str(old_patch))
+        if code:
+            raise ValueError("Could not remove the old Red patch: " + (out.splitlines()[-1] if out else "Git failed."))
+        removed_old = True
+        code, out = _git(ragnar_dir, "merge", "--ff-only", target, timeout=300)
+        if code:
+            raise ValueError("Ragnar did not fast-forward: " + (out.splitlines()[-1] if out else "Git failed."))
+        moved = True
+        _save_step(state, "apply_new", "running", "Applying the Red patch prepared for this Ragnar revision.")
+        code, out = _git(ragnar_dir, "apply", "--check", str(new_patch))
+        if code:
+            raise ValueError("The Red patch failed its final apply check: " + (out.splitlines()[-1] if out else "Git failed."))
+        code, out = _git(ragnar_dir, "apply", str(new_patch))
+        if code:
+            raise ValueError("Could not apply the new Red patch: " + (out.splitlines()[-1] if out else "Git failed."))
+        applied_new = True
+        okay, detail = _python_compile(ragnar_dir, new_patch)
+        if not okay:
+            raise ValueError("Patched Python did not compile: " + (detail.splitlines()[-1] if detail else "compile failed."))
+        _save_step(state, "apply_new", "ok", "New Red patch applied and touched Python files compile.")
+
+        _save_step(state, "restart", "running", "Restarting Ragnar and waiting for it to remain healthy.")
+        try:
+            restarted = subprocess.run(["systemctl", "restart", "ragnar"], capture_output=True,
+                                       text=True, timeout=180)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ValueError("Ragnar restart command failed: " + str(exc)) from exc
+        if restarted.returncode or not _wait_active():
+            raise ValueError("Ragnar did not stay active after the update; the previous revision and Red patch will be restored.")
+        _save_step(state, "restart", "ok", "Ragnar is active and stable.")
+        state.update(state="done", message=f"Ragnar updated to {target[:7]} with Red patch {new_release['version']}.",
+                     finished=round(time.time()))
+        _write_status(state)
+    except Exception as exc:
+        message = str(exc)
+        if removed_old and ragnar_dir and old_head and old_patch:
+            rollback_errors = []
+            if applied_new and new_patch:
+                code, out = _git(ragnar_dir, "apply", "--reverse", str(new_patch))
+                if code:
+                    rollback_errors.append("could not remove the new patch: " + out[-300:])
+            if moved:
+                code, out = _git(ragnar_dir, "reset", "--keep", old_head, timeout=120)
+                if code:
+                    rollback_errors.append("could not restore the old Ragnar revision: " + out[-300:])
+            code, out = _git(ragnar_dir, "apply", "--check", str(old_patch))
+            if code == 0:
+                code, out = _git(ragnar_dir, "apply", str(old_patch))
+            if code:
+                rollback_errors.append("could not restore the old Red patch: " + out[-300:])
+            try:
+                subprocess.run(["systemctl", "restart", "ragnar"], capture_output=True, text=True, timeout=180)
+            except (OSError, subprocess.SubprocessError) as restart_error:
+                rollback_errors.append("could not restart Ragnar after rollback: " + str(restart_error))
+            if rollback_errors:
+                state.update(state="failed", message=message + " Rollback needs attention: " + "; ".join(rollback_errors))
+            else:
+                state.update(state="rolled_back", message=message + " The previous Ragnar revision and Red patch were restored.")
+        else:
+            state.update(state="refused", message=message)
+        state["finished"] = round(time.time())
+        _write_status(state)
+    finally:
+        if lock_fd is not None:
+            os.close(lock_fd)
+
+
+def main() -> int:
+    if len(sys.argv) != 4 or sys.argv[1] != "--run" or not SHA_RE.fullmatch(sys.argv[2]):
+        return 2
+    try:
+        request_at = float(sys.argv[3])
+    except ValueError:
+        return 2
+    run_update(sys.argv[2], request_at)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

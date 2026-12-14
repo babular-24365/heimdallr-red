@@ -151,6 +151,50 @@ def _firmware_start(data: dict[str, Any]) -> int:
     return _reply(True, request_at=payload["at"], latest=preview["latest"], device=preview["device"])
 
 
+def _ragnar_update_preview() -> int:
+    from . import ragnar_update
+    return _reply(True, preview=ragnar_update.preview())
+
+
+def _ragnar_update_status() -> int:
+    return _reply(True, update=_json_file(Path("/var/lib/heimdallr-red/ragnar-update-status.json")))
+
+
+def _ragnar_update_start(data: dict[str, Any]) -> int:
+    if set(data) != {"op", "confirmed", "expected_commit"} or data.get("confirmed") is not True:
+        raise ValueError("explicit Ragnar update confirmation is required")
+    expected = data.get("expected_commit")
+    if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{40}", expected):
+        raise ValueError("expected Ragnar commit is invalid")
+    from . import ragnar_update
+    preview = ragnar_update.preview()
+    if not preview.get("ok") or preview.get("latest") != expected:
+        raise ValueError("Ragnar update preflight refused: " + "; ".join(preview.get("blockers", [])))
+    status_path = Path("/var/lib/heimdallr-red/ragnar-update-status.json")
+    status = _json_file(status_path)
+    if status.get("state") in {"queued", "running"}:
+        age = time.time() - float(status.get("request_at") or status.get("started") or time.time())
+        if age < 3600:
+            raise ValueError("A Ragnar update is already queued or running.")
+    package_root = str(Path(__file__).resolve().parents[1])
+    request_at = round(time.time(), 3)
+    ragnar_update._write_status({"what": "ragnar", "request_at": request_at,
+                                 "expected_commit": expected, "state": "queued",
+                                 "message": "Waiting for the Red-aware update worker.", "steps": {}})
+    try:
+        subprocess.Popen([sys.executable, "-m", "heimdallr_ops.ragnar_update", "--run", expected,
+                          str(request_at)],
+                         cwd=package_root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, close_fds=True, start_new_session=True)
+    except OSError as exc:
+        ragnar_update._write_status({"what": "ragnar", "request_at": request_at,
+                                     "expected_commit": expected, "state": "failed",
+                                     "message": "Could not start the Red-aware update worker: " + str(exc),
+                                     "steps": {}, "finished": round(time.time())})
+        raise ValueError("Could not start the Ragnar update worker.") from exc
+    return _reply(True, request_at=request_at, expected_commit=expected)
+
+
 def _validated_target(data: dict[str, Any], config: dict[str, str]) -> tuple[ActiveEngagement, str | None, bool, dict[str, Any]]:
     bssid = str(data.get("bssid") or "").strip().lower()
     if not _unicast_mac(bssid) or bssid == BROADCAST_MAC:
@@ -326,6 +370,16 @@ def main() -> int:
             return _firmware_status()
         if operation == "firmware-start":
             return _firmware_start(data)
+        if operation == "ragnar-update-preview":
+            if set(data) != {"op"}:
+                raise ValueError("invalid Ragnar update preview request")
+            return _ragnar_update_preview()
+        if operation == "ragnar-update-status":
+            if set(data) != {"op"}:
+                raise ValueError("invalid Ragnar update status request")
+            return _ragnar_update_status()
+        if operation == "ragnar-update-start":
+            return _ragnar_update_start(data)
         if operation == "preview":
             return _preview(data)
         if operation == "run":
