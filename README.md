@@ -33,6 +33,23 @@ scope you entered. The sensor must never be wired to bypass Ragnar's active-phas
 Because the firmware is unchanged, the overwatch role needs **no reflash** — it reuses the sensor
 you already have.
 
+## Compatibility
+
+The following versions were observed together on the Ragnar OS-Ulfbehrt test Pi.
+
+| Component | Version |
+|---|---|
+| Heimdallr Bridge | 0.21.4 |
+| XIAO ESP32-C5 firmware | 0.7.1 |
+| Ragnar revision | `2e5a1a6` |
+| Ulfbehrt integration patch | 0.1.9 |
+
+Ragnar and Ulfbehrt patch versions are tracked separately. The [patch catalog](integration/ulfberht-ragnar-patch.json)
+records each patch's source revision and checksum. Check patch readiness in
+**Ragnar Mesh → Heimdallr → Settings** before updating Ragnar. The test Pi reported a
+remote repository access error during a later readiness check, so future update
+checks still need verification on private repository installations.
+
 ## Auto engagement interface
 
 In `ops engage --mode auto`, Ragnar OS-Ulfbehrt can prepare a selected wireless adapter for the engagement. If
