@@ -66,7 +66,7 @@
     <div class="grid">
       <section>
         <div class="card"><h2>Selected target</h2><p class="hint">Carried from Recon. Client records are last-observed history.</p>
-          <div class="target"><div><div class="label">Network</div><strong>ExampleNet</strong></div><div><div class="label">Radio</div><strong>5 GHz · ch 157</strong></div><div><div class="label">BSSID</div><strong><code>02:00:00:20:1a:d4</code></strong></div><div><div class="label">Client scope</div><strong><code>02:00:00:07:7a:24</code></strong></div></div>
+          <div class="target"><div><div class="label">Network</div><strong>ExampleNet</strong></div><div><div class="label">Radio</div><strong>5 GHz · ch 157</strong></div><div><div class="label">BSSID</div><strong><code>02:00:00:00:00:03</code></strong></div><div><div class="label">Client scope</div><strong><code>02:00:00:00:00:0a</code></strong></div></div>
         </div>
         <div class="card"><h2>Choose an action</h2><p class="hint">Actions use the selected target only. Broader scope must be chosen explicitly.</p>
           <label class="action selected"><input type="radio" name="act" checked><span><span class="tag">Ulfberht action</span><strong>Directed reconnect check</strong><small>Run this scoped action, then observe and assess the result.</small></span></label>
@@ -90,7 +90,7 @@
   </section>
 
   <section id="builder-view" role="tabpanel" aria-labelledby="builder-tab" hidden>
-    <div class="notice"><strong>Target context carried in:</strong> ExampleNet · 02:00:00:20:1a:d4 · ch 157 · client 02:00:00:07:7a:24. Steps can use this context explicitly. Adding a tool does not silently broaden scope.</div>
+    <div class="notice"><strong>Target context carried in:</strong> ExampleNet · 02:00:00:00:00:03 · ch 157 · client 02:00:00:00:00:0a. Steps can use this context explicitly. Adding a tool does not silently broaden scope.</div>
     <div class="builder-grid">
       <section class="card">
         <h2>Arsenal tool catalog</h2><p class="hint">Choose detected tools or Heimdallr steps to add to the sequence.</p>
@@ -120,7 +120,7 @@
     </div>
   </section>
 </main>
-<footer class="sticky"><div class="summary"><div><span>Network</span><strong>ExampleNet</strong></div><div><span>Radio scope</span><strong>02:00:00:20:1a:d4 · ch 157</strong></div><div><span>Client</span><strong>02:00:00:07:7a:24</strong></div><div><span>Mode</span><strong id="footer-mode">Quick action</strong></div></div><button class="btn" id="footer-button">Review run plan →</button></footer>
+<footer class="sticky"><div class="summary"><div><span>Network</span><strong>ExampleNet</strong></div><div><span>Radio scope</span><strong>02:00:00:00:00:03 · ch 157</strong></div><div><span>Client</span><strong>02:00:00:00:00:0a</strong></div><div><span>Mode</span><strong id="footer-mode">Quick action</strong></div></div><button class="btn" id="footer-button">Review run plan →</button></footer>
 <script>
 (() => {
   const quickTab=document.getElementById('quick-tab'), builderTab=document.getElementById('builder-tab');

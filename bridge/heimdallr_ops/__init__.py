@@ -22,9 +22,9 @@ Still to come: full Ulfberht integration.
 
 Quick start (CLI, on the Ulfberht Pi)::
 
-    sudo python3 -m heimdallr_ops focus  --id eng-001 --bssid 02:00:00:a1:f8:8c --channel 44
+    sudo python3 -m heimdallr_ops focus  --id eng-001 --bssid 02:00:00:00:00:08 --channel 44
     # ... run the engagement ...
-    python3 -m heimdallr_ops assess      --id eng-001 --bssid 02:00:00:a1:f8:8c --channel 44
+    python3 -m heimdallr_ops assess      --id eng-001 --bssid 02:00:00:00:00:08 --channel 44
     sudo python3 -m heimdallr_ops release
 
 Or in code::
@@ -32,7 +32,7 @@ Or in code::
     from heimdallr_ops.engagement import ActiveEngagement
     from heimdallr_ops import reader
 
-    eng = ActiveEngagement.from_params("eng-001", bssid="02:00:00:a1:f8:8c", channel=44)
+    eng = ActiveEngagement.from_params("eng-001", bssid="02:00:00:00:00:08", channel=44)
     reader.request_focus(eng)                     # pin the sensor
     report = reader.assess(eng)                   # verdict + true count + sidecar
     print(report["verdict"])                      # "landed" | "no-op" | "no-signal"

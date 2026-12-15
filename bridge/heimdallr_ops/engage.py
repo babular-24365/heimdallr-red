@@ -184,7 +184,7 @@ def validate(engagement: ActiveEngagement, client: Optional[str], *, mode: str,
         errors.append("engagement id must be 1-64 of A-Z a-z 0-9 . _ : -")
     bssid = _norm_mac(engagement.bssid)
     if not bssid or not _MAC_RE.match(bssid):
-        errors.append("a target BSSID is required (--bssid, aa:bb:cc:dd:ee:ff)")
+        errors.append("a target BSSID is required (--bssid, 02:00:00:00:00:0c)")
     if not reader._valid_channel(engagement.channel):
         errors.append("a valid channel is required (--channel, 1-14 or 32-177)")
     if reconnect_channel is not None and not reader._valid_channel(reconnect_channel):

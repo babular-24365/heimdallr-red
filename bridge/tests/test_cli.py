@@ -7,7 +7,7 @@ from heimdallr_ops.__main__ import main
 
 
 def test_recon_dispatch_does_not_require_engagement_arguments(tmp_path, capsys):
-    bssid = "02:00:00:62:3a:44"
+    bssid = "02:00:00:00:00:07"
     aps = tmp_path / "aps.json"
     clients = tmp_path / "clients.json"
     aps.write_text(json.dumps({bssid: {
@@ -26,7 +26,7 @@ def test_recon_dispatch_does_not_require_engagement_arguments(tmp_path, capsys):
 
 
 def test_engage_resolves_unique_ssid_to_bssid_and_channel(tmp_path, monkeypatch):
-    bssid = "02:00:00:62:3a:44"
+    bssid = "02:00:00:00:00:07"
     aps = tmp_path / "aps.json"
     aps.write_text(json.dumps({bssid: {"ssid": "LabNet", "ch": 157}}))
     captured = {}
@@ -41,7 +41,7 @@ def test_engage_resolves_unique_ssid_to_bssid_and_channel(tmp_path, monkeypatch)
                         lambda: [{"name": "wlan1", "type": "managed"}])
     monkeypatch.setattr(cli.engage.wireless, "choose_adapter", lambda _items: "wlan1")
     result = main(["engage", "--id", "ssid-1", "--ssid", "LabNet", "--aps", str(aps),
-                   "--client", "02:00:00:a1:4c:ea"])
+                   "--client", "02:00:00:00:00:01"])
 
     assert result == 1
     assert captured["engagement"].bssid == bssid
@@ -50,8 +50,8 @@ def test_engage_resolves_unique_ssid_to_bssid_and_channel(tmp_path, monkeypatch)
 
 
 def test_engage_prompts_when_ssid_matches_multiple_radios(tmp_path, monkeypatch, capsys):
-    first = "02:00:00:f5:89:a8"
-    second = "02:00:00:62:3a:44"
+    first = "02:00:00:00:00:06"
+    second = "02:00:00:00:00:07"
     aps = tmp_path / "aps.json"
     aps.write_text(json.dumps({
         first: {"ssid": "LabNet", "ch": 8},
@@ -69,7 +69,7 @@ def test_engage_prompts_when_ssid_matches_multiple_radios(tmp_path, monkeypatch,
     monkeypatch.setattr(cli.engage.wireless, "choose_adapter", lambda _items: "wlan1")
     monkeypatch.setattr("builtins.input", lambda _prompt: "2")
     result = main(["engage", "--id", "ssid-2", "--ssid", "LabNet", "--aps", str(aps),
-                   "--client", "02:00:00:a1:4c:ea"])
+                   "--client", "02:00:00:00:00:01"])
 
     assert result == 1
     assert captured["engagement"].bssid == second

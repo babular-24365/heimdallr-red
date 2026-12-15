@@ -13,9 +13,9 @@ from heimdallr_ops.edition import detect_edition, is_ulfberht
 from heimdallr_ops.engagement import ActiveEngagement, current_engagement
 from heimdallr_ops.ops_mode import Relation
 
-TARGET_BSSID = "02:00:00:a1:f8:8c"
+TARGET_BSSID = "02:00:00:00:00:08"
 TARGET_CH = 44
-VICTIM = "02:00:00:32:d2:8c"
+VICTIM = "02:00:00:00:00:09"
 
 
 def _deauth(bssid=TARGET_BSSID, src=TARGET_BSSID, dst=VICTIM, prot=None, ch=TARGET_CH, count=None):
@@ -55,7 +55,7 @@ def test_edition_defaults_standard_when_missing(tmp_path):
 # --- engagement ----------------------------------------------------------
 
 def test_from_params_normalises_and_names_sidecar():
-    eng = ActiveEngagement.from_params("eng-001", bssid="02:00:00:a1:f8:8c", channel="44")
+    eng = ActiveEngagement.from_params("eng-001", bssid="02:00:00:00:00:08", channel="44")
     assert eng.bssid == TARGET_BSSID        # lower-cased
     assert eng.channel == 44                # coerced to int
     assert eng.sidecar_path("x").endswith("eng-001.overwatch.jsonl")
@@ -82,7 +82,7 @@ def test_classify_target_reaction_collateral():
     eng = ActiveEngagement.from_params("e", bssid=TARGET_BSSID, channel=TARGET_CH)
     assert ops_mode.classify(_deauth(), eng) is Relation.TARGET        # sub=deauth on target
     assert ops_mode.classify(_reassoc(), eng) is Relation.REACTION     # non-deauth on target
-    assert ops_mode.classify(_deauth(bssid="aa:bb:cc:dd:ee:ff"), eng) is Relation.COLLATERAL
+    assert ops_mode.classify(_deauth(bssid="02:00:00:00:00:0c"), eng) is Relation.COLLATERAL
 
 
 def test_telemetry_maps_real_schema():
@@ -144,7 +144,7 @@ def test_run_sums_count_for_true_flood_size(tmp_path):
 def test_run_no_signal_when_only_collateral(tmp_path):
     eng = ActiveEngagement.from_params("eng-quiet", bssid=TARGET_BSSID, channel=TARGET_CH)
     sidecar = tmp_path / "eng-quiet.overwatch.jsonl"
-    summary = ops_mode.run([_deauth(bssid="aa:bb:cc:dd:ee:ff")], eng, sidecar_path=str(sidecar))
+    summary = ops_mode.run([_deauth(bssid="02:00:00:00:00:0c")], eng, sidecar_path=str(sidecar))
     assert summary.verdict() == "no-signal"
     assert summary.collateral_frames == 1 and summary.target_deauths == 0
 

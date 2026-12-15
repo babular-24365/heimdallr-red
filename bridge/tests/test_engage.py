@@ -11,9 +11,9 @@ import json
 from heimdallr_ops import engage
 from heimdallr_ops.engagement import ActiveEngagement
 
-TARGET = "02:00:00:62:3a:44"   # Example_NoPMF, ch 157 (5 GHz) — the AP (aireplay -a)
+TARGET = "02:00:00:00:00:07"   # Example_NoPMF, ch 157 (5 GHz) — the AP (aireplay -a)
 CH = 157
-CLIENT = "02:00:00:a1:4c:ea"   # one endpoint on it (aireplay -c)
+CLIENT = "02:00:00:00:00:01"   # one endpoint on it (aireplay -c)
 SSID = "Example_NoPMF"
 RUN_START = 1796824782.0
 
@@ -66,7 +66,7 @@ def test_resolve_ssid_is_case_insensitive(tmp_path):
 
 
 def test_resolve_ssid_unknown_or_hidden_or_missing(tmp_path):
-    assert engage.resolve_ssid("aa:bb:cc:dd:ee:ff", _aps(tmp_path)) is None   # not learned
+    assert engage.resolve_ssid("02:00:00:00:00:0c", _aps(tmp_path)) is None   # not learned
     hidden = tmp_path / "h.json"
     _write(hidden, {TARGET: {"ssid": "", "ch": CH}})
     assert engage.resolve_ssid(TARGET, str(hidden)) is None                   # hidden

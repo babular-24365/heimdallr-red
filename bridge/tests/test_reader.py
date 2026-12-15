@@ -9,9 +9,9 @@ import json
 from heimdallr_ops import reader
 from heimdallr_ops.engagement import ActiveEngagement
 
-TARGET = "02:00:00:62:3a:44"   # Example_NoPMF, ch 157 (5 GHz)
+TARGET = "02:00:00:00:00:07"   # Example_NoPMF, ch 157 (5 GHz)
 CH = 157
-VICTIM = "02:00:00:a1:4c:ea"
+VICTIM = "02:00:00:00:00:01"
 
 
 def _eng(bssid=TARGET, channel=CH, eid="eng-1"):
@@ -77,7 +77,7 @@ def test_in_scope_by_tag_or_bssid():
     assert reader.in_scope({"engagement_id": "eng-1"}, eng) is True          # tag
     assert reader.in_scope({"bssid": TARGET.upper()}, eng) is True           # bssid (case)
     assert reader.in_scope({"src": TARGET}, eng) is True                     # finding src
-    assert reader.in_scope({"bssid": "aa:bb:cc:dd:ee:ff"}, eng) is False     # other AP
+    assert reader.in_scope({"bssid": "02:00:00:00:00:0c"}, eng) is False     # other AP
 
 
 def test_scan_findings_counts_harvest_and_summary():
@@ -86,7 +86,7 @@ def test_scan_findings_counts_harvest_and_summary():
         {"detector": "handshake_harvest", "bssid": TARGET},
         {"detector": "deauth_flood", "bssid": TARGET},                       # live
         {"detector": "deauth_flood", "bssid": TARGET, "ended": True, "frames": 2158},
-        {"detector": "handshake_harvest", "bssid": "aa:bb:cc:dd:ee:ff"},     # out of scope
+        {"detector": "handshake_harvest", "bssid": "02:00:00:00:00:0c"},     # out of scope
     ]
     scan = reader.scan_findings(findings, eng)
     assert scan["harvests"] == 1 and scan["floods"] == 1

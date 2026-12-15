@@ -28,7 +28,7 @@ On the Ragnar OS-Ulfbehrt Pi, review what Ragnar OS has observed:
 
 ```bash
 python3 -m heimdallr_ops recon
-python3 -m heimdallr_ops recon --bssid aa:bb:cc:dd:ee:ff
+python3 -m heimdallr_ops recon --bssid 02:00:00:00:00:07
 python3 -m heimdallr_ops recon --json
 ```
 
@@ -49,7 +49,7 @@ confirm current association. Use `--aps` and `--clients` to read alternate snaps
 from heimdallr_ops.engagement import ActiveEngagement
 from heimdallr_ops import ops_mode
 
-eng = ActiveEngagement.from_params("eng-001", bssid="02:00:00:a1:f8:8c", channel=44)
+eng = ActiveEngagement.from_params("eng-001", bssid="02:00:00:00:00:08", channel=44)
 summary = ops_mode.run(sensor_frames, eng)   # writes data/engagements/eng-001.overwatch.jsonl
 print(summary.verdict())                      # "landed" | "no-op" | "no-signal"
 ```

@@ -1,5 +1,7 @@
 # Heimdallr integration for Ragnar OS-Ulfbehrt
 
+> **Active development:** This integration is a work in progress. Features and update procedures may change. Use it on an authorized test bench and review release notes before updating.
+
 A companion to [Heimdallr](https://github.com/babular-24365/heimdallr) for the **offensive**
 (Ulfberht) edition of [Ragnar](https://github.com/PierreGode/Ragnar). It reuses the same Seeed XIAO
 ESP32-C5 sensor — unchanged firmware — as a passive **overwatch radio**: a second, independent
