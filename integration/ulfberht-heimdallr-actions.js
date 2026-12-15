@@ -11,6 +11,18 @@
     let actionInterfacesLoaded = false;
     let ragnarPollRequest = null;
     let softwarePollRequest = null;
+    let settingsLoad = null;
+    let releaseCheckRunning = false;
+    let softwareReviewBusy = false;
+    let ragnarReviewBusy = false;
+
+    function syncReviewButtons() {
+        for (const [kind, busy] of [['software', softwareReviewBusy], ['ragnar', ragnarReviewBusy]]) {
+            const button = $('red-heimdallr-settings-' + kind + '-install');
+            const progress = $('red-heimdallr-settings-' + kind + '-progress');
+            if (button) button.disabled = Boolean(settingsLoad || releaseCheckRunning || busy || progress?.dataset.running);
+        }
+    }
 
     const $ = id => document.getElementById(id);
     const uiLabel = value => String(value ?? '').replace(/\bRed\b/g, 'Ulfbehrt');
@@ -508,7 +520,17 @@
         node.className = `inline-flex items-center rounded px-2 py-1 text-xs ${tone}`;
     }
 
-    async function loadSettingsStatus() {
+    function loadSettingsStatus() {
+        if (settingsLoad) return settingsLoad;
+        settingsLoad = loadSettingsStatusOnce().finally(() => {
+            settingsLoad = null;
+            syncReviewButtons();
+        });
+        syncReviewButtons();
+        return settingsLoad;
+    }
+
+    async function loadSettingsStatusOnce() {
         const note = $('red-heimdallr-settings-updated');
         try {
             const response = await fetch('/api/ulfberht/heimdallr/settings-status', {cache: 'no-store'});
@@ -666,15 +688,16 @@
         } finally {
             if (softwarePollRequest === requestAt) softwarePollRequest = null;
             delete progress.dataset.running;
-            if (button) button.disabled = false;
+            syncReviewButtons();
         }
     }
 
     async function updateHeimdallrSoftware() {
         const button = $('red-heimdallr-settings-software-install');
         const progress = $('red-heimdallr-settings-software-progress');
-        if (!button || !progress) return;
-        button.disabled = true;
+        if (!button || !progress || settingsLoad || releaseCheckRunning || softwareReviewBusy) return;
+        softwareReviewBusy = true;
+        syncReviewButtons();
         progress.classList.remove('hidden');
         try {
             const previewResponse = await fetch('/api/ulfberht/heimdallr/settings/software-preview', {cache: 'no-store'});
@@ -699,7 +722,8 @@
             progress.textContent = uiLabel(error.message || 'Heimdallr software update did not start.');
         } finally {
             delete progress.dataset.running;
-            button.disabled = false;
+            softwareReviewBusy = false;
+            syncReviewButtons();
         }
     }
 
@@ -734,7 +758,11 @@
             if (note) {
                 if (available && plan.ok) note.textContent = uiLabel(`Branch ${plan.branch || 'main'} · Ragnar ${String(plan.current).slice(0, 7)} → ${String(plan.latest).slice(0, 7)} · Ulfbehrt patch ${plan.current_patch} → ${plan.target_patch}.`);
                 else if (available) note.textContent = uiLabel((plan.blockers || ['Ulfbehrt patch readiness check did not pass.']).join(' '));
-                else note.textContent = uiLabel((plan.blockers || ['No newer compatible Ragnar release is available.']).join(' '));
+                else if ((settings.ragnar_update_state === 'current') ||
+                    (settings.ragnar_commit && settings.ragnar_latest_commit &&
+                     String(settings.ragnar_latest_commit).startsWith(String(settings.ragnar_commit)))) {
+                    note.textContent = 'Ragnar is up to date.';
+                } else note.textContent = uiLabel((plan.blockers || ['No newer compatible Ragnar release is available.']).join(' '));
             }
             if (progress && !progress.dataset.running && !progress.textContent) progress.classList.add('hidden');
         } catch (error) {
@@ -773,15 +801,16 @@
         } finally {
             if (ragnarPollRequest === requestAt) ragnarPollRequest = null;
             delete progress.dataset.running;
-            if (button) button.disabled = false;
+            syncReviewButtons();
         }
     }
 
     async function updateRagnar() {
         const button = $('red-heimdallr-settings-ragnar-install');
         const progress = $('red-heimdallr-settings-ragnar-progress');
-        if (!button || !progress) return;
-        button.disabled = true;
+        if (!button || !progress || settingsLoad || releaseCheckRunning || ragnarReviewBusy) return;
+        ragnarReviewBusy = true;
+        syncReviewButtons();
         progress.classList.remove('hidden');
         try {
             const previewResponse = await fetch('/api/ulfberht/heimdallr/settings/ragnar-preview', {cache: 'no-store'});
@@ -804,7 +833,8 @@
             progress.textContent = uiLabel(error.message || 'Ragnar update did not start.');
         } finally {
             delete progress.dataset.running;
-            button.disabled = false;
+            ragnarReviewBusy = false;
+            syncReviewButtons();
         }
     }
 
@@ -820,6 +850,9 @@
     }
 
     async function requestUpdateCheck() {
+        if (releaseCheckRunning) return;
+        releaseCheckRunning = true;
+        syncReviewButtons();
         const buttons = ['software', 'firmware', 'ragnar']
             .map(key => $(`red-heimdallr-settings-${key}-check`)).filter(Boolean);
         const note = $('red-heimdallr-settings-updated');
@@ -849,6 +882,8 @@
             if (note) note.textContent = error.message || 'Could not check for updates.';
         } finally {
             buttons.forEach(button => { button.disabled = false; });
+            releaseCheckRunning = false;
+            syncReviewButtons();
         }
     }
 
