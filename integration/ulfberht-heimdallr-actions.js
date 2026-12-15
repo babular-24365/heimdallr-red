@@ -565,18 +565,18 @@
         }
     }
 
-    function showSoftwareResult(progress, saved) {
+    function showUpdateResult(progress, saved, kind) {
         if (!progress) return;
-        const key = 'heimdallr-dismissed-software-result';
+        const key = 'heimdallr-dismissed-' + kind + '-result';
         const request = String(saved.request_at || '');
         const running = ['queued', 'running'].includes(saved.state);
         let dismissed = '';
         try { dismissed = localStorage.getItem(key) || ''; } catch (_) {}
         let dismiss = progress.nextElementSibling;
-        if (!dismiss || dismiss.dataset.softwareDismiss !== '1') {
+        if (!dismiss || dismiss.dataset.updateDismiss !== '1') {
             dismiss = document.createElement('button');
             dismiss.type = 'button';
-            dismiss.dataset.softwareDismiss = '1';
+            dismiss.dataset.updateDismiss = '1';
             dismiss.className = 'hidden text-xs text-gray-400 mt-2';
             dismiss.textContent = 'Dismiss update result';
             progress.insertAdjacentElement('afterend', dismiss);
@@ -601,7 +601,7 @@
             const saved = (await statusResponse.json()).update || {};
             const recent = saved.what === 'software' && Date.now() / 1000 - Number(saved.request_at || 0) < 86400;
             if (recent && progress) {
-                showSoftwareResult(progress, saved);
+                showUpdateResult(progress, saved, 'software');
                 progress.textContent = [uiLabel(saved.message || 'Heimdallr software update status'),
                     ...Object.entries(saved.steps || {}).map(([name, row]) =>
                         (row.state || 'waiting') + ' · ' + name + ': ' + uiLabel(row.message || ''))].join('\n');
@@ -654,7 +654,7 @@
                             (row.state || 'waiting') + ' · ' + name + ': ' + uiLabel(row.message || ''))].join('\n');
                     if (['done', 'nothing', 'failed', 'refused', 'rolled_back'].includes(update.state)) {
                         delete progress.dataset.running;
-                        showSoftwareResult(progress, update);
+                        showUpdateResult(progress, update, 'software');
                         await loadSettingsStatus();
                         return;
                     }
@@ -714,7 +714,7 @@
             const saved = (await statusResponse.json()).update || {};
             const freshSaved = saved.what === 'ragnar' && Date.now() / 1000 - Number(saved.request_at || 0) < 86400;
             if (freshSaved && progress) {
-                progress.classList.remove('hidden');
+                showUpdateResult(progress, saved, 'ragnar');
                 const rows = Object.entries(saved.steps || {}).map(([name, row]) => `${row.state || 'waiting'} · ${name}: ${uiLabel(row.message || '')}`);
                 progress.textContent = [uiLabel(saved.message || 'Ragnar update status'), ...rows].join('\n');
                 if (['queued', 'running'].includes(saved.state)) {
@@ -760,6 +760,8 @@
                     const rows = Object.entries(update.steps || {}).map(([name, row]) => `${row.state || 'waiting'} · ${name}: ${uiLabel(row.message || '')}`);
                     progress.textContent = [uiLabel(update.message || 'Ragnar update is running…'), ...rows].join('\n');
                     if (['done', 'nothing', 'failed', 'refused', 'rolled_back'].includes(update.state)) {
+                        delete progress.dataset.running;
+                        showUpdateResult(progress, update, 'ragnar');
                         await loadSettingsStatus();
                         return;
                     }

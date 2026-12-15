@@ -40,6 +40,17 @@ patch only when its version changes, compiles patched Python, restarts the servi
 health checks. Failure triggers restoration of the previous Bridge and patch. A clean source checkout
 and a fresh successful release check are required.
 
+## Publishing integration changes
+
+For WebUI changes, update the integration JavaScript and installer as needed,
+then publish a new cumulative `.patch` against the supported Ragnar base.
+Preserve previously published patches and their checksums. Add the new patch
+version, source revision, path and SHA-256 to the patch catalog. Verify
+`git apply --check` against the recorded base and run CI before release.
+The Heimdallr software card can then install the reviewed patch through its
+normal confirmation flow. Changes to the host-side runner also require the
+integration runner to be refreshed.
+
 Ragnar also has a Ragnar OS-Ulfbehrt update path in
 Settings. It only offers an update when the Bridge has a fresh release check, an exact Ragnar
 revision has a catalogued Ragnar OS-Ulfbehrt patch that passes Git's reverse-check, the index has no staged changes,
