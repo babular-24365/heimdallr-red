@@ -648,6 +648,8 @@
             if (note) {
                 if (plan.ok) note.textContent = 'Ready: Bridge ' + plan.bridge_current + ' → ' + plan.bridge_latest +
                     '; Ulfbehrt patch ' + plan.patch_current + ' → ' + plan.patch_latest + '.';
+                else if ((plan.blockers || []).length === 1 && plan.blockers[0].includes('already current'))
+                    note.textContent = 'Heimdallr Bridge and Ulfbehrt integration are up to date.';
                 else note.textContent = uiLabel((plan.blockers || ['Update readiness check did not pass.']).join(' '));
             }
             if (progress && !progress.dataset.running && !progress.textContent) progress.classList.add('hidden');
