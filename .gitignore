@@ -11,3 +11,8 @@ __pycache__/
 *.pcap
 *.pcapng
 *.jsonl
+
+# Local engagement data and scope records
+bridge/engagements/
+data/engagements/
+red-engagement.json

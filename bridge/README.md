@@ -4,12 +4,13 @@ The ops-mode bridge reads the Heimdallr XIAO sensor on a Ragnar OS-Ulfbehrt Pi a
 management-frame stream as **attack telemetry**, scoped to the active engagement — instead of as
 threat findings the way the defensive-edition bridge does.
 
-> **Status: phases 2–3 implemented** (v0.2.0). Edition detection, the threat→telemetry relabel +
+> **Status: bridge and WebUI integration implemented.** Edition detection, the threat→telemetry relabel +
 > classification, the engagement scope/sidecar, the landed / PMF-held verdict, **and the Ragnar OS-Ulfbehrt-side
 > consumer** (`reader` + CLI: drive the focus-request file, read the bridge's tagged `frames.jsonl` +
-> findings into a verdict report) all work and are tested (`tests/`, 26 passing). Validated against the
-> real Ragnar OS 0.20.0 log schema on Ragnar OS-Ulfbehrt hardware. The live panel (phase 4) and report section (phase 5) are
-> still to come. See [../docs/OVERWATCH.md](../docs/OVERWATCH.md) for the design and the phased plan.
+> findings into a verdict report) are covered by the test suite in `tests/`. The live panel and report
+> are available through the Heimdallr tab under Ragnar Mesh. See
+> [ULFBERHT-MESH-TAB.md](../docs/ULFBERHT-MESH-TAB.md) for integration details and
+> [OVERWATCH.md](../docs/OVERWATCH.md) for design history.
 
 ## Layout
 
@@ -40,8 +41,6 @@ confirm current association. Use `--aps` and `--clients` to read alternate snaps
 
 - **Firmware.** Unchanged from [Heimdallr (Ragnar OS)](https://github.com/babular-24365/heimdallr) — the
   sensor and its firmware are reused as-is, so there is no `firmware/` in this repo.
-- **The sensor read path.** The plan is to reuse Ragnar OS's serial/stream handling rather than re-fork it;
-  how that code is shared (vendored, imported, or submoduled) is an open decision, not yet made.
 
 ## Quick start
 
@@ -60,6 +59,5 @@ sensor on `ops_mode.channel_pin(eng)` and retry — the hop-dilution lesson from
 
 ## Next step
 
-Phase 4 — the live **Overwatch panel** on the ⚔ Engagements tab, reading `stream()` + the sidecar.
-Then phase 5, the report section. Both still need no engine change beyond a UI patch; phase 6 (the
-`command`-step validator) is the only one that touches the engine allowlist.
+The current WebUI integration is documented in [ULFBERHT-MESH-TAB.md](../docs/ULFBERHT-MESH-TAB.md).
+The earlier phase plan remains in [OVERWATCH.md](../docs/OVERWATCH.md) for design history.

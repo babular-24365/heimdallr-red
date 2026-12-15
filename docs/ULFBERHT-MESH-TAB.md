@@ -44,8 +44,8 @@ runs Ragnar's `scripts/post_update.sh --repo <checkout> --no-restart`; it adds `
 upstream changes include `requirements.txt`. Post-update failures are reported as warnings, consistent with
 Ragnar OS's updater, while the worker restarts Ragnar and verifies that the service remains active. If the
 update or health check fails, it attempts to restore the prior Ragnar revision and patch. Updates for upstream
-revisions without a published Ragnar OS-Ulfbehrt patch remain blocked. The catalog covers installed revision
-`fe3c166` and target revision `aa9b6f9` with the current Ulfbehrt patch. The separate **OS Packages** card
+revisions without a published Ragnar OS-Ulfbehrt patch remain blocked. Consult the
+[patch catalog](../integration/ulfberht-ragnar-patch.json) for supported revisions. The separate **OS Packages** card
 continues to manage Kali packages and is not part of this Ragnar service update path.
 Continuing from Recon only prefills the form; it never starts a run.
 
@@ -67,6 +67,9 @@ Successful `ops engage` runs update the snapshot automatically. If Ragnar displa
 run `ops report --publish` again and check that the `ragnar` service account can read the snapshot.
 
 ## Patch and target
+
+The manual patch instructions below describe earlier integration states. For current installations,
+use the Heimdallr Settings cards and the patch catalog to check readiness before updating.
 
 `integration/ulfberht-heimdallr-tab.patch` is the cumulative integration patch for Ragnar commit
 `7beb93d96b1ea4b13fe61ef8226008fa2644293c`. Apply exactly one incremental patch, based on the Pi's
