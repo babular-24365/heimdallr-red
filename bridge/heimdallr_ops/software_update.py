@@ -6,7 +6,9 @@ uses the Ulfbehrt patch catalog for Ragnar's overlay.
 """
 from __future__ import annotations
 
+import contextlib
 import fcntl
+import hashlib
 import json
 import os
 import pwd
@@ -79,6 +81,72 @@ def _source_git(source: str, *args: str, timeout: int = 30) -> tuple[int, str]:
     return _run_as_checkout_owner(source, ["git", "-c", "core.fileMode=false", "-C", source, *args], timeout)
 
 
+def _git_blob(repo: str, revision: str, path: str) -> bytes:
+    """Read exact Git blob bytes as the checkout owner, preserving patch checksums."""
+    info = os.stat(repo)
+    account = pwd.getpwuid(info.st_uid)
+    command = ["runuser", "-u", account.pw_name, "--", "env",
+               "HOME=" + account.pw_dir, "GIT_TERMINAL_PROMPT=0",
+               "GIT_SSH_COMMAND=ssh -o BatchMode=yes -o ConnectTimeout=15",
+               "git", "-C", repo, "show", revision + ":" + path]
+    try:
+        result = subprocess.run(command, capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError("Could not read the reviewed Ulfbehrt release.") from exc
+    if result.returncode:
+        raise ValueError("A file is missing from the reviewed Ulfbehrt release.")
+    return result.stdout
+
+
+@contextlib.contextmanager
+def release_snapshot():
+    """Inspect origin/main without changing the working tree or its branch."""
+    repo = ru._read_json(ru.CONFIG_FILE).get("red_repo")
+    if not isinstance(repo, str) or not repo:
+        raise ValueError("Ulfbehrt integration source path is not configured.")
+    code, branch = _source_git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+    if code or branch != "main":
+        raise ValueError("Ulfbehrt integration source must be on main.")
+    code, changes = _source_git(repo, "status", "--porcelain", "--untracked-files=no")
+    if code or changes:
+        raise ValueError("Ulfbehrt integration source has tracked local changes; preserve or resolve them before checking releases.")
+    code, remote = _source_git(repo, "ls-remote", "--exit-code", "origin", "refs/heads/main", timeout=30)
+    revision = remote.split()[0] if not code and remote else ""
+    if not ru.SHA_RE.fullmatch(revision):
+        raise ValueError("Could not locate the Ulfbehrt main release on origin.")
+    code, output = _source_git(repo, "fetch", "--no-tags", "--no-write-fetch-head", "origin", revision, timeout=45)
+    if code:
+        raise ValueError("Could not fetch Ulfbehrt release metadata. Check repository access and try again.")
+    catalog_path = "integration/ulfberht-ragnar-patch.json"
+    raw = _git_blob(repo, revision, catalog_path)
+    try:
+        catalog = json.loads(raw)
+    except (ValueError, UnicodeError) as exc:
+        raise ValueError("The fetched Ulfbehrt patch catalog is invalid.") from exc
+    if not isinstance(catalog, dict) or catalog.get("schema") != 1 or catalog.get("channel") != "ulfberht-ragnar":
+        raise ValueError("The fetched Ulfbehrt patch catalog has an unsupported format.")
+    releases = catalog.get("releases")
+    if not isinstance(releases, list) or not releases:
+        raise ValueError("The fetched Ulfbehrt patch catalog contains no releases.")
+    with tempfile.TemporaryDirectory(prefix="ulfberht-release-") as directory:
+        root = Path(directory)
+        target = root / catalog_path
+        target.parent.mkdir(parents=True)
+        target.write_bytes(raw)
+        for row in releases:
+            if not isinstance(row, dict):
+                raise ValueError("Invalid Ulfbehrt patch catalog entry.")
+            path, digest = row.get("patch"), row.get("sha256")
+            if (not isinstance(path, str) or not re.fullmatch(r"integration/[A-Za-z0-9_.-]+[.]patch", path)
+                    or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+                raise ValueError("Invalid Ulfbehrt patch catalog entry.")
+            blob = _git_blob(repo, revision, path)
+            if hashlib.sha256(blob).hexdigest() != digest:
+                raise ValueError("A fetched Ulfbehrt patch failed its catalog checksum.")
+            (root / path).write_bytes(blob)
+        yield str(root), revision
+
+
 def _installed_bridge() -> str | None:
     try:
         source = (INSTALL_DIR / "heimdallr_bridge" / "__init__.py").read_text(encoding="utf-8")
@@ -136,10 +204,10 @@ def _software_patch_manifest(red_repo: str) -> tuple[dict[str, Any], dict[str, A
     return manifest, ordered[-1]
 
 
-def preview() -> dict[str, Any]:
+def preview(*, red_repo_override: str | None = None) -> dict[str, Any]:
     blockers: list[str] = []
     config = ru._read_json(ru.CONFIG_FILE)
-    red_repo = config.get("red_repo")
+    red_repo = red_repo_override or config.get("red_repo")
     ragnar_dir = config.get("ragnar_dir")
     updates = ru._read_json(UPDATES_FILE)
     latest = updates.get("latest") if isinstance(updates.get("latest"), dict) else {}
@@ -243,7 +311,7 @@ def _restart_ragnar_stable() -> bool:
     return ru._wait_active(timeout=120, steady=10)
 
 
-def _refresh_integration_runner(red_repo: str) -> None:
+def _refresh_integration_runner(red_repo: str, revision: str) -> None:
     """Update the host-side runner as part of the Heimdallr software action.
 
     Ragnar's patch updates its WebUI routes; this refreshes the separate,
@@ -257,11 +325,19 @@ def _refresh_integration_runner(red_repo: str) -> None:
     code, changes = _run_as_checkout_owner(red_repo, ["git", "-C", red_repo, "status", "--porcelain", "--untracked-files=no"])
     if code or changes:
         raise ValueError("Ulfbehrt integration source has tracked local changes; preserve or resolve them before updating.")
-    code, output = _run_as_checkout_owner(red_repo, ["git", "-C", red_repo, "pull", "--ff-only", "origin", "main"], timeout=45)
+    if not isinstance(revision, str) or not ru.SHA_RE.fullmatch(revision):
+        raise ValueError("The reviewed Ulfbehrt release revision is invalid.")
+    code, output = _source_git(red_repo, "fetch", "--no-tags", "origin", revision, timeout=45)
     if code:
         detail = "\n".join(output.splitlines()[-4:]) if output else "Git failed without diagnostic output."
         detail = re.sub(r"(https?://)[^/@\s]+@", r"\1[redacted]@", detail)
         raise ValueError("Could not fetch the Ulfbehrt integration update: " + detail)
+    code, output = _source_git(red_repo, "merge", "--ff-only", revision, timeout=45)
+    if code:
+        raise ValueError("Could not fast-forward to the reviewed Ulfbehrt release.")
+    code, head = _source_git(red_repo, "rev-parse", "HEAD")
+    if code or head != revision:
+        raise ValueError("The Ulfbehrt checkout does not match the reviewed release.")
     installer = Path(red_repo, "integration", "install_ulfberht_actions.py")
     if not installer.is_file():
         raise ValueError("Ulfbehrt integration installer is missing.")
@@ -300,7 +376,7 @@ def run_update(expected_bridge: str, expected_patch: str, request_at: float) -> 
         if not isinstance(red_repo, str) or not red_repo:
             raise ValueError("Ulfbehrt integration source path is not configured.")
         _step(state, "integration", "running", "Refreshing the Ulfbehrt web runner from its reviewed main branch.")
-        _refresh_integration_runner(red_repo)
+        _refresh_integration_runner(red_repo, queued.get("release_revision"))
         _step(state, "integration", "ok", "Ulfbehrt web runner and shared Bridge patch-channel config are current.")
         plan = preview()
         if not plan.get("ok") or plan.get("bridge_latest") != expected_bridge or plan.get("patch_latest") != expected_patch:

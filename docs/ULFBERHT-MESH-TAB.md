@@ -19,6 +19,12 @@ does not establish Ragnar OS-Ulfbehrt patch compatibility or update readiness. T
 result from Heimdallr's saved update status; the Bridge update service performs that network check
 outside the Ragnar web request.
 
+The Heimdallr software readiness check fetches the current Ulfbehrt release
+revision and reads its catalog and checksum-verified patches into a temporary
+snapshot. It leaves the working checkout and installed services unchanged.
+The confirmed update advances the checkout to the checked revision before
+refreshing the runner and applying any required updates.
+
 The Settings tab can install sensor firmware through Heimdallr's firmware-only updater when its
 readiness checks pass. It asks for confirmation, then shows the updater's progress and result. That
 path backs up the current firmware, verifies the downloaded image and flash, and checks that the

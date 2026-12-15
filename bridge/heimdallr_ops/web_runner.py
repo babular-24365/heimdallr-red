@@ -248,31 +248,10 @@ def _ragnar_update_start(data: dict[str, Any]) -> int:
 
 def _software_update_preview() -> int:
     from . import software_update
-    _refresh_ulfberht_release_source()
-    return _reply(True, preview=software_update.preview())
-
-
-def _refresh_ulfberht_release_source() -> None:
-    """Refresh release metadata on an explicit Settings check, without installing it."""
-    from . import ragnar_update, software_update
-    config = ragnar_update._read_json(ragnar_update.CONFIG_FILE)
-    red_repo = config.get("red_repo")
-    if not isinstance(red_repo, str) or not red_repo:
-        raise ValueError("Ulfbehrt integration source path is not configured.")
-    code, branch = software_update._run_as_checkout_owner(
-        red_repo, ["git", "-C", red_repo, "rev-parse", "--abbrev-ref", "HEAD"])
-    if code or branch.strip() != "main":
-        raise ValueError("Ulfbehrt integration source must be on main to refresh release metadata.")
-    code, changes = software_update._run_as_checkout_owner(
-        red_repo, ["git", "-C", red_repo, "status", "--porcelain", "--untracked-files=no"])
-    if code or changes:
-        raise ValueError("Ulfbehrt integration source has tracked local changes; preserve or resolve them before checking releases.")
-    code, output = software_update._run_as_checkout_owner(
-        red_repo, ["git", "-C", red_repo, "pull", "--ff-only", "origin", "main"], timeout=45)
-    if code:
-        detail = "\n".join(output.splitlines()[-4:]) if output else "Git failed without diagnostic output."
-        detail = re.sub(r"(https?://)[^/@\s]+@", r"\1[redacted]@", detail)
-        raise ValueError("Could not refresh Ulfbehrt release metadata: " + detail)
+    with software_update.release_snapshot() as (snapshot, revision):
+        plan = software_update.preview(red_repo_override=snapshot)
+        plan["release_revision"] = revision
+    return _reply(True, preview=plan)
 
 
 def _software_update_status() -> int:
@@ -301,7 +280,8 @@ def _software_update_start(data: dict[str, Any]) -> int:
             or not isinstance(expected_patch, str) or not re.fullmatch(r"\d+\.\d+\.\d+", expected_patch)):
         raise ValueError("reviewed software release versions are invalid")
     from . import software_update
-    preview = software_update.preview()
+    with software_update.release_snapshot() as (snapshot, _revision):
+        preview = software_update.preview(red_repo_override=snapshot)
     if not preview.get("ok") or preview.get("bridge_latest") != expected_bridge or preview.get("patch_latest") != expected_patch:
         raise ValueError("Heimdallr software-update preflight refused: " + "; ".join(preview.get("blockers", [])))
     status_path = Path("/var/lib/heimdallr-red/software-update-status.json")
@@ -319,6 +299,7 @@ def _software_update_start(data: dict[str, Any]) -> int:
     unit_name = f"ulfberht-software-update-{int(request_at * 1000)}.service"
     software_update._write({"what": "software", "request_at": request_at,
                             "expected_bridge": expected_bridge, "expected_patch": expected_patch,
+                            "release_revision": _revision,
                             "state": "queued", "worker_unit": unit_name,
                             "message": "Waiting for the Ulfbehrt-aware software-update worker.", "steps": {}})
     package_root = str(Path(__file__).resolve().parents[1])
