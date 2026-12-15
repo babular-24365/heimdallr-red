@@ -565,6 +565,31 @@
         }
     }
 
+    function showSoftwareResult(progress, saved) {
+        if (!progress) return;
+        const key = 'heimdallr-dismissed-software-result';
+        const request = String(saved.request_at || '');
+        const running = ['queued', 'running'].includes(saved.state);
+        let dismissed = '';
+        try { dismissed = localStorage.getItem(key) || ''; } catch (_) {}
+        let dismiss = progress.nextElementSibling;
+        if (!dismiss || dismiss.dataset.softwareDismiss !== '1') {
+            dismiss = document.createElement('button');
+            dismiss.type = 'button';
+            dismiss.dataset.softwareDismiss = '1';
+            dismiss.className = 'hidden text-xs text-gray-400 mt-2';
+            dismiss.textContent = 'Dismiss update result';
+            progress.insertAdjacentElement('afterend', dismiss);
+        }
+        progress.classList.toggle('hidden', !running && dismissed === request);
+        dismiss.classList.toggle('hidden', running || dismissed === request);
+        dismiss.onclick = () => {
+            try { localStorage.setItem(key, request); } catch (_) {}
+            progress.classList.add('hidden');
+            dismiss.classList.add('hidden');
+        };
+    }
+
     async function loadSoftwareUpdatePreview() {
         const button = $('red-heimdallr-settings-software-install');
         const state = $('red-heimdallr-settings-software-state');
@@ -576,7 +601,7 @@
             const saved = (await statusResponse.json()).update || {};
             const recent = saved.what === 'software' && Date.now() / 1000 - Number(saved.request_at || 0) < 86400;
             if (recent && progress) {
-                progress.classList.remove('hidden');
+                showSoftwareResult(progress, saved);
                 progress.textContent = [uiLabel(saved.message || 'Heimdallr software update status'),
                     ...Object.entries(saved.steps || {}).map(([name, row]) =>
                         (row.state || 'waiting') + ' · ' + name + ': ' + uiLabel(row.message || ''))].join('\n');
@@ -629,6 +654,7 @@
                             (row.state || 'waiting') + ' · ' + name + ': ' + uiLabel(row.message || ''))].join('\n');
                     if (['done', 'nothing', 'failed', 'refused', 'rolled_back'].includes(update.state)) {
                         delete progress.dataset.running;
+                        showSoftwareResult(progress, update);
                         await loadSettingsStatus();
                         return;
                     }

@@ -16,6 +16,13 @@ PATCH_PATH = "integration/ulfberht-ragnar-0.2.0.patch"
 PATCH = b"example patch bytes\n"
 
 
+def test_remote_main_revision_ignores_ssh_diagnostics():
+    output = "Warning: SSH diagnostic\n" + REVISION + "\trefs/heads/main\n"
+    assert update._remote_main_revision(output) == REVISION
+    assert update._remote_main_revision(REVISION + "\trefs/heads/other") == ""
+    assert update._remote_main_revision("fatal: repository unavailable") == ""
+
+
 def configure_release(monkeypatch, *, digest=None, fetch_error=False):
     catalog = {
         "schema": 1,

@@ -81,6 +81,15 @@ def _source_git(source: str, *args: str, timeout: int = 30) -> tuple[int, str]:
     return _run_as_checkout_owner(source, ["git", "-c", "core.fileMode=false", "-C", source, *args], timeout)
 
 
+def _remote_main_revision(output: str) -> str:
+    """Extract the requested ref even when SSH also emits diagnostic lines."""
+    for line in output.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and ru.SHA_RE.fullmatch(fields[0]) and fields[1] == "refs/heads/main":
+            return fields[0]
+    return ""
+
+
 def _git_blob(repo: str, revision: str, path: str) -> bytes:
     """Read exact Git blob bytes as the checkout owner, preserving patch checksums."""
     info = os.stat(repo)
@@ -111,9 +120,10 @@ def release_snapshot():
     if code or changes:
         raise ValueError("Ulfbehrt integration source has tracked local changes; preserve or resolve them before checking releases.")
     code, remote = _source_git(repo, "ls-remote", "--exit-code", "origin", "refs/heads/main", timeout=30)
-    revision = remote.split()[0] if not code and remote else ""
-    if not ru.SHA_RE.fullmatch(revision):
-        raise ValueError("Could not locate the Ulfbehrt main release on origin.")
+    revision = _remote_main_revision(remote) if not code else ""
+    if not revision:
+        detail = " Git access failed or timed out." if code else " Origin did not return refs/heads/main."
+        raise ValueError("Could not locate the Ulfbehrt main release on origin." + detail)
     code, output = _source_git(repo, "fetch", "--no-tags", "--no-write-fetch-head", "origin", revision, timeout=45)
     if code:
         raise ValueError("Could not fetch Ulfbehrt release metadata. Check repository access and try again.")
