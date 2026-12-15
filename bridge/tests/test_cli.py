@@ -41,7 +41,7 @@ def test_engage_resolves_unique_ssid_to_bssid_and_channel(tmp_path, monkeypatch)
                         lambda: [{"name": "wlan1", "type": "managed"}])
     monkeypatch.setattr(cli.engage.wireless, "choose_adapter", lambda _items: "wlan1")
     result = main(["engage", "--id", "ssid-1", "--ssid", "LabNet", "--aps", str(aps),
-                   "--client", "02:00:00:00:00:01"])
+                   "--client", "02:00:00:00:00:01", "--count", "10"])
 
     assert result == 1
     assert captured["engagement"].bssid == bssid
@@ -69,7 +69,7 @@ def test_engage_prompts_when_ssid_matches_multiple_radios(tmp_path, monkeypatch,
     monkeypatch.setattr(cli.engage.wireless, "choose_adapter", lambda _items: "wlan1")
     monkeypatch.setattr("builtins.input", lambda _prompt: "2")
     result = main(["engage", "--id", "ssid-2", "--ssid", "LabNet", "--aps", str(aps),
-                   "--client", "02:00:00:00:00:01"])
+                   "--client", "02:00:00:00:00:01", "--count", "10"])
 
     assert result == 1
     assert captured["engagement"].bssid == second
