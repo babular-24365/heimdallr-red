@@ -173,13 +173,18 @@ def _ragnar_update_preview() -> int:
 
 
 def _ragnar_update_status() -> int:
-    update = _json_file(UPDATE_STATUS_FILE)
-    if update.get("what") != "ragnar":
-        update = {}
-    request = _json_file(UPDATE_REQUEST_FILE)
-    if request.get("what") == "ragnar" and request.get("at") != update.get("request_at"):
-        update = {"what": "ragnar", "request_at": request.get("at"), "state": "queued",
-                  "message": "The shared Heimdallr updater has queued the Ragnar update.", "steps": {}}
+    update = _json_file(Path("/var/lib/heimdallr-red/ragnar-update-status.json"))
+    if update.get("state") in {"queued", "running"}:
+        unit = update.get("worker_unit")
+        active = False
+        if isinstance(unit, str):
+            try:
+                result = subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True, timeout=5)
+                active = (result.stdout or "").strip() in {"active", "activating", "reloading", "deactivating"}
+            except (OSError, subprocess.SubprocessError):
+                pass
+        if not active and time.time() - float(update.get("request_at") or 0) >= 30:
+            update = dict(update, state="failed", message="The Ragnar update worker stopped. Check the installed revision before retrying.")
     update = dict(update)
     steps = update.get("steps")
     if isinstance(steps, dict):
@@ -212,26 +217,32 @@ def _ragnar_update_start(data: dict[str, Any]) -> int:
     preview = ragnar_update.preview()
     if not preview.get("ok") or preview.get("latest") != expected:
         raise ValueError("Ragnar update preflight refused: " + "; ".join(preview.get("blockers", [])))
-    status = _json_file(UPDATE_STATUS_FILE)
-    if UPDATE_REQUEST_FILE.exists() or (status.get("what") == "ragnar" and status.get("state") == "running"):
-        raise ValueError("A Ragnar update is already queued or running.")
+    status = _json_file(ragnar_update.STATUS_FILE)
+    if status.get("state") in {"queued", "running"}:
+        unit = status.get("worker_unit")
+        if isinstance(unit, str):
+            result = subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True, timeout=5)
+            if (result.stdout or "").strip() in {"active", "activating", "reloading", "deactivating"}:
+                raise ValueError("A Ragnar update is already queued or running.")
+        if time.time() - float(status.get("request_at") or 0) < 30:
+            raise ValueError("A Ragnar update is already queued or running.")
     request_at = round(time.time(), 3)
-    payload = {"at": request_at, "what": "ragnar", "expected_commit": expected}
-    UPDATE_REQUEST_FILE.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp_name = tempfile.mkstemp(prefix=".update-request-", dir=str(UPDATE_REQUEST_FILE.parent))
+    unit_name = f"ulfberht-ragnar-update-{int(request_at * 1000)}.service"
+    ragnar_update._write_status({"what": "ragnar", "request_at": request_at, "expected_commit": expected,
+                                 "state": "queued", "worker_unit": unit_name,
+                                 "message": "Waiting for the Ulfbehrt Ragnar update worker.", "steps": {}})
+    package_root = str(Path(__file__).resolve().parents[1])
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            json.dump(payload, stream)
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.chmod(temp_name, 0o600)
-        os.replace(temp_name, UPDATE_REQUEST_FILE)
-    finally:
-        try:
-            os.unlink(temp_name)
-        except FileNotFoundError:
-            pass
+        result = subprocess.run(["systemd-run", f"--unit={unit_name}", "--collect", "--quiet",
+                                 "--property=Type=exec", f"--property=WorkingDirectory={package_root}",
+                                 sys.executable, "-m", "heimdallr_ops.ragnar_update", "--run", expected, str(request_at)],
+                                capture_output=True, text=True, timeout=20)
+        if result.returncode:
+            raise RuntimeError((result.stderr or result.stdout or "systemd-run failed").strip())
+    except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
+        ragnar_update._write_status({"what": "ragnar", "request_at": request_at, "state": "failed",
+                                     "message": "Could not start the Ulfbehrt Ragnar update worker: " + str(exc), "steps": {}})
+        raise ValueError("Could not start the Ulfbehrt Ragnar update worker: " + str(exc)) from exc
     return _reply(True, request_at=request_at, expected_commit=expected)
 
 

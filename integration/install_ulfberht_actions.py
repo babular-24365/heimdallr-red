@@ -504,6 +504,56 @@ def install_privileged_runner(repo_root: Path) -> None:
     temporary.replace(sudoers)
 
 
+def sync_published_patch_catalog(repo_root: Path) -> None:
+    """Publish verified releases to the Bridge's Ulfbehrt channel catalog."""
+    catalog = json.loads((repo_root / "integration" / "ulfberht-ragnar-patch.json").read_text(encoding="utf-8"))
+    if catalog.get("schema") != 1 or catalog.get("channel") != "ulfberht-ragnar":
+        raise ValueError("Invalid Ulfbehrt patch catalog")
+    root = Path("/var/lib/heimdallr-red")
+    patch_dir = root / "patches"
+    patch_dir.mkdir(parents=True, exist_ok=True)
+    destination = root / "ulfberht-ragnar-patch.json"
+    existing = json.loads(destination.read_text(encoding="utf-8")) if destination.exists() else {"releases": []}
+    if existing.get("channel", "ulfberht-ragnar") != "ulfberht-ragnar":
+        raise ValueError("Existing patch catalog belongs to another channel")
+    releases = {row["version"]: row for row in existing.get("releases", []) if isinstance(row, dict) and "version" in row}
+    for row in catalog.get("releases", []):
+        version, relative, digest = row.get("version"), row.get("patch"), row.get("sha256")
+        if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+            raise ValueError("Invalid Ulfbehrt patch version")
+        if not isinstance(relative, str) or Path(relative).is_absolute() or ".." in Path(relative).parts:
+            raise ValueError("Invalid Ulfbehrt patch path")
+        source = (repo_root / relative).resolve()
+        if repo_root.resolve() not in source.parents or not source.is_file():
+            raise ValueError("Ulfbehrt patch is missing")
+        payload = source.read_bytes()
+        if hashlib.sha256(payload).hexdigest() != digest:
+            raise ValueError("Ulfbehrt patch checksum mismatch")
+        name = "ulfberht-ragnar-" + version + "-" + digest[:8] + ".patch"
+        target = patch_dir / name
+        if target.exists() and target.read_bytes() != payload:
+            raise ValueError("Ulfbehrt patch filename collision")
+        if not target.exists():
+            with tempfile.NamedTemporaryFile(dir=patch_dir, delete=False) as stream:
+                temporary = Path(stream.name)
+                stream.write(payload)
+            temporary.chmod(0o644)
+            temporary.replace(target)
+        releases[version] = dict(row, patch="patches/" + name)
+    ordered = sorted(releases.values(), key=lambda row: tuple(int(part) for part in row["version"].split(".")))
+    if not ordered:
+        raise ValueError("Ulfbehrt patch catalog is empty")
+    result = dict(catalog, releases=ordered, latest=ordered[-1]["version"])
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=root, delete=False) as stream:
+        temporary = Path(stream.name)
+        json.dump(result, stream, indent=2)
+        stream.write("\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    temporary.chmod(0o644)
+    temporary.replace(destination)
+
+
 def capture_installed_patch(root: Path, repo_root: Path) -> tuple[str, list[str], dict] | None:
     """Record the clean, applied catalog patch before this installer edits its files."""
     override = Path("/var/lib/heimdallr-red/ulfberht-ragnar-patch.json")
@@ -717,6 +767,7 @@ def main() -> int:
             return 2
         try:
             install_privileged_runner(repo_root)
+            sync_published_patch_catalog(repo_root)
         except (OSError, RuntimeError, ValueError) as exc:
             print(f"error: could not refresh the privileged runner: {exc}", file=sys.stderr)
             return 2

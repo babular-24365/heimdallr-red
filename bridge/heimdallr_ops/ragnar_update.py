@@ -309,6 +309,7 @@ def run_update(expected: str, request_at: float | None = None) -> None:
         request_at = round(time.time(), 3)
     state: dict[str, Any] = {"what": "ragnar", "request_at": request_at,
                              "expected_commit": expected,
+                             "worker_unit": queued.get("worker_unit"),
                              "state": "running", "steps": {}, "message": "Preparing Ulfbehrt patch update."}
     _write_status(state)
     lock_fd = None
