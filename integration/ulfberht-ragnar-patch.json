@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.12",
+  "latest": "0.1.13",
   "releases": [
     {
       "version": "0.1.2",
@@ -70,6 +70,12 @@
       "ragnar_commit": "2e5a1a6b5711f145f2542f7b8488a9e82581293f",
       "patch": "integration/ulfberht-ragnar-0.1.12.patch",
       "sha256": "0e620fec20fa93ac11701eeab9b373c942f689a03598419d1f4feccc11486c3e"
+    },
+    {
+      "version": "0.1.13",
+      "ragnar_commit": "2e5a1a6b5711f145f2542f7b8488a9e82581293f",
+      "patch": "integration/ulfberht-ragnar-0.1.13.patch",
+      "sha256": "1685050eeda1060cd53a81c9c74b0ca9a49180b3d03858a2789cd10b81421ca7"
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."

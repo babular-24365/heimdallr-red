@@ -153,7 +153,6 @@ def _firmware_start(data: dict[str, Any]) -> int:
 
 def _ragnar_update_preview() -> int:
     from . import ragnar_update
-    _refresh_ulfberht_release_source()
     preview = ragnar_update.preview()
     bridge_config = _json_file(Path("/etc/ragnar/heimdallr.json"))
     if (bridge_config.get("patch_channel") != "ulfberht-ragnar"
