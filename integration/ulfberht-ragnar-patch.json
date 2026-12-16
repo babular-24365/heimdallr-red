@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.17",
+  "latest": "0.1.18",
   "releases": [
     {
       "version": "0.1.2",
@@ -100,6 +100,13 @@
       "ragnar_commit": "2e5a1a6b5711f145f2542f7b8488a9e82581293f",
       "patch": "integration/ulfberht-ragnar-0.1.17.patch",
       "sha256": "e97e69550b39a1969741f1da786668504a6142ea3b5250087ca1505509412501"
+    },
+    {
+      "version": "0.1.18",
+      "ragnar_commit": "2e5a1a6b5711f145f2542f7b8488a9e82581293f",
+      "patch": "integration/ulfberht-ragnar-0.1.18.patch",
+      "sha256": "d9b7cc7276e017fde1f22e68f452f5f6cf0b87c5e2f5e9ea2dc4622af68dba99",
+      "note": "Includes the complete Ulfbehrt overlay set required after replacing patch 0.1.16; restores heimdallr_ulfberht_view.py and its companion UI scripts."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."
