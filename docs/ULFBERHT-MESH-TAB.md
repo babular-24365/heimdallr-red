@@ -15,7 +15,7 @@ controls refresh Heimdallr's shared read-only release manifest, which supplies t
 the card-specific readiness checks. The automatic-check control updates the Bridge's six-hour check
 preference. The Ragnar card checks the
 installed branch against its HTTPS GitHub origin and shows the latest revision; this read-only check
-does not establish Ragnar OS-Ulfbehrt patch compatibility or update readiness. The card reads Ragnar's upstream
+does not establish Heimdallr patch compatibility or update readiness. The card reads Ragnar's upstream
 result from Heimdallr's saved update status; the Bridge update service performs that network check
 outside the Ragnar web request.
 
@@ -34,7 +34,7 @@ The Heimdallr software card has a separate, explicit-confirmation update path fo
 the versioned Ulfbehrt Heimdallr integration patch. The patch version is independent of the Ragnar
 revision. Readiness verifies the Bridge source checkout and release, identifies the installed patch
 from its applied contents, and checks that the selected patch applies to the installed Ragnar tree.
-The worker uses Heimdallr's recorded source checkout and the Ulfbehrt patch catalog; it never calls
+The worker uses Heimdallr's recorded source checkout and the Heimdallr patch catalog; it never calls
 Ragnar OS's standard patch updater. It backs up the Bridge, updates the Bridge, swaps the integration
 patch only when its version changes, compiles patched Python, restarts the services, and waits for
 health checks. Failure triggers restoration of the previous Bridge and patch. A clean source checkout
@@ -53,15 +53,15 @@ integration runner to be refreshed.
 
 Ragnar also has a Ragnar OS-Ulfbehrt update path in
 Settings. It only offers an update when the Bridge has a fresh release check, an exact Ragnar
-revision has a catalogued Ragnar OS-Ulfbehrt patch that passes Git's reverse-check, the index has no staged changes,
+revision has a catalogued Heimdallr patch for Ragnar OS-Ulfbehrt that passes Git's reverse-check, the index has no staged changes,
 upstream changes do not overlap unrelated local edits, and both old-patch removal and new-patch
 application pass Git checks. After explicit confirmation, a transient systemd worker removes the Ragnar OS-Ulfbehrt
-patch, fast-forwards Ragnar, applies the matching Ragnar OS-Ulfbehrt patch, and checks patched Python. It then
+patch, fast-forwards Ragnar, applies the matching Heimdallr patch, and checks patched Python. It then
 runs Ragnar's `scripts/post_update.sh --repo <checkout> --no-restart`; it adds `--deps` only when the reviewed
 upstream changes include `requirements.txt`. Post-update failures are reported as warnings, consistent with
 Ragnar OS's updater, while the worker restarts Ragnar and verifies that the service remains active. If the
 update or health check fails, it attempts to restore the prior Ragnar revision and patch. Updates for upstream
-revisions without a published Ragnar OS-Ulfbehrt patch remain blocked. Consult the
+revisions without a published Heimdallr patch for Ragnar OS-Ulfbehrt remain blocked. Consult the
 [patch catalog](../integration/ulfberht-ragnar-patch.json) for supported revisions. The separate **OS Packages** card
 continues to manage Kali packages and is not part of this Ragnar service update path.
 Continuing from Recon only prefills the form; it never starts a run.

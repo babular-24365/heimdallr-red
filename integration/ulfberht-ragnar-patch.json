@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.19",
+  "latest": "0.1.20",
   "releases": [
     {
       "version": "0.1.2",
@@ -114,6 +114,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.19.patch",
       "sha256": "f8eb47ec64a4a519639bd379f0e82300ea62a9d8893aa8e7f4d047c6c5af05d4",
       "note": "Show the installed Ulfbehrt patch version alongside Bridge and sensor firmware in the Heimdallr status bar."
+    },
+    {
+      "version": "0.1.20",
+      "ragnar_commit": "2e5a1a6b5711f145f2542f7b8488a9e82581293f",
+      "patch": "integration/ulfberht-ragnar-0.1.20.patch",
+      "sha256": "9e28e57221c49313c66448872dee4c1964b55db7110a351b5222cfe75f3b86a0",
+      "note": "Rename the user-facing integration overlay label to Heimdallr Patch."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."

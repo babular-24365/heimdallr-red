@@ -25,7 +25,8 @@
     }
 
     const $ = id => document.getElementById(id);
-    const uiLabel = value => String(value ?? '').replace(/\bRed\b/g, 'Ulfbehrt');
+    const uiLabel = value => String(value ?? '').replace(/\bRed\b/g, 'Ulfbehrt')
+        .replace(/\bUlfbehrt patch\b/gi, 'Heimdallr patch');
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[c]));
@@ -681,16 +682,16 @@
             const version = $('red-heimdallr-settings-software-version');
             if (version) {
                 version.classList.add('whitespace-pre-line');
-                version.textContent = `Bridge: ${plan.bridge_current || 'unknown'} → ${plan.bridge_latest || 'unknown'}\nUlfbehrt patch: ${plan.patch_current || 'unknown'} → ${plan.patch_latest || 'unknown'}`;
+                version.textContent = `Bridge: ${plan.bridge_current || 'unknown'} → ${plan.bridge_latest || 'unknown'}\nHeimdallr patch: ${plan.patch_current || 'unknown'} → ${plan.patch_latest || 'unknown'}`;
             }
             button.classList.toggle('hidden', plan.ok !== true);
             if (state) setSettingsCardState('software', plan.ok ? 'Update available' :
                 ((plan.blockers || []).some(item => item.includes('already current')) ? 'Up to date' : 'Readiness blocked'));
             if (note) {
                 if (plan.ok) note.textContent = 'Ready: Bridge ' + plan.bridge_current + ' → ' + plan.bridge_latest +
-                    '; Ulfbehrt patch ' + plan.patch_current + ' → ' + plan.patch_latest + '.';
+                    '; Heimdallr patch ' + plan.patch_current + ' → ' + plan.patch_latest + '.';
                 else if ((plan.blockers || []).length === 1 && plan.blockers[0].includes('already current'))
-                    note.textContent = 'Heimdallr Bridge and Ulfbehrt integration are up to date.';
+                    note.textContent = 'Heimdallr Bridge and Heimdallr patch are up to date.';
                 else note.textContent = uiLabel((plan.blockers || ['Update readiness check did not pass.']).join(' '));
             }
             if (progress && !progress.dataset.running && !progress.textContent) progress.classList.add('hidden');
@@ -749,8 +750,8 @@
             if (!previewResponse.ok || !payload.ok || !plan.ok) {
                 throw new Error((plan.blockers || [payload.error || 'Heimdallr software update preflight refused.']).join(' '));
             }
-            const prompt = 'Ulfbehrt will update Heimdallr Bridge and its matching integration patch. The updater checks the Bridge source, backs up the installed Bridge, applies the catalogued Ulfbehrt patch to this Ragnar revision, and verifies both services. It restores the previous files and patch if a health check fails.\n\nBridge: ' +
-                plan.bridge_current + ' → ' + plan.bridge_latest + '\nUlfbehrt patch: ' + plan.patch_current + ' → ' +
+            const prompt = 'This will update Heimdallr Bridge and the Heimdallr patch together. The updater checks the Bridge source, backs up the installed Bridge, applies the catalogued Heimdallr patch to this Ragnar revision, and verifies both services. It restores the previous files and patch if a health check fails.\n\nBridge: ' +
+                plan.bridge_current + ' → ' + plan.bridge_latest + '\nHeimdallr patch: ' + plan.patch_current + ' → ' +
                 plan.patch_latest + '\nRagnar revision: ' + String(plan.ragnar_commit).slice(0, 7) + '\n\nStart the update?';
             if (!window.confirm(prompt)) { progress.classList.add('hidden'); return; }
             const response = await fetch('/api/ulfberht/heimdallr/settings/software-start', {
@@ -799,8 +800,8 @@
             if (ready) setSettingsCardState('ragnar', available ? (plan.ok ? 'Update ready' : 'Update blocked') :
                 (settings.ragnar_update_state === 'current' ? 'Up to date' : 'No compatible update'));
             if (note) {
-                if (available && plan.ok) note.textContent = uiLabel(`Branch ${plan.branch || 'main'} · Ragnar ${String(plan.current).slice(0, 7)} → ${String(plan.latest).slice(0, 7)} · Ulfbehrt patch ${plan.current_patch} → ${plan.target_patch}.`);
-                else if (available) note.textContent = uiLabel((plan.blockers || ['Ulfbehrt patch readiness check did not pass.']).join(' '));
+                if (available && plan.ok) note.textContent = uiLabel(`Branch ${plan.branch || 'main'} · Ragnar ${String(plan.current).slice(0, 7)} → ${String(plan.latest).slice(0, 7)} · Heimdallr patch ${plan.current_patch} → ${plan.target_patch}.`);
+                else if (available) note.textContent = uiLabel((plan.blockers || ['Heimdallr patch readiness check did not pass.']).join(' '));
                 else if ((settings.ragnar_update_state === 'current') ||
                     (settings.ragnar_commit && settings.ragnar_latest_commit &&
                      String(settings.ragnar_latest_commit).startsWith(String(settings.ragnar_commit)))) {
@@ -811,7 +812,7 @@
         } catch (error) {
             button.classList.add('hidden');
             if (ready) ready.textContent = 'Readiness unavailable';
-            if (note) note.textContent = uiLabel(error.message || 'Could not check Ulfbehrt patch readiness.');
+            if (note) note.textContent = uiLabel(error.message || 'Could not check Heimdallr patch readiness.');
         }
     }
 
@@ -862,7 +863,7 @@
             if (!previewResponse.ok || !payload.ok || !plan.ok) {
                 throw new Error((plan.blockers || [payload.error || 'Ragnar update preflight refused.']).join(' '));
             }
-            const warning = uiLabel(`Ragnar will be updated with the reviewed Ulfbehrt-compatible patch. The current patch will be removed, Ragnar will fast-forward to the checked revision, the matching Ulfbehrt patch will be applied, and Ragnar will restart. A health check runs afterward; the updater attempts to restore the previous revision and patch if anything fails.\n\nRagnar: ${String(plan.current).slice(0, 7)} → ${String(plan.latest).slice(0, 7)}\nUlfbehrt patch: ${plan.current_patch} → ${plan.target_patch}\nBranch: ${plan.branch}\n\nStart this Ragnar update?`);
+            const warning = uiLabel(`Ragnar will be updated with the reviewed Heimdallr patch. The current patch will be removed, Ragnar will fast-forward to the checked revision, the matching Heimdallr patch will be applied, and Ragnar will restart. A health check runs afterward; the updater attempts to restore the previous revision and patch if anything fails.\n\nRagnar: ${String(plan.current).slice(0, 7)} → ${String(plan.latest).slice(0, 7)}\nHeimdallr patch: ${plan.current_patch} → ${plan.target_patch}\nBranch: ${plan.branch}\n\nStart this Ragnar update?`);
             if (!window.confirm(warning)) { progress.classList.add('hidden'); return; }
             const startResponse = await fetch('/api/ulfberht/heimdallr/settings/ragnar-start', {
                 method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -1050,7 +1051,7 @@
         const note = document.createElement('p');
         note.id = 'red-heimdallr-ragnar-update-guidance';
         note.className = 'text-xs text-amber-300 mt-2';
-        note.textContent = 'Ulfbehrt is installed: update Ragnar from Ragnar Mesh → Heimdallr → Settings → Ragnar card. That updater removes and reapplies the matching Ulfbehrt patch. Update System here bypasses that process and may remove the Ulfbehrt patch and tab.';
+        note.textContent = 'Ulfbehrt is installed: update Ragnar from Ragnar Mesh → Heimdallr → Settings → Ragnar card. That updater removes and reapplies the matching Heimdallr patch. Update System here bypasses that process and may remove the Heimdallr patch and tab.';
         updateButton.insertAdjacentElement('afterend', note);
     }
 

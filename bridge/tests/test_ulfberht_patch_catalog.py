@@ -24,4 +24,4 @@ def test_latest_patch_contains_ulfberht_runtime_files_and_valid_checksum():
     } <= files
     assert "import heimdallr_ulfberht_view" in patch
     assert "_installed_patch_version()" in patch
-    assert "Bridge / firmware / Ulfbehrt patch" in patch
+    assert "Bridge / firmware / Heimdallr Patch" in patch
