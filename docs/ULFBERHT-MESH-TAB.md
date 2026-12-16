@@ -169,6 +169,15 @@ The Access points and Clients cards have a viewport-bounded height. Their conten
 while the headings and selection summary remain available, so a long inventory does not push the
 Engagements handoff below the page.
 
+## Start Fresh after moving
+
+The Recon **Start Fresh** control asks the shared Heimdallr Bridge to clear
+learned AP/client observations, PMF readiness, its timeline, and learned trust,
+then request the sensor's current AP table. Recon refreshes when the Bridge
+acknowledges the request. Saved engagement reports, explicit trust choices, and
+device names are preserved. This is passive; it does not transmit or initiate
+an active wireless scan.
+
 ## Target Intel handoff
 
 The report JSON format remains owned by `heimdallr_ops.report.report_data`. `ops report --publish`

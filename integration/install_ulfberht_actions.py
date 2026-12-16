@@ -30,6 +30,14 @@ ACTION_SCOPE_RE = re.compile(r'(<div id="red-heimdallr-actions-scope"[^>]*>.*?</
 
 ACTION_TAB = '''                    <button id="red-heimdallr-tab-actions" role="tab" aria-selected="false" onclick="redHeimdallrShowSection('actions')" class="px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors">Actions</button>'''
 SETTINGS_TAB = '''                    <button id="red-heimdallr-tab-settings" role="tab" aria-selected="false" onclick="redHeimdallrShowSection('settings')" class="px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors">Settings</button>'''
+START_FRESH_PANEL = '''
+                    <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div><h3 class="font-semibold">Moved to a new location?</h3><p class="text-xs text-gray-400 mt-1">Clear learned radio, client, PMF and timeline data, then ask the sensor for a fresh access-point table. Saved engagement reports, trust choices and device names stay.</p></div>
+                            <button id="red-heimdallr-start-fresh" type="button" class="bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm">Start Fresh</button>
+                        </div>
+                        <p id="red-heimdallr-start-fresh-status" class="text-xs text-gray-400 mt-2" aria-live="polite"></p>
+                    </div>'''
 INTEL_CLIENT_SLOT = '''
                     <div id="red-heimdallr-target-clients-slot" class="mb-4">
                         <div class="rounded-xl border border-slate-700 bg-slate-900/50 p-4 mb-3"><b>Selected radio</b><div id="red-heimdallr-target-scope" class="text-sm text-gray-400 mt-1">Choose a radio in Recon first.</div><div class="text-xs text-gray-500 mt-1">Client records are last-observed history; they do not confirm current association.</div></div>
@@ -172,6 +180,29 @@ def _ulf_heimdallr_runner_call(payload):
         return jsonify({"ok": False, "error": "Scoped action timed out; check Ragnar and the runner status."}), 504
     except (OSError, ValueError):
         return jsonify({"ok": False, "error": "Scoped action runner is unavailable."}), 503
+
+
+'''
+
+FRESH_ROUTES = '''@app.route('/api/ulfberht/heimdallr/fresh-status', methods=['GET'])
+def ulfberht_heimdallr_fresh_status():
+    if not _ulf_enabled():
+        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
+    return _ulf_heimdallr_runner_call({"op": "fresh-status"})
+
+
+@app.route('/api/ulfberht/heimdallr/fresh-start', methods=['POST'])
+def ulfberht_heimdallr_fresh_start():
+    from flask import request
+    if not _ulf_enabled():
+        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
+    origin = request.headers.get("Origin")
+    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+        return jsonify({"ok": False, "error": "Cross-origin Start Fresh request rejected."}), 403
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or set(payload) != {"confirmed"} or payload.get("confirmed") is not True:
+        return jsonify({"ok": False, "error": "Explicit Start Fresh confirmation is required."}), 400
+    return _ulf_heimdallr_runner_call({"op": "fresh-start", "confirmed": True})
 
 
 '''
@@ -843,6 +874,11 @@ def main() -> int:
             return 2
         scope_match = scope_matches[0]
         new_html = new_html[:scope_match.end()] + LIVE_ACTION_PANEL + new_html[scope_match.end():]
+    if 'id="red-heimdallr-start-fresh"' not in new_html:
+        if new_html.count(RECON_MARKER) != 1:
+            print("error: could not locate the Recon section for Start Fresh; no files changed", file=sys.stderr)
+            return 2
+        new_html = new_html.replace(RECON_MARKER, RECON_MARKER + START_FRESH_PANEL, 1)
     # Selection is deliberately staged: radio in Recon, client in Target Intel, action in Actions.
     new_html, count = ENGAGEMENT_HANDOFF_RE.subn(
         '<button id="red-heimdallr-continue" type="button" onclick="redHeimdallrShowSection(\'intel\')" disabled class="bg-Ragnar-600 hover:bg-Ragnar-700 disabled:opacity-40 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-semibold">Review clients in Target Intel →</button>',
@@ -896,16 +932,18 @@ def main() -> int:
             return 2
         new_html = new_html.replace(marker, marker + INTEL_CLIENT_SLOT, 1)
     if ACTION_SCRIPT_RE.search(new_html):
-        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261215-settings-current-v20"></script>', new_html, count=1)
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261216-start-fresh-v21"></script>', new_html, count=1)
     else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261215-settings-current-v20"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261216-start-fresh-v21"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     new_app = app
     if not has_runner_routes:
         new_app = new_app.replace(RUNNER_ROUTE_MARKER, ACTION_RUNNER_ROUTES + RUNNER_ROUTE_MARKER, 1)
+    if "def ulfberht_heimdallr_fresh_status():" not in new_app:
+        new_app = new_app.replace(RUNNER_ROUTE_MARKER, FRESH_ROUTES + RUNNER_ROUTE_MARKER, 1)
     status_route_anchor = "@app.route('/api/ulfberht/heimdallr/settings-status', methods=['GET'])"
     if status_route_anchor in new_app:
         route_start = new_app.find(status_route_anchor)

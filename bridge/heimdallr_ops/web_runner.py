@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from . import engage, recon, report, wireless
+from . import engage, fresh, recon, report, wireless
 from .engagement import ActiveEngagement
 
 CONFIG_FILE = Path("/etc/heimdallr-red/runner.json")
@@ -88,6 +88,14 @@ def _json_file(path: Path) -> dict[str, Any]:
         return value if isinstance(value, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def _fresh_status() -> int:
+    return _reply(True, **fresh.status())
+
+
+def _fresh_start(data: dict[str, Any]) -> int:
+    return _reply(True, request_at=fresh.start(data))
 
 
 def _firmware_preview() -> dict[str, Any]:
@@ -486,6 +494,12 @@ def main() -> int:
             if set(data) != {"op"}:
                 raise ValueError("invalid interface request fields")
             return _reply(True, interfaces=_interfaces())
+        if operation == "fresh-status":
+            if set(data) != {"op"}:
+                raise ValueError("invalid Start Fresh status request")
+            return _fresh_status()
+        if operation == "fresh-start":
+            return _fresh_start(data)
         if operation == "firmware-preview":
             if set(data) != {"op"}:
                 raise ValueError("invalid firmware preview request")

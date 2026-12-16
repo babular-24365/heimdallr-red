@@ -68,6 +68,47 @@
         node.className = `text-xs ${tone === 'error' ? 'text-red-300' : tone === 'ok' ? 'text-emerald-300' : 'text-gray-400'}`;
     }
 
+    async function startFresh() {
+        const button = $('red-heimdallr-start-fresh');
+        const status = $('red-heimdallr-start-fresh-status');
+        if (!button || !status || button.disabled) return;
+        const accepted = window.confirm('Start Fresh will clear learned access-point and client observations, PMF readiness, the timeline, and learned trust, then request a fresh sensor access-point table. Saved engagement reports, your trust choices, and device names will stay. Continue?');
+        if (!accepted) return;
+        button.disabled = true;
+        status.textContent = 'Sending the Start Fresh request to Heimdallr…';
+        try {
+            const response = await fetch('/api/ulfberht/heimdallr/fresh-start', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({confirmed: true})
+            });
+            const started = await response.json();
+            if (!response.ok || !started.ok || !Number.isFinite(Number(started.request_at))) {
+                throw new Error(started.error || 'Start Fresh request did not start.');
+            }
+            const requestedAt = Number(started.request_at);
+            status.textContent = 'Request accepted. Waiting for the Bridge to clear old observations and ask the sensor for its current access-point table…';
+            const deadline = Date.now() + 60000;
+            while (Date.now() < deadline) {
+                await new Promise(resolve => setTimeout(resolve, 2000));
+                const check = await fetch('/api/ulfberht/heimdallr/fresh-status', {cache: 'no-store'});
+                const result = await check.json();
+                const appliedAt = Number(result.last_fresh?.at);
+                if (check.ok && result.ok && Number.isFinite(appliedAt) && appliedAt >= requestedAt) {
+                    if (typeof loadRedHeimdallr === 'function') loadRedHeimdallr(true);
+                    status.textContent = result.sensor_connected
+                        ? 'Fresh start completed. The sensor table was requested; Recon is refreshing with new observations.'
+                        : 'Fresh start completed. The sensor is offline, so Recon will repopulate when it reconnects.';
+                    return;
+                }
+            }
+            status.textContent = 'The request was accepted, but the Bridge has not acknowledged it yet. Check that Heimdallr is running; Recon will refresh when new observations arrive.';
+        } catch (error) {
+            status.textContent = error.message || 'Could not start fresh.';
+        } finally {
+            button.disabled = false;
+        }
+    }
+
     function updateRunButton() {
         const button = $('red-heimdallr-action-run');
         const s = currentSelection();
@@ -964,6 +1005,7 @@
         $('red-heimdallr-actions-ai')?.addEventListener('click', draftWithAi);
         $('red-heimdallr-actions-review')?.addEventListener('click', window.redHeimdallrActionsReview);
         $('red-heimdallr-actions-refresh')?.addEventListener('click', () => loadCatalogs(true));
+        $('red-heimdallr-start-fresh')?.addEventListener('click', startFresh);
         ['software', 'firmware', 'ragnar'].forEach(key => {
             $(`red-heimdallr-settings-${key}-check`)?.addEventListener('click', requestUpdateCheck);
         });
