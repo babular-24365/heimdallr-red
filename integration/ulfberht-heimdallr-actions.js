@@ -979,7 +979,7 @@
         }
     }
 
-    window.redHeimdallrShowSection = showSection;
+    window.redHeimdallrActionsShowSection = showSection;
     window.redHeimdallrActionsRefresh = () => loadCatalogs(true);
     window.redHeimdallrActionsAddSelected = addSelectedActions;
     window.redHeimdallrActionsBuildTools = buildFromTools;

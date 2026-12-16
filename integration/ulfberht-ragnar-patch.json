@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.20",
+  "latest": "0.1.21",
   "releases": [
     {
       "version": "0.1.2",
@@ -121,6 +121,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.20.patch",
       "sha256": "9e28e57221c49313c66448872dee4c1964b55db7110a351b5222cfe75f3b86a0",
       "note": "Rename the user-facing integration overlay label to Heimdallr Patch."
+    },
+    {
+      "version": "0.1.21",
+      "ragnar_commit": "2e5a1a6b5711f145f2542f7b8488a9e82581293f",
+      "patch": "integration/ulfberht-ragnar-0.1.21.patch",
+      "sha256": "fd1b4e6dc31d984d27e0c1b307d8fd98cfb47be957f36337f851e628fdc1f0f5",
+      "note": "Unify all four Heimdallr subtabs under one selector, preserve active-tab styling, and refresh cached scripts."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."
