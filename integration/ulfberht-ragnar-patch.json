@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.23",
+  "latest": "0.1.25",
   "releases": [
     {
       "version": "0.1.2",
@@ -135,6 +135,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.23.patch",
       "sha256": "4db7d8d4b4a4ba076da1caa5b44bbdc0067e63ccbd59f9cc60f0405d7ae443a2",
       "note": "Force-refresh the Heimdallr Recon and Actions scripts so browsers load the unified four-tab navigation."
+    },
+    {
+      "version": "0.1.25",
+      "ragnar_commit": "2e5a1a6b5711f145f2542f7b8488a9e82581293f",
+      "patch": "integration/ulfberht-ragnar-0.1.25.patch",
+      "sha256": "affaca120b27de0a35ab72944bd268ec59aae5015ea5f95e7ee66d370edd1ebe",
+      "note": "Route Heimdallr tab buttons directly to the four-panel selector, bypassing stale legacy navigation callbacks."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."

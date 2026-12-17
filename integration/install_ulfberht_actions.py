@@ -931,16 +931,21 @@ def main() -> int:
             print("error: could not locate the Target Intel content section; no files changed", file=sys.stderr)
             return 2
         new_html = new_html.replace(marker, marker + INTEL_CLIENT_SLOT, 1)
+    new_html = re.sub(
+        r'''onclick="redHeimdallrShowSection\('(recon|intel|actions|settings)'\)"''',
+        lambda match: f'''onclick="redHeimdallrActionsShowSection('{match.group(1)}')"''',
+        new_html,
+    )
     if ACTION_SCRIPT_RE.search(new_html):
-        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261217-heimdallr-tabs-v2"></script>', new_html, count=1)
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261217-heimdallr-tabs-v3"></script>', new_html, count=1)
     else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261217-heimdallr-tabs-v2"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261217-heimdallr-tabs-v3"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     if SCRIPT_RE.search(new_html):
-        new_html = SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261217-heimdallr-tabs-v2"></script>', new_html, count=1)
+        new_html = SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261217-heimdallr-tabs-v3"></script>', new_html, count=1)
 
     new_app = app
     if not has_runner_routes:
