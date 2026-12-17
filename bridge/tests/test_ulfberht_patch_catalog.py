@@ -26,4 +26,4 @@ def test_latest_patch_contains_ulfberht_runtime_files_and_valid_checksum():
     assert "_installed_patch_version()" in patch
     assert "Bridge / firmware / Heimdallr Patch" in patch
     assert "redHeimdallrActionsShowSection" in patch
-    assert "20261216-heimdallr-tabs-v1" in patch
+    assert "20261217-heimdallr-tabs-v2" in patch
