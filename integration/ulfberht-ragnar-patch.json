@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.27",
+  "latest": "0.1.28",
   "releases": [
     {
       "version": "0.1.2",
@@ -149,6 +149,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.27.patch",
       "sha256": "4d9cc1ea6ee43f413e67b1d5051801ce649d2a6c1e5fb6a4a59ccd7caacc1277",
       "note": "Rebased the complete Heimdallr overlay on Ragnar 36120ff; verified forward and reverse patch application."
+    },
+    {
+      "version": "0.1.28",
+      "ragnar_commit": "36120ff6a4c43db0b708b38d847acdfce3125c93",
+      "patch": "integration/ulfberht-ragnar-0.1.28.patch",
+      "sha256": "d0978dd0caf7acd775aa37adf832c65141bb1d336cd27643c14348b5f59977c9",
+      "note": "Compile Heimdallr browser scripts to ES2019 so older Ragnar browsers can parse the Settings and Actions tab code."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."

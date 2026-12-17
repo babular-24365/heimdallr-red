@@ -1,0 +1,2513 @@
+diff --git a/heimdallr_ulfberht_view.py b/heimdallr_ulfberht_view.py
+new file mode 100644
+index 0000000..928df89
+--- /dev/null
++++ b/heimdallr_ulfberht_view.py
+@@ -0,0 +1,193 @@
++"""Read-only Heimdallr status and passive inventory for Ulfberht's Mesh tab."""
++
++import json
++import os
++import re
++import subprocess
++import time
++
++STATUS_PATH = "/var/lib/heimdallr/status.json"
++APS_PATH = "/var/lib/heimdallr/aps.json"
++CLIENTS_PATH = "/var/lib/heimdallr/clients.json"
++TARGET_INTEL_PATH = "/var/lib/heimdallr-red/target-intel.json"
++STALE_AFTER_S = 90
++PATCH_CONFIG_PATH = "/etc/heimdallr-red/runner.json"
++PATCH_CATALOG_PATH = "/var/lib/heimdallr-red/ulfberht-ragnar-patch.json"
++MAC_RE = re.compile(r"^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$")
++
++
++def _read_json(path):
++    try:
++        with open(path, encoding="utf-8") as fh:
++            value = json.load(fh)
++        return value
++    except (OSError, ValueError):
++        return None
++
++
++
++def _installed_patch_version():
++    """Identify the applied Heimdallr patch by its reverse-check against Ragnar."""
++    config = _read_json(PATCH_CONFIG_PATH)
++    ragnar_dir = config.get("ragnar_dir") if isinstance(config, dict) else None
++    catalog = _read_json(PATCH_CATALOG_PATH)
++    if not isinstance(ragnar_dir, str) or not isinstance(catalog, dict):
++        return "unknown"
++    try:
++        head = subprocess.run(
++            ["git", "-C", ragnar_dir, "rev-parse", "HEAD"],
++            capture_output=True, text=True, timeout=4)
++    except (OSError, subprocess.SubprocessError):
++        return "unknown"
++    if head.returncode:
++        return "unknown"
++    catalog_root = os.path.realpath(os.path.dirname(PATCH_CATALOG_PATH))
++    releases = catalog.get("releases")
++    if not isinstance(releases, list):
++        return "unknown"
++    for release in reversed(releases):
++        if not isinstance(release, dict) or release.get("ragnar_commit") != head.stdout.strip():
++            continue
++        rel = release.get("patch")
++        if not isinstance(rel, str) or os.path.isabs(rel) or ".." in rel.split("/"):
++            continue
++        patch_path = os.path.realpath(os.path.join(catalog_root, rel))
++        if os.path.commonpath([catalog_root, patch_path]) != catalog_root or not os.path.isfile(patch_path):
++            continue
++        try:
++            check = subprocess.run(
++                ["git", "-C", ragnar_dir, "apply", "--reverse", "--check", patch_path],
++                capture_output=True, text=True, timeout=5)
++        except (OSError, subprocess.SubprocessError):
++            continue
++        if check.returncode == 0:
++            return str(release.get("version") or "unknown")
++    return "unknown"
++
++
++def _rows(value, key_name):
++    """Convert bridge keyed snapshots or wrapped/list snapshots into rows."""
++    if isinstance(value, dict):
++        inner = value.get(key_name)
++        if isinstance(inner, (dict, list)):
++            value = inner
++        if isinstance(value, dict):
++            return [(key, row) for key, row in value.items() if isinstance(row, dict)]
++        if isinstance(value, list):
++            return [(None, row) for row in value if isinstance(row, dict)]
++    if isinstance(value, list):
++        return [(None, row) for row in value if isinstance(row, dict)]
++    return []
++
++
++def _pmf_label(value):
++    if value == 0:
++        return "off"
++    if value == 1:
++        return "optional"
++    if value == 2:
++        return "required"
++    return "unknown"
++
++
++def snapshot(now=None):
++    stamp = time.time() if now is None else float(now)
++    status = _read_json(STATUS_PATH)
++    status = status if isinstance(status, dict) else {}
++    heartbeat = status.get("heartbeat")
++    heartbeat = heartbeat if isinstance(heartbeat, dict) else {}
++    last_heard = status.get("last_heard")
++    age = max(0, int(stamp - last_heard)) if isinstance(last_heard, (int, float)) else None
++    state = status.get("state") or "unknown"
++    connected = state == "connected" and (age is None or age <= STALE_AFTER_S)
++
++    aps = []
++    for key, raw in _rows(_read_json(APS_PATH), "aps"):
++        bssid = str(raw.get("bssid") or key or "").lower()
++        if not MAC_RE.match(bssid):
++            continue
++        ssid = str(raw.get("ssid") or "").strip()
++        ssid_known = bool(ssid) and ssid.lower() not in {"(hidden or unknown)", "hidden", "unknown"}
++        last_seen = raw.get("last_seen")
++        aps.append({
++            "bssid": bssid,
++            "ssid": ssid if ssid_known else "(hidden or unknown)",
++            "ssid_known": ssid_known,
++            "channel": raw.get("ch"),
++            "security": raw.get("sec") or "unknown",
++            "pmf": raw.get("pmf"),
++            "pmf_label": _pmf_label(raw.get("pmf")),
++            "rssi": raw.get("rssi"),
++            "last_seen": last_seen,
++            "age_seconds": max(0, int(stamp - last_seen))
++            if isinstance(last_seen, (int, float)) else None,
++        })
++    aps.sort(key=lambda row: row.get("last_seen") or 0, reverse=True)
++
++    clients = []
++    for key, raw in _rows(_read_json(CLIENTS_PATH), "clients"):
++        mac = str(raw.get("mac") or key or "").lower()
++        if not MAC_RE.match(mac):
++            continue
++        last_seen = raw.get("last_seen")
++        clients.append({
++            "mac": mac,
++            "ssid": raw.get("ssid") or "",
++            "bssid": str(raw.get("bssid") or "").lower(),
++            "channel": raw.get("ch"),
++            "security": raw.get("sec") or "unknown",
++            "pmf": raw.get("pmf"),
++            "pmf_label": _pmf_label(raw.get("pmf")),
++            "rssi": raw.get("rssi"),
++            "joins": raw.get("joins") or 0,
++            "roams": raw.get("roams") or 0,
++            "last_seen": last_seen,
++            "age_seconds": max(0, int(stamp - last_seen))
++            if isinstance(last_seen, (int, float)) else None,
++        })
++    clients.sort(key=lambda row: row.get("last_seen") or 0, reverse=True)
++
++    patch_version = _installed_patch_version()
++    return {
++        "installed": os.path.exists(STATUS_PATH),
++        "sensor": {
++            "state": state,
++            "connected": connected,
++            "stale": state == "connected" and not connected,
++            "age_seconds": age,
++            "node": status.get("node") or "",
++            "bridge_version": status.get("bridge_version") or "unknown",
++            "firmware_version": status.get("fw_version") or "unknown",
++            "patch_version": patch_version,
++            "chip": status.get("chip") or "unknown",
++            "channel": heartbeat.get("ch"),
++            "channel_count": heartbeat.get("n_channels"),
++            "focus_channel": heartbeat.get("focus_ch") or 0,
++            "aps_known": status.get("aps_known") or heartbeat.get("aps") or len(aps),
++            "clients_known": status.get("clients_known") or len(clients),
++            "management_frames": heartbeat.get("mgmt") or 0,
++            "deauth_frames": heartbeat.get("frames") or 0,
++            "dropped_frames": heartbeat.get("dropped") or 0,
++        },
++        "aps": aps[:300],
++        "clients": clients[:1000],
++        "generated_at": int(stamp),
++    }
++
++
++def target_intel_snapshot():
++    """Read Ulfbehrt's published report without duplicating its aggregation logic."""
++    report = _read_json(TARGET_INTEL_PATH)
++    if not isinstance(report, dict) or report.get("schema_version") != 1:
++        return {"available": False, "targets": [], "generated_at": None}
++    targets = report.get("targets")
++    if not isinstance(targets, list):
++        return {"available": False, "targets": [], "generated_at": None}
++    return {
++        "available": True,
++        "generated_at": report.get("generated_at"),
++        "target_count": report.get("target_count", len(targets)),
++        "engagement_records": report.get("engagement_records", 0),
++        "invalid_records": report.get("invalid_records", 0),
++        "targets": targets,
++    }
+diff --git a/ulfberht_engine.py b/ulfberht_engine.py
+index a2b75b1..5d01215 100755
+--- a/ulfberht_engine.py
++++ b/ulfberht_engine.py
+@@ -421,7 +421,7 @@ def list_action_catalog():
+         "tools": sorted(_ALLOWED_TOOLS),
+         "active_tools": sorted(t for t, m in _ALLOWED_TOOLS.items() if m["active"]),
+         "placeholders": ["{scope}", "{host}", "{hosts}", "{ports}", "{web_urls}",
+-                          "{iface}", "{bssid}", "{channel}"],
++                          "{iface}", "{bssid}", "{channel}", "{client}", "{broadcast}"],
+         "wireless_tools": sorted(_WIRELESS_TOOLS),
+         "phases": [{"id": p, **PHASE_META[p]} for p in PHASES],
+     }
+@@ -457,22 +457,29 @@ def _valid_iface(v):
+ 
+ 
+ def start_run(playbook_id, scope, enable_active=False, targets=None,
+-              iface=None, bssid=None, channel=None):
++              iface=None, bssid=None, channel=None, client=None, broadcast=False):
+     """Kick off an engagement run in a background thread. Returns (run_id, err).
+ 
+     IP engagements take a single IP/CIDR/host (``scope``) or a list (``targets``).
+     A playbook flagged ``wireless`` instead takes a monitor-mode ``iface`` and an
+-    optional target ``bssid`` / ``channel`` — no IP scope, no nmap discovery."""
++    optional target ``bssid`` / ``channel`` and optional client scope — no IP scope,
++    no nmap discovery. Client/broadcast are context values; playbook steps must use
++    ``{client}`` or ``{broadcast}`` explicitly to consume them."""
+     if not is_enabled():
+         return None, "Ulfberht engine is available only on the Ragnar OS Ulfberht image."
+     spec = _resolve_playbook(playbook_id)
+     if not spec:
+         return None, "Unknown or invalid playbook."
+ 
++    if client is not None and not isinstance(client, str):
++        return None, "Client must be a MAC address string."
+     wireless = bool(spec.get("wireless"))
+     iface = (iface or "").strip()
+     bssid = (bssid or "").strip()
+     channel = (channel or "").strip()
++    client = (client or "").strip()
++    if not isinstance(broadcast, bool):
++        return None, "Broadcast scope must be a boolean."
+     if wireless:
+         # Wi-Fi engagement: validate the (optional) interface / BSSID / channel;
+         # there is no IP scope to validate.
+@@ -482,10 +489,26 @@ def start_run(playbook_id, scope, enable_active=False, targets=None,
+             return None, "Invalid BSSID (expected AA:BB:CC:DD:EE:FF)."
+         if channel and not _CHANNEL_RE.match(channel):
+             return None, "Invalid channel (1–196)."
++        if (client or broadcast) and not bssid:
++            return None, "A BSSID is required when a client or broadcast scope is selected."
++        if client and not _BSSID_RE.match(client):
++            return None, "Invalid client MAC (expected AA:BB:CC:DD:EE:FF)."
++        if client and (int(client[:2], 16) & 1):
++            return None, "Client MAC must be a unicast address; choose Broadcast client scope for all clients."
++        if client and client.lower() == bssid.lower():
++            return None, "The client MAC must differ from the target BSSID."
++        if client and client.lower() == "ff:ff:ff:ff:ff:ff":
++            return None, "Use Broadcast client scope instead of a broadcast MAC."
++        if client and broadcast:
++            return None, "Choose one client MAC or Broadcast client scope, not both."
+         tlist = []
+         scope_display = ("wireless · " + (iface or "no interface")
+-                         + (f" · {bssid}" if bssid else ""))
++                         + (f" · {bssid}" if bssid else "")
++                         + (f" · client {client}" if client else "")
++                         + (" · all clients (broadcast)" if broadcast else ""))
+     else:
++        if client or broadcast:
++            return None, "Client and broadcast scope are only valid for wireless playbooks."
+         # Build the validated target list — an explicit list wins over the scope.
+         if isinstance(targets, list):
+             tlist = [t.strip() for t in targets if isinstance(t, str) and _valid_target(t)]
+@@ -507,6 +530,7 @@ def start_run(playbook_id, scope, enable_active=False, targets=None,
+         "targets": tlist,
+         "wireless": wireless,
+         "iface": iface, "bssid": bssid, "channel": channel,
++        "client": client, "broadcast": broadcast,
+         "enable_active": bool(enable_active),
+         "status": "running",
+         "phase": None,
+@@ -526,10 +550,10 @@ def start_run(playbook_id, scope, enable_active=False, targets=None,
+     return run_id, None
+ 
+ 
+-_RUN_SUMMARY_KEYS = ("id", "playbook_name", "scope", "status", "phase",
++_RUN_SUMMARY_KEYS = ("id", "playbook_name", "scope", "client", "broadcast", "status", "phase",
+                      "started", "finished")
+ _PERSIST_KEYS = ("id", "playbook", "playbook_name", "scope", "targets",
+-                 "wireless", "iface", "bssid", "channel",
++                 "wireless", "iface", "bssid", "channel", "client", "broadcast",
+                  "enable_active", "status", "phase", "phases_done", "started",
+                  "finished", "hosts", "findings", "log", "report_md", "report_html")
+ 
+@@ -834,11 +858,13 @@ def _expand_args(run, args, target=None):
+                 out.append(target)
+             else:
+                 out += _web_targets(run)
+-        elif a in ("{iface}", "{bssid}", "{channel}"):
++        elif a in ("{iface}", "{bssid}", "{channel}", "{client}"):
+             v = (run.get(a[1:-1]) or "").strip()
+             if not v:
+                 return None   # wireless placeholder with no value → skip this step
+             out.append(v)
++        elif a == "{broadcast}":
++            out.append("true" if run.get("broadcast") else "false")
+         else:
+             out.append(a)
+     return [x for x in out if x != ""]
+@@ -870,9 +896,9 @@ def _act_command(run, params):
+     for tgt in targets[:25]:
+         argv = _expand_args(run, args, tgt)
+         if not argv:
+-            if any(a in ("{iface}", "{bssid}", "{channel}") for a in args):
++            if any(a in ("{iface}", "{bssid}", "{channel}", "{client}") for a in args):
+                 _log(run, f"command: {tool} skipped — set the monitor interface / "
+-                          f"BSSID / channel for this wireless step.")
++                          f"BSSID / channel / client for this wireless step.")
+             continue
+         # Final safety sweep — no metacharacters survived substitution.
+         if any(_ARG_BAD.search(a) for a in argv):
+@@ -1036,6 +1062,8 @@ pre{background:#0f172a;color:#e2e8f0;padding:10px;border-radius:6px;overflow:aut
+         A(f"<p class=muted>Interface <code>{e(run.get('iface') or 'n/a')}</code>"
+           + (f" &middot; BSSID <code>{e(run['bssid'])}</code>" if run.get('bssid') else "")
+           + (f" &middot; channel <code>{e(run['channel'])}</code>" if run.get('channel') else "")
++          + (f" &middot; client <code>{e(run['client'])}</code>" if run.get('client') else "")
++          + (" &middot; all clients (broadcast)" if run.get('broadcast') else "")
+           + ". Captured networks and tool output are in the run log.</p>")
+     else:
+         A("<h2>Hosts &amp; services</h2>")
+diff --git a/web/index_modern.html b/web/index_modern.html
+index 3789222..7847b82 100644
+--- a/web/index_modern.html
++++ b/web/index_modern.html
+@@ -4512,6 +4512,170 @@
+                     <button id="mesh-nav-transfer" onclick="showMeshView('transfer')" class="px-3 py-1.5 rounded-lg text-sm bg-slate-700 text-gray-300 hover:text-white transition-colors">File Transfer<span id="mesh-inbox-badge" class="hidden ml-1.5 text-xs bg-amber-500 text-slate-900 font-bold px-1.5 rounded-full">0</span></button>
+                     <button id="mesh-nav-share" onclick="showMeshView('share')" class="px-3 py-1.5 rounded-lg text-sm bg-slate-700 text-gray-300 hover:text-white transition-colors">Mesh Share</button>
+                     <button id="mesh-nav-cyd" onclick="showMeshView('cyd')" class="px-3 py-1.5 rounded-lg text-sm bg-slate-700 text-gray-300 hover:text-white transition-colors">CYD Nodes</button>
++                    <button id="mesh-nav-heimdallr" onclick="showMeshView('heimdallr')" class="ulfberht-nav-btn hidden px-3 py-1.5 rounded-lg text-sm bg-slate-700 text-gray-300 hover:text-white transition-colors">Heimdallr</button>
++                </div>
++            </div>
++
++            <div id="mesh-view-heimdallr" class="hidden">
++                <div class="glass rounded-xl p-6 mb-6">
++                    <div class="flex items-center justify-between gap-3 flex-wrap">
++                        <div>
++                            <h3 class="text-xl font-bold">Heimdallr</h3>
++                            <p class="text-sm text-gray-400 mt-1">Sensor status and passive wireless inventory for this Ulfberht unit.</p>
++                        </div>
++                        <div class="flex items-center gap-2">
++                            <button onclick="showTab('engagements')" class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-lg">Engagements</button>
++                            <button onclick="loadRedHeimdallr(true)" class="bg-Ragnar-600 hover:bg-Ragnar-700 text-white px-4 py-2 rounded-lg">Refresh</button>
++                        </div>
++                    </div>
++                    <div id="red-heimdallr-status" class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-5">
++                        <div class="col-span-full text-sm text-gray-400">Loading Heimdallr status…</div>
++                    </div>
++                </div>
++                <div class="flex flex-wrap items-center gap-2 mb-4" role="tablist" aria-label="Heimdallr sections">
++                    <button id="red-heimdallr-tab-recon" role="tab" aria-selected="true" onclick="redHeimdallrActionsShowSection('recon')" class="px-3 py-2 rounded-lg bg-sky-600 text-white font-semibold transition-colors">Recon</button>
++                    <button id="red-heimdallr-tab-intel" role="tab" aria-selected="false" onclick="redHeimdallrActionsShowSection('intel')" class="px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors">Target Intel</button>
++                    <button id="red-heimdallr-tab-actions" role="tab" aria-selected="false" onclick="redHeimdallrActionsShowSection('actions')" class="px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors">Actions</button>
++                    <button id="red-heimdallr-tab-settings" role="tab" aria-selected="false" onclick="redHeimdallrActionsShowSection('settings')" class="px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors">Settings</button>
++                </div>
++                <div id="red-heimdallr-section-actions" class="hidden">
++                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
++                        <div><h3 class="text-lg font-semibold">Actions</h3><p class="text-xs text-gray-400 mt-1">Review the selected scope or build an editable sequence from the live Arsenal and Engagement catalogs.</p></div>
++                        <button id="red-heimdallr-actions-refresh" type="button" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg text-xs">Refresh catalogs</button>
++                    </div>
++                    <div class="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Actions views">
++                        <button id="red-heimdallr-actions-tab-quick" type="button" aria-selected="true" class="px-3 py-2 rounded-lg text-sm bg-blue-700 text-white font-semibold">Scope review</button>
++                        <button id="red-heimdallr-actions-tab-sequence" type="button" aria-selected="false" class="px-3 py-2 rounded-lg text-sm bg-slate-800 text-gray-300 hover:bg-slate-700">Sequence Builder</button>
++                    </div>
++                    <div id="red-heimdallr-actions-quick" class="glass rounded-xl p-5">
++                        <h4 class="font-semibold">Confirm target scope</h4>
++                        <p class="text-xs text-gray-400 mt-1 mb-4">The selected radio remains the run target. Broadcast applies to all clients on that radio. Sibling radios are shown as context only until multi-radio execution is implemented.</p>
++                        <div id="red-heimdallr-actions-scope" class="rounded-lg border border-slate-700 bg-slate-900/50 p-4">Choose a radio in Recon.</div>
++                        <div class="rounded-lg border border-amber-700/50 bg-amber-950/15 p-4 mt-4">
++                            <h5 class="font-semibold">Directed reconnect check</h5>
++                            <p class="text-xs text-gray-400 mt-1">Runs the selected BSSID/client through Heimdallr focus, a finite deauth burst, reconnect observation, and a saved result.</p>
++                            <div class="grid sm:grid-cols-3 gap-3 mt-3">
++                                <label class="text-xs text-gray-400">Wireless interface<select id="red-heimdallr-action-interface" class="block w-full bg-slate-900 border border-slate-700 rounded px-2 py-2 mt-1"><option value="">Loading interfaces…</option></select></label>
++                                <label class="text-xs text-gray-400">Deauth count<input id="red-heimdallr-action-count" type="number" min="1" max="128" value="10" class="block w-full bg-slate-900 border border-slate-700 rounded px-2 py-2 mt-1"></label>
++                                <label class="text-xs text-gray-400">Reconnect dwell (seconds)<input id="red-heimdallr-action-dwell" type="number" min="5" max="180" value="30" class="block w-full bg-slate-900 border border-slate-700 rounded px-2 py-2 mt-1"></label>
++                            </div>
++                            <label class="flex items-center gap-2 text-xs mt-3"><input id="red-heimdallr-action-sweep" type="checkbox" class="accent-blue-500"><span>Briefly sweep other channels after the initial burst</span></label>
++                            <div class="flex flex-wrap items-center gap-3 mt-3"><button id="red-heimdallr-action-run" type="button" disabled class="bg-amber-700 hover:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-semibold">Review and run directed check</button><span id="red-heimdallr-action-run-status" class="text-xs text-gray-400" aria-live="polite"></span></div>
++                            <pre id="red-heimdallr-action-run-result" class="hidden whitespace-pre-wrap rounded bg-slate-950 p-3 mt-3 text-xs text-gray-300"></pre>
++                        </div>
++                        <div class="flex flex-wrap gap-2 mt-4">
++                            <button id="red-heimdallr-actions-continue" type="button" onclick="redHeimdallrContinue()" disabled class="bg-Ragnar-600 hover:bg-Ragnar-700 disabled:opacity-40 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-semibold">Continue to Engagements →</button>
++                            <button type="button" onclick="redHeimdallrActionsShowSection('recon')" class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-lg text-sm">Change selection</button>
++                        </div>
++                    </div>
++                    <div id="red-heimdallr-actions-sequence" class="hidden">
++                        <div class="rounded-lg border border-blue-900 bg-blue-950/30 p-3 text-xs text-blue-100 mb-4"><b>Target scope</b><div id="red-heimdallr-actions-scope-sequence" class="mt-2"></div><p class="border-t border-blue-900 mt-3 pt-2">Client/broadcast values are run context. A wireless step must explicitly use <code>{client}</code> or <code>{broadcast}</code> to consume that scope. Keep IP-scope and wireless steps in separate Playbooks.</p></div>
++                        <div class="grid xl:grid-cols-2 gap-4">
++                            <div class="glass rounded-xl p-4">
++                                <div class="flex items-center justify-between gap-2"><h4 class="font-semibold">Arsenal tools</h4><span id="red-heimdallr-actions-tool-count" class="text-xs text-gray-400">Loading detected tools…</span></div>
++                                <input id="red-heimdallr-actions-filter" type="search" placeholder="Filter detected tools" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm my-3">
++                                <div id="red-heimdallr-actions-tools" class="grid sm:grid-cols-2 gap-2 max-h-80 overflow-y-auto pr-1"><div class="text-sm text-gray-400">Loading Arsenal inventory…</div></div>
++                                <div class="flex flex-wrap gap-2 mt-3"><button id="red-heimdallr-actions-build-tools" type="button" class="bg-blue-700 hover:bg-blue-600 text-white px-3 py-2 rounded-lg text-xs font-semibold">Build preview from selected tools</button></div>
++                                <div class="border-t border-slate-700 mt-4 pt-3">
++                                    <h4 class="font-semibold text-sm">Engagement action types</h4><p class="text-xs text-gray-500 mt-1 mb-2">These are the current playbook step types returned by the Engagement engine.</p>
++                                    <div id="red-heimdallr-actions-catalog" class="grid sm:grid-cols-2 gap-2"></div>
++                                    <button id="red-heimdallr-actions-add" type="button" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg text-xs mt-3">Add selected action steps →</button>
++                                </div>
++                                <div class="border-t border-slate-700 mt-4 pt-3">
++                                    <h4 class="font-semibold text-sm">Existing Engagement playbooks</h4><p id="red-heimdallr-actions-playbook-list" class="text-xs text-gray-500 mt-1">Loading playbooks…</p>
++                                    <div class="flex gap-2 mt-2"><select id="red-heimdallr-actions-playbook" class="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs"><option>Loading playbooks…</option></select><button id="red-heimdallr-actions-load-playbook" type="button" class="bg-slate-700 hover:bg-slate-600 text-white px-3 rounded-lg text-xs">Load copy</button></div>
++                                </div>
++                            </div>
++                            <div class="glass rounded-xl p-4">
++                                <div class="flex items-center justify-between gap-2"><h4 class="font-semibold">Sequence editor</h4><span id="red-heimdallr-actions-step-count" class="text-xs text-gray-400">0 steps</span></div>
++                                <label for="red-heimdallr-actions-name" class="block text-[10px] uppercase text-gray-500 mt-3">Playbook name</label>
++                                <input id="red-heimdallr-actions-name" value="Heimdallr scoped sequence" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm mt-1 mb-2">
++                                <div id="red-heimdallr-actions-steps" class="max-h-[48vh] overflow-y-auto pr-1"><div class="text-sm text-gray-400 p-3">Add Arsenal tools, Engagement action types, or load a playbook copy.</div></div>
++                                <label for="red-heimdallr-actions-ai-instruction" class="block text-[10px] uppercase text-gray-500 mt-3">Optional AI draft instruction</label>
++                                <textarea id="red-heimdallr-actions-ai-instruction" rows="2" placeholder="Describe the sequence you want drafted; AI output remains editable." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs mt-1"></textarea>
++                                <div class="flex flex-wrap gap-2 mt-3"><button id="red-heimdallr-actions-ai" type="button" class="bg-purple-700 hover:bg-purple-600 text-white px-3 py-2 rounded-lg text-xs">Draft with AI</button><button id="red-heimdallr-actions-save" type="button" class="bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-2 rounded-lg text-xs">Save as Playbook</button><button id="red-heimdallr-actions-review" type="button" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg text-xs">Review scope</button></div>
++                                <div id="red-heimdallr-actions-ai-prompt-wrap" class="hidden mt-3"><label for="red-heimdallr-actions-ai-prompt" class="block text-xs text-gray-400">Copy this prompt into your configured external AI:</label><textarea id="red-heimdallr-actions-ai-prompt" readonly rows="7" class="w-full bg-slate-950 border border-slate-700 rounded p-2 font-mono text-xs mt-1"></textarea></div>
++                                <div id="red-heimdallr-actions-message" class="text-xs text-gray-400 mt-3" aria-live="polite"></div>
++                                <p class="text-[10px] text-gray-500 mt-3">Saving adds the Playbook to Engagements; it does not start a run. Review each step's scope and parameters there before running.</p>
++                            </div>
++                        </div>
++                    </div>
++                </div>
++                <div id="red-heimdallr-section-settings" class="hidden">
++                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
++                        <div><h3 class="text-lg font-semibold">Settings</h3><p class="text-xs text-gray-400 mt-1">Check Heimdallr, sensor firmware, and Ragnar update status for this Ulfberht installation and review update readiness.</p></div>
++                        <div class="flex flex-wrap items-center gap-3"><label class="flex items-center gap-2 text-xs text-gray-300"><input id="red-heimdallr-settings-auto" type="checkbox" class="accent-blue-500">Check for updates automatically</label></div>
++                    </div>
++                    <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4 text-sm text-gray-300">Release checks do not install anything. Heimdallr software updates install the Bridge and matching Heimdallr patch together after readiness checks and confirmation. Sensor firmware and Ragnar updates remain separate actions.</div>
++                    <div class="grid lg:grid-cols-3 gap-4">
++                        <article class="glass rounded-xl p-5 flex flex-col"><div class="flex justify-between gap-2"><h4 class="font-semibold">Heimdallr software</h4><span id="red-heimdallr-settings-software-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">Bridge and Heimdallr patch</p><div id="red-heimdallr-settings-software-version" class="text-sm mt-1">—</div><button id="red-heimdallr-settings-software-check" type="button" class="w-full bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-4">Check for Updates</button><p id="red-heimdallr-settings-software-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p><button id="red-heimdallr-settings-software-install" type="button" class="hidden bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-3">Review Heimdallr update…</button><pre id="red-heimdallr-settings-software-progress" class="hidden whitespace-pre-wrap rounded bg-slate-950 p-3 mt-3 text-xs text-gray-300" aria-live="polite"></pre></article>
++                        <article class="glass rounded-xl p-5 flex flex-col"><div class="flex justify-between gap-2"><h4 class="font-semibold">Sensor firmware</h4><span id="red-heimdallr-settings-firmware-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">XIAO sensor</p><div id="red-heimdallr-settings-firmware-version" class="text-sm mt-1">—</div><button id="red-heimdallr-settings-firmware-check" type="button" class="w-full bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-4">Check for Updates</button><p id="red-heimdallr-settings-firmware-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p><button id="red-heimdallr-settings-firmware-install" type="button" class="hidden bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-3">Review firmware update…</button><pre id="red-heimdallr-settings-firmware-progress" class="hidden whitespace-pre-wrap rounded bg-slate-950 p-3 mt-3 text-xs text-gray-300" aria-live="polite"></pre></article>
++                        <article class="glass rounded-xl p-5 flex flex-col"><div class="flex justify-between gap-2"><h4 class="font-semibold">Ragnar</h4><span id="red-heimdallr-settings-ragnar-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">Ulfbehrt host</p><div id="red-heimdallr-settings-ragnar-version" class="text-sm mt-1">—</div><button id="red-heimdallr-settings-ragnar-check" type="button" class="w-full bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-4">Check for Updates</button><p id="red-heimdallr-settings-ragnar-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p><button id="red-heimdallr-settings-ragnar-install" type="button" class="hidden bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-3">Review Ragnar update…</button><pre id="red-heimdallr-settings-ragnar-progress" class="hidden whitespace-pre-wrap rounded bg-slate-950 p-3 mt-3 text-xs text-gray-300" aria-live="polite"></pre></article>
++                    </div>
++                    <p id="red-heimdallr-settings-updated" class="text-xs text-gray-500 mt-4" aria-live="polite"></p>
++                </div>
++                <div id="red-heimdallr-section-recon">
++                    <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4">
++                        <div class="flex flex-wrap items-center justify-between gap-3">
++                            <div><h3 class="font-semibold">Moved to a new location?</h3><p class="text-xs text-gray-400 mt-1">Clear learned radio, client, PMF and timeline data, then ask the sensor for a fresh access-point table. Saved engagement reports, trust choices and device names stay.</p></div>
++                            <button id="red-heimdallr-start-fresh" type="button" class="bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm">Start Fresh</button>
++                        </div>
++                        <p id="red-heimdallr-start-fresh-status" class="text-xs text-gray-400 mt-2" aria-live="polite"></p>
++                    </div>
++                <div class="grid lg:grid-cols-2 gap-4 mb-4">
++                    <div class="glass rounded-xl p-5 min-w-0" style="height:min(54vh,36rem);min-height:16rem;display:flex;flex-direction:column;overflow:hidden;">
++                        <div class="flex items-start justify-between gap-3 mb-3" style="flex:none;">
++                            <div><h3 class="text-lg font-semibold">Access points</h3><p class="text-xs text-gray-500 mt-1">Grouped by SSID for display; choose one exact radio.</p></div>
++                            <span id="red-heimdallr-ap-count" class="text-xs text-gray-400"></span>
++                        </div>
++                        <div id="red-heimdallr-aps" class="space-y-2 text-sm" style="flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding-right:.25rem;"><div class="text-gray-500">Loading…</div></div>
++                    </div>
++                    <div class="glass rounded-xl p-5 min-w-0" style="height:min(54vh,36rem);min-height:16rem;display:flex;flex-direction:column;overflow:hidden;">
++                        <div class="flex items-start justify-between gap-3 mb-3" style="flex:none;">
++                            <div><h3 class="text-lg font-semibold">Clients</h3><p id="red-heimdallr-client-subtitle" class="text-xs text-gray-500 mt-1">Choose an access point radio.</p></div>
++                            <span id="red-heimdallr-client-count" class="text-xs text-gray-400"></span>
++                        </div>
++                        <div id="red-heimdallr-client-context" class="text-xs text-gray-400 rounded-lg bg-slate-900/60 border border-slate-700 px-3 py-2 mb-2" style="flex:none;">Select a radio to review its client observations.</div>
++                        <div class="border-t border-slate-700 mt-1 pt-2 pb-2 space-y-2" style="flex:none;">
++                            <label class="flex items-start gap-2 text-xs cursor-pointer">
++                                <input id="red-heimdallr-siblings" type="checkbox" class="mt-0.5 accent-blue-500" onchange="redHeimdallrScopeChanged()">
++                                <span><b>Include other observed radios with this SSID</b><span class="block text-gray-500 mt-0.5">Includes client history from radios with the same known SSID. Engagements targets the selected radio only.</span></span>
++                            </label>
++                            <label class="flex items-start gap-2 text-xs cursor-pointer rounded-lg border border-amber-700/60 bg-amber-950/20 p-2">
++                                <input id="red-heimdallr-broadcast" type="checkbox" class="mt-0.5 accent-amber-500" onchange="redHeimdallrBroadcastChanged()">
++                                <span><b class="text-amber-300">Broadcast client</b><span class="block text-gray-400 mt-0.5">Explicit all-client scope on the selected radio. Off by default.</span></span>
++                            </label>
++                        </div>
++                        <div id="red-heimdallr-clients" class="space-y-1 text-sm flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1" style="scrollbar-gutter:stable;"><div class="text-gray-500">Loading…</div></div>
++                        <p class="text-xs text-gray-500 mt-2" style="flex:none;">Client records are last-observed history; they do not confirm current association.</p>
++                    </div>
++                </div>
++                <div class="sticky bottom-3 z-10 rounded-xl border border-slate-700 bg-slate-950/95 backdrop-blur p-4 shadow-xl">
++                    <div class="flex flex-wrap items-center justify-between gap-4">
++                        <div class="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-2 min-w-0">
++                            <div><div class="text-[10px] uppercase tracking-wide text-gray-500">Network</div><div id="red-heimdallr-sum-ssid" class="text-xs font-semibold mt-0.5">Choose an AP</div></div>
++                            <div><div class="text-[10px] uppercase tracking-wide text-gray-500">Radio scope</div><div id="red-heimdallr-sum-radio" class="text-xs font-semibold mt-0.5">Choose a radio</div></div>
++                            <div><div class="text-[10px] uppercase tracking-wide text-gray-500">Client</div><div id="red-heimdallr-sum-client" class="text-xs font-semibold mt-0.5">Choose a client</div></div>
++                        </div>
++                        <button id="red-heimdallr-continue" type="button" onclick="redHeimdallrActionsShowSection('intel')" disabled class="bg-Ragnar-600 hover:bg-Ragnar-700 disabled:opacity-40 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-semibold">Review clients in Target Intel →</button>
++                    </div>
++                    <div id="red-heimdallr-handoff-msg" class="text-xs text-gray-400 mt-2" aria-live="polite"></div>
++                </div>
++                </div>
++                <div id="red-heimdallr-section-intel" class="hidden">
++                    <div id="red-heimdallr-target-clients-slot" class="mb-4">
++                        <div class="rounded-xl border border-slate-700 bg-slate-900/50 p-4 mb-3"><b>Selected radio</b><div id="red-heimdallr-target-scope" class="text-sm text-gray-400 mt-1">Choose a radio in Recon first.</div><div class="text-xs text-gray-500 mt-1">Client records are last-observed history; they do not confirm current association.</div></div>
++                        <div class="flex justify-end"><button id="red-heimdallr-intel-continue-actions" type="button" onclick="redHeimdallrOpenActions()" disabled class="bg-Ragnar-600 hover:bg-Ragnar-700 disabled:opacity-40 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-semibold">Continue to Actions →</button></div>
++                    </div>
++                    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
++                        <div><h3 class="text-lg font-semibold">Engagement history</h3><p class="text-xs text-gray-400 mt-1">Saved outcomes by exact radio. Outcomes describe past runs and do not predict future results.</p></div>
++                        <div class="flex items-center gap-2"><span id="red-heimdallr-intel-updated" class="text-xs text-gray-400">No published report loaded</span><button onclick="redHeimdallrLoadIntel(true)" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg text-xs">Reload published intel</button></div>
++                    </div>
++                    <input id="red-heimdallr-intel-search" type="search" oninput="redHeimdallrRenderIntelList()" placeholder="Filter by SSID, BSSID, or client MAC" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm mb-3">
++                    <div class="grid lg:grid-cols-3 gap-4">
++                        <div id="red-heimdallr-intel-list" class="glass rounded-xl p-3 space-y-2 h-[55vh] overflow-y-scroll" style="height:55vh;overflow-y:scroll;overflow-x:hidden;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#64748b #0f172a;" aria-label="Observed targets"><div class="text-sm text-gray-400">Open Target Intel to load the published report.</div></div>
++                        <div id="red-heimdallr-intel-detail" class="glass rounded-xl p-5 lg:col-span-2 min-h-64"><div class="text-sm text-gray-400">Choose a radio to review its observed history.</div></div>
++                    </div>
+                 </div>
+             </div>
+ 
+@@ -6180,6 +6344,11 @@
+                                 <input id="ulf-bssid" placeholder="BSSID (optional) AA:BB:CC:DD:EE:FF" class="bg-slate-800 rounded px-2 py-2 text-xs">
+                                 <input id="ulf-channel" placeholder="Channel (optional)" class="bg-slate-800 rounded px-2 py-2 text-xs">
+                             </div>
++                            <div class="grid sm:grid-cols-2 gap-2 mt-2 items-center">
++                                <input id="ulf-client" placeholder="Client MAC (optional)" class="bg-slate-800 rounded px-2 py-2 text-xs">
++                                <label class="flex items-center gap-2 text-xs text-gray-300"><input type="checkbox" id="ulf-broadcast" onchange="ulfWirelessClientScope()" class="accent-amber-500"> Broadcast client scope</label>
++                            </div>
++                            <div id="ulf-wireless-target-context" class="hidden text-xs text-blue-200 bg-blue-950/30 border border-blue-900 rounded p-2 mt-2"></div>
+                             <div class="text-xs text-gray-500 mt-1">Needs an adapter in monitor mode (<code>airmon-ng start wlan1</code> → <code>wlan1mon</code>).</div>
+                         </div>
+                     </div>
+@@ -10293,6 +10462,8 @@
+ 
+ 
+ 
++    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261217-heimdallr-tabs-v4"></script>
++                    <script src="/web/scripts/heimdallr_actions.js?v=20261217-heimdallr-tabs-v4"></script>
+ <script>
+ // UPS Lite telemetry, written by ups_api.py to /battery.json. The card stays
+ // hidden unless that service is running, so boards without a UPS show nothing.
+diff --git a/web/scripts/heimdallr_actions.js b/web/scripts/heimdallr_actions.js
+new file mode 100644
+index 0000000..4c8867a
+--- /dev/null
++++ b/web/scripts/heimdallr_actions.js
+@@ -0,0 +1,1158 @@
++// ES2019-compatible build from the sibling .src.js file (esbuild target: chrome70).
++(() => {
++  let loaded = false;
++  let edition = {};
++  let playbookData = {};
++  let selectedTools = /* @__PURE__ */ new Set();
++  let selectedActions = /* @__PURE__ */ new Set();
++  let steps = [];
++  let chosenPlaybook = "";
++  let actionInterfacesLoaded = false;
++  let ragnarPollRequest = null;
++  let softwarePollRequest = null;
++  let settingsLoad = null;
++  let releaseCheckRunning = false;
++  let softwareReviewBusy = false;
++  let ragnarReviewBusy = false;
++  function syncReviewButtons() {
++    for (const [kind, busy] of [["software", softwareReviewBusy], ["ragnar", ragnarReviewBusy]]) {
++      const button = $("red-heimdallr-settings-" + kind + "-install");
++      const progress = $("red-heimdallr-settings-" + kind + "-progress");
++      if (button) button.disabled = Boolean(settingsLoad || releaseCheckRunning || busy || (progress == null ? void 0 : progress.dataset.running));
++    }
++  }
++  const $ = (id) => document.getElementById(id);
++  const uiLabel = (value) => String(value != null ? value : "").replace(/\bRed\b/g, "Ulfbehrt").replace(/\bUlfbehrt patch\b/gi, "Heimdallr patch");
++  const esc = (value) => String(value != null ? value : "").replace(/[&<>"']/g, (c) => ({
++    "&": "&amp;",
++    "<": "&lt;",
++    ">": "&gt;",
++    '"': "&quot;",
++    "'": "&#39;"
++  })[c]);
++  const ageText = (seconds) => {
++    if (!Number.isFinite(seconds)) return "unknown";
++    if (seconds < 60) return `${Math.floor(seconds)}s ago`;
++    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
++    if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
++    return `${Math.floor(seconds / 86400)}d ago`;
++  };
++  function currentSelection() {
++    try {
++      const ap = _redHeimdallrSelection.aps.find((row) => row.bssid === _redHeimdallrSelection.bssid);
++      return {
++        ap: ap || null,
++        client: _redHeimdallrSelection.client || "",
++        broadcast: !!_redHeimdallrSelection.broadcast,
++        siblings: !!_redHeimdallrSelection.siblings,
++        related: typeof _redHeimdallrScopedAps === "function" ? _redHeimdallrScopedAps() : []
++      };
++    } catch (_) {
++      const pending = window._redHeimdallrPendingSelection || {};
++      return {
++        ap: pending.bssid ? pending : null,
++        client: pending.client || "",
++        broadcast: !!pending.broadcast,
++        siblings: false,
++        related: pending.related_radios || []
++      };
++    }
++  }
++  function setMessage(text, tone) {
++    const node = $("red-heimdallr-actions-message");
++    if (!node) return;
++    node.textContent = text || "";
++    node.className = `text-xs mt-3 ${tone === "error" ? "text-red-300" : tone === "ok" ? "text-emerald-300" : "text-gray-400"}`;
++  }
++  function setRunStatus(text, tone = "") {
++    const node = $("red-heimdallr-action-run-status");
++    if (!node) return;
++    node.textContent = text || "";
++    node.className = `text-xs ${tone === "error" ? "text-red-300" : tone === "ok" ? "text-emerald-300" : "text-gray-400"}`;
++  }
++  async function startFresh() {
++    var _a;
++    const button = $("red-heimdallr-start-fresh");
++    const status = $("red-heimdallr-start-fresh-status");
++    if (!button || !status || button.disabled) return;
++    const accepted = window.confirm("Start Fresh will clear learned access-point and client observations, PMF readiness, the timeline, and learned trust, then request a fresh sensor access-point table. Saved engagement reports, your trust choices, and device names will stay. Continue?");
++    if (!accepted) return;
++    button.disabled = true;
++    status.textContent = "Sending the Start Fresh request to Heimdallr\u2026";
++    try {
++      const response = await fetch("/api/ulfberht/heimdallr/fresh-start", {
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({ confirmed: true })
++      });
++      const started = await response.json();
++      if (!response.ok || !started.ok || !Number.isFinite(Number(started.request_at))) {
++        throw new Error(started.error || "Start Fresh request did not start.");
++      }
++      const requestedAt = Number(started.request_at);
++      status.textContent = "Request accepted. Waiting for the Bridge to clear old observations and ask the sensor for its current access-point table\u2026";
++      const deadline = Date.now() + 6e4;
++      while (Date.now() < deadline) {
++        await new Promise((resolve) => setTimeout(resolve, 2e3));
++        const check = await fetch("/api/ulfberht/heimdallr/fresh-status", { cache: "no-store" });
++        const result = await check.json();
++        const appliedAt = Number((_a = result.last_fresh) == null ? void 0 : _a.at);
++        if (check.ok && result.ok && Number.isFinite(appliedAt) && appliedAt >= requestedAt) {
++          if (typeof loadRedHeimdallr === "function") loadRedHeimdallr(true);
++          status.textContent = result.sensor_connected ? "Fresh start completed. The sensor table was requested; Recon is refreshing with new observations." : "Fresh start completed. The sensor is offline, so Recon will repopulate when it reconnects.";
++          return;
++        }
++      }
++      status.textContent = "The request was accepted, but the Bridge has not acknowledged it yet. Check that Heimdallr is running; Recon will refresh when new observations arrive.";
++    } catch (error) {
++      status.textContent = error.message || "Could not start fresh.";
++    } finally {
++      button.disabled = false;
++    }
++  }
++  function updateRunButton() {
++    var _a, _b;
++    const button = $("red-heimdallr-action-run");
++    const s = currentSelection();
++    if (!button) return;
++    const count = Number((_a = $("red-heimdallr-action-count")) == null ? void 0 : _a.value);
++    const dwell = Number((_b = $("red-heimdallr-action-dwell")) == null ? void 0 : _b.value);
++    button.disabled = !actionInterfacesLoaded || !s.ap || !s.client && !s.broadcast || !Number.isInteger(count) || count < 1 || count > 128 || !Number.isFinite(dwell) || dwell < 5 || dwell > 180;
++  }
++  async function loadActionInterfaces() {
++    const select = $("red-heimdallr-action-interface");
++    if (!select) return;
++    select.innerHTML = '<option value="">Loading interfaces\u2026</option>';
++    setRunStatus("Checking available wireless interfaces\u2026");
++    try {
++      const response = await fetch("/api/ulfberht/heimdallr/action-interfaces", { cache: "no-store" });
++      const data = await response.json();
++      if (!response.ok || !data.ok) throw new Error(data.error || "Could not list wireless interfaces.");
++      const rows = Array.isArray(data.interfaces) ? data.interfaces : [];
++      if (!rows.length) throw new Error("No managed or monitor wireless interfaces were found.");
++      select.innerHTML = rows.map((row) => `<option value="${esc(row.name)}">${esc(row.name)} \xB7 ${esc(row.type)}${row.channel ? ` \xB7 ch ${esc(String(row.channel))}` : ""}</option>`).join("");
++      actionInterfacesLoaded = true;
++      setRunStatus("Interface list ready. The selected adapter will be restored after an automatic run.", "ok");
++    } catch (error) {
++      actionInterfacesLoaded = false;
++      select.innerHTML = '<option value="">Interface list unavailable</option>';
++      setRunStatus(error.message || "Could not list wireless interfaces.", "error");
++    }
++    updateRunButton();
++  }
++  function actionRequest() {
++    var _a, _b, _c, _d;
++    const s = currentSelection();
++    if (!s.ap) throw new Error("Select a radio in Recon first.");
++    if (!s.broadcast && !s.client) throw new Error("Select a client in Target Intel or explicitly choose broadcast.");
++    const interfaceName = ((_a = $("red-heimdallr-action-interface")) == null ? void 0 : _a.value) || "";
++    const count = Number((_b = $("red-heimdallr-action-count")) == null ? void 0 : _b.value);
++    const dwell = Number((_c = $("red-heimdallr-action-dwell")) == null ? void 0 : _c.value);
++    if (!interfaceName) throw new Error("Select a wireless interface.");
++    if (!Number.isInteger(count) || count < 1 || count > 128) throw new Error("Count must be a finite number from 1 to 128.");
++    if (!Number.isFinite(dwell) || dwell < 5 || dwell > 180) throw new Error("Reconnect dwell must be 5 to 180 seconds.");
++    return {
++      bssid: s.ap.bssid,
++      channel: Number(s.ap.channel),
++      client: s.broadcast ? null : s.client,
++      broadcast: !!s.broadcast,
++      interface: interfaceName,
++      count,
++      dwell_s: dwell,
++      reconnect_scan: !!((_d = $("red-heimdallr-action-sweep")) == null ? void 0 : _d.checked)
++    };
++  }
++  async function runScopedAction() {
++    var _a, _b, _c;
++    const button = $("red-heimdallr-action-run");
++    const resultBox = $("red-heimdallr-action-run-result");
++    try {
++      const request = actionRequest();
++      if (resultBox) {
++        resultBox.classList.add("hidden");
++        resultBox.textContent = "";
++      }
++      setRunStatus("Preparing the exact-scope confirmation\u2026");
++      button.disabled = true;
++      const previewResponse = await fetch("/api/ulfberht/heimdallr/action-preview", {
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify(request)
++      });
++      const preview = await previewResponse.json();
++      if (!previewResponse.ok || !preview.ok) throw new Error(preview.error || "Could not prepare the run confirmation.");
++      const freshness = [
++        `AP last heard: ${ageText(preview.ap_age_seconds)}`,
++        request.broadcast ? "" : `Client last observed: ${preview.client_observation_found ? ageText(preview.client_age_seconds) : "not found in the current passive inventory"}`,
++        preview.freshness_warning ? "Freshness warning: one or more records are older than 5 minutes." : "",
++        "Passive observation age does not confirm current client association."
++      ].filter(Boolean).join("\n");
++      const extra = `
++
++${freshness}
++
++Interface: ${request.interface}
++Count: ${request.count}
++Reconnect dwell: ${request.dwell_s}s`;
++      if (!window.confirm(preview.confirmation + extra + "\n\nStart this scoped engagement?")) {
++        setRunStatus("Cancelled. Nothing was fired.");
++        return;
++      }
++      setRunStatus("Running: focusing the sensor, preparing the interface, firing, then assessing\u2026");
++      const runResponse = await fetch("/api/ulfberht/heimdallr/action-run", {
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({ ...request, engagement_id: preview.engagement_id, confirmed: true })
++      });
++      const run = await runResponse.json();
++      if (!runResponse.ok || !run.ok) throw new Error(run.error || "The scoped engagement did not complete.");
++      const report = run.report || {};
++      if (resultBox) {
++        resultBox.textContent = [
++          `Engagement ${run.engagement_id}: ${report.verdict || "unknown"}`,
++          `Target frames: ${(_b = (_a = report.target_deauths_live) != null ? _a : report.true_count) != null ? _b : 0} \xB7 harvests: ${(_c = report.harvests) != null ? _c : 0}`,
++          `Record: ${run.record_path || "not reported"}`,
++          run.target_intel_published ? `Target Intel refreshed: ${run.target_intel_published}` : "",
++          ...(run.events || []).slice(-6)
++        ].filter(Boolean).join("\n");
++        resultBox.classList.remove("hidden");
++      }
++      if (run.status === "fire-failed") {
++        setRunStatus("Attempt recorded, but the attack command failed. Review the fire-error result and interface setup.", "error");
++      } else if (run.warning) {
++        setRunStatus(`Run recorded; Target Intel refresh warning: ${run.warning}`, "error");
++      } else {
++        setRunStatus("Run completed and recorded. Review the observed verdict and Target Intel.", "ok");
++      }
++      if (typeof redHeimdallrLoadIntel === "function") redHeimdallrLoadIntel(true);
++    } catch (error) {
++      setRunStatus(error.message || "Scoped action failed.", "error");
++    } finally {
++      updateRunButton();
++    }
++  }
++  function renderScope() {
++    var _a, _b;
++    const s = currentSelection();
++    const box = $("red-heimdallr-actions-scope");
++    const sequenceBox = $("red-heimdallr-actions-scope-sequence");
++    if (!box && !sequenceBox) return;
++    if (!s.ap) {
++      if (box) box.innerHTML = '<div class="text-sm text-amber-200">Choose a radio in Recon before continuing.</div>';
++      if (sequenceBox) sequenceBox.innerHTML = '<div class="text-amber-200">Choose a radio in Recon before building a target-aware sequence.</div>';
++      const continueButton2 = $("red-heimdallr-actions-continue");
++      if (continueButton2) continueButton2.disabled = true;
++      renderTargetIntelScope(s);
++      return;
++    }
++    const ssid = s.ap.ssid || "(hidden or unknown)";
++    const related = Array.isArray(s.related) ? s.related : [];
++    const refs = related.filter((row) => row.bssid && row.bssid !== s.ap.bssid);
++    const summary = `<div class="grid md:grid-cols-3 gap-3">
++            <div><div class="text-[10px] uppercase text-gray-500">Network / selected radio</div><div class="font-semibold mt-1">${esc(ssid)}</div><div class="font-mono text-xs text-gray-400 mt-1">${esc(s.ap.bssid)} \xB7 ch ${esc(String((_a = s.ap.channel) != null ? _a : "?"))}</div></div>
++            <div><div class="text-[10px] uppercase text-gray-500">Client scope</div><div class="font-semibold mt-1">${s.broadcast ? "Broadcast \xB7 all clients" : s.client ? esc(s.client) : "Choose a client in Target Intel"}</div></div>
++            <div><div class="text-[10px] uppercase text-gray-500">Sibling radios</div><div class="font-semibold mt-1">${refs.length ? `${refs.length} observed \xB7 reference only` : "None selected"}</div>${refs.length ? `<div class="text-xs text-gray-400 mt-1">${refs.map((r) => {
++      var _a2;
++      return `${esc(r.bssid)} ch ${esc(String((_a2 = r.channel) != null ? _a2 : "?"))}`;
++    }).join("<br>")}</div>` : ""}</div>
++        </div>`;
++    if (sequenceBox) sequenceBox.innerHTML = summary + '<div class="text-[10px] text-gray-400 mt-2">Sequence scope preview \xB7 execution remains one selected BSSID per run.</div>';
++    if (box) box.innerHTML = `${summary}
++        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-700 mt-3 pt-3 text-xs">
++          <label class="flex items-center gap-2"><input id="red-heimdallr-actions-broadcast" type="checkbox" class="accent-amber-500" ${s.broadcast ? "checked" : ""}><span>Broadcast client scope <span class="text-gray-500">(all clients on selected BSSID)</span></span></label>
++          <span class="text-gray-500">Run radio scope: selected BSSID only. Sibling-radio execution is not enabled yet.</span>
++        </div>`;
++    const continueButton = $("red-heimdallr-actions-continue");
++    if (continueButton) continueButton.disabled = !s.broadcast && !s.client;
++    renderTargetIntelScope(s);
++    (_b = box == null ? void 0 : box.querySelector("#red-heimdallr-actions-broadcast")) == null ? void 0 : _b.addEventListener("change", (event) => {
++      try {
++        _redHeimdallrSelection.broadcast = event.target.checked;
++        if (event.target.checked) _redHeimdallrSelection.client = "";
++        const reconControl = $("red-heimdallr-broadcast");
++        if (reconControl) reconControl.checked = event.target.checked;
++        if (typeof _redHeimdallrRenderSelection === "function") _redHeimdallrRenderSelection();
++        renderScope();
++      } catch (_) {
++      }
++    });
++  }
++  function renderTargetIntelScope(selection = currentSelection()) {
++    var _a;
++    const summary = $("red-heimdallr-target-scope");
++    const next = $("red-heimdallr-intel-continue-actions");
++    if (!selection.ap) {
++      if (summary) summary.textContent = "Choose a radio in Recon first.";
++      if (next) next.disabled = true;
++      return;
++    }
++    if (summary) summary.innerHTML = `<b>${esc(selection.ap.ssid || "(hidden or unknown)")}</b> \xB7 ${esc(selection.ap.bssid)} \xB7 channel ${esc(String((_a = selection.ap.channel) != null ? _a : "?"))} \xB7 ${selection.broadcast ? "Broadcast client scope" : selection.client ? `Client ${esc(selection.client)}` : "Choose a client below"}`;
++    if (next) next.disabled = !selection.client && !selection.broadcast;
++    updateRunButton();
++  }
++  function moveClientCardToIntel() {
++    var _a, _b;
++    const clients = $("red-heimdallr-clients");
++    const slot = $("red-heimdallr-target-clients-slot");
++    const card = clients == null ? void 0 : clients.closest(".glass");
++    if (!card || !slot) return;
++    slot.appendChild(card);
++    card.style.height = "min(42vh, 30rem)";
++    card.style.minHeight = "15rem";
++    const grid = (_b = (_a = $("red-heimdallr-aps")) == null ? void 0 : _a.closest(".glass")) == null ? void 0 : _b.parentElement;
++    if (grid) {
++      grid.classList.remove("lg:grid-cols-2");
++      grid.style.gridTemplateColumns = "minmax(0, 1fr)";
++    }
++  }
++  function showActionMode(mode) {
++    var _a, _b;
++    const sequence = mode === "sequence";
++    (_a = $("red-heimdallr-actions-quick")) == null ? void 0 : _a.classList.toggle("hidden", sequence);
++    (_b = $("red-heimdallr-actions-sequence")) == null ? void 0 : _b.classList.toggle("hidden", !sequence);
++    const quickTab = $("red-heimdallr-actions-tab-quick");
++    const sequenceTab = $("red-heimdallr-actions-tab-sequence");
++    [[quickTab, !sequence], [sequenceTab, sequence]].forEach(([tab, active]) => {
++      if (!tab) return;
++      tab.setAttribute("aria-selected", String(active));
++      tab.className = `px-3 py-2 rounded-lg text-sm ${active ? "bg-blue-700 text-white font-semibold" : "bg-slate-800 text-gray-300 hover:bg-slate-700"}`;
++    });
++    renderScope();
++    if (sequence && !loaded) loadCatalogs(false);
++  }
++  function renderToolList() {
++    var _a, _b;
++    const box = $("red-heimdallr-actions-tools");
++    if (!box) return;
++    const detected = (Array.isArray(edition.tools) ? edition.tools : []).map((record) => {
++      if (typeof record === "string") return { bin: record, name: record, category: "", path: "" };
++      if (!record || typeof record !== "object") return null;
++      const bin = String(record.bin || record.tool || record.id || "");
++      if (!bin) return null;
++      return {
++        bin,
++        name: String(record.name || record.label || bin),
++        category: String(record.category || ""),
++        path: String(record.path || "")
++      };
++    }).filter(Boolean);
++    const allow = new Set((((_a = playbookData.catalog) == null ? void 0 : _a.tools) || []).map(String));
++    const wireless = new Set((((_b = playbookData.catalog) == null ? void 0 : _b.wireless_tools) || []).map(String));
++    if (!detected.length) {
++      box.innerHTML = '<div class="text-sm text-gray-400">No Arsenal tools were reported by this Ragnar instance.</div>';
++      return;
++    }
++    box.innerHTML = detected.map((tool) => {
++      const usable = allow.has(tool.bin);
++      const category = wireless.has(tool.bin) ? "wireless" : usable ? "Engagement allowlisted" : "detected; not in playbook allowlist";
++      return `<label class="flex items-start gap-2 rounded-lg border ${usable ? "border-slate-700" : "border-slate-800 opacity-60"} bg-slate-900/50 p-2 text-xs">
++                <input type="checkbox" data-action-tool="${esc(tool.bin)}" data-tool-filter="${esc(`${tool.name} ${tool.bin} ${tool.category}`.toLowerCase())}" ${usable ? "" : "disabled"} ${selectedTools.has(tool.bin) ? "checked" : ""} class="mt-0.5 accent-blue-500">
++                <span class="min-w-0"><b class="break-all">${esc(tool.name)}</b><span class="block text-gray-500 mt-0.5">${esc(tool.bin)} \xB7 ${esc(category)}${tool.category ? ` \xB7 ${esc(tool.category)}` : ""}</span></span>
++            </label>`;
++    }).join("");
++    box.querySelectorAll("[data-action-tool]").forEach((input) => input.addEventListener("change", () => {
++      if (input.checked) selectedTools.add(input.dataset.actionTool);
++      else selectedTools.delete(input.dataset.actionTool);
++      const count2 = $("red-heimdallr-actions-tool-count");
++      if (count2) count2.textContent = `${selectedTools.size} selected \xB7 ${detected.length} detected`;
++    }));
++    const count = $("red-heimdallr-actions-tool-count");
++    if (count) count.textContent = `${selectedTools.size} selected \xB7 ${detected.length} detected`;
++  }
++  function renderActionCatalog() {
++    var _a;
++    const box = $("red-heimdallr-actions-catalog");
++    if (!box) return;
++    const actions = ((_a = playbookData.catalog) == null ? void 0 : _a.actions) || [];
++    box.innerHTML = actions.length ? actions.map((item) => `<label class="flex items-start gap-2 rounded-lg border border-slate-700 bg-slate-900/50 p-2 text-xs">
++            <input type="checkbox" data-action-kind="${esc(item.action)}" class="mt-0.5 accent-blue-500">
++            <span><b>${esc(item.action)}</b><span class="block text-gray-500 mt-0.5">${esc(item.phase || "phase unavailable")}</span></span>
++        </label>`).join("") : '<div class="text-sm text-gray-400">Engagement action catalog unavailable.</div>';
++    box.querySelectorAll("[data-action-kind]").forEach((input) => input.addEventListener("change", () => {
++      if (input.checked) selectedActions.add(input.dataset.actionKind);
++      else selectedActions.delete(input.dataset.actionKind);
++    }));
++  }
++  function renderPlaybooks() {
++    const select = $("red-heimdallr-actions-playbook");
++    const box = $("red-heimdallr-actions-playbook-list");
++    if (!select || !box) return;
++    const playbooks = Array.isArray(playbookData.playbooks) ? playbookData.playbooks : [];
++    select.innerHTML = '<option value="">Choose a playbook to load as a starting point\u2026</option>' + playbooks.map((pb) => `<option value="${esc(pb.id)}" ${pb.valid === false ? "disabled" : ""}>${esc(pb.name)}${pb.wireless ? " \xB7 wireless" : ""}${pb.valid === false ? " \xB7 invalid" : ""}</option>`).join("");
++    box.textContent = `${playbooks.length} Engagement playbooks available`;
++  }
++  function renderSteps() {
++    const box = $("red-heimdallr-actions-steps");
++    if (!box) return;
++    const count = $("red-heimdallr-actions-step-count");
++    if (count) count.textContent = `${steps.length} step${steps.length === 1 ? "" : "s"}`;
++    box.innerHTML = steps.length ? steps.map((step, index) => `<div class="rounded-lg border border-slate-700 bg-slate-900/60 p-3 mb-2">
++            <div class="flex justify-between items-center gap-2"><b class="text-sm">${index + 1}. ${esc(step.action || "step")} \xB7 ${esc(step.phase || "diagnostics")}</b><span class="flex gap-1"><button type="button" data-step-up="${index}" class="bg-slate-700 rounded px-2" ${index === 0 ? "disabled" : ""}>\u2191</button><button type="button" data-step-down="${index}" class="bg-slate-700 rounded px-2" ${index === steps.length - 1 ? "disabled" : ""}>\u2193</button><button type="button" data-step-remove="${index}" class="bg-slate-700 rounded px-2">\xD7</button></span></div>
++            <label class="block text-[10px] text-gray-500 mt-2">Step parameters (JSON)<textarea data-step-params="${index}" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded p-2 mt-1 font-mono text-xs">${esc(JSON.stringify(step.params || {}, null, 2))}</textarea></label>
++            ${step.active ? '<span class="text-[10px] text-amber-300">Active step \xB7 gated by Engagements active-assessment setting</span>' : ""}
++        </div>`).join("") : '<div class="text-sm text-gray-400 p-3">Add selected Arsenal tools, Engagement actions, or load an existing playbook to start.</div>';
++    box.querySelectorAll("[data-step-up]").forEach((button) => button.addEventListener("click", () => moveStep(+button.dataset.stepUp, -1)));
++    box.querySelectorAll("[data-step-down]").forEach((button) => button.addEventListener("click", () => moveStep(+button.dataset.stepDown, 1)));
++    box.querySelectorAll("[data-step-remove]").forEach((button) => button.addEventListener("click", () => {
++      steps.splice(+button.dataset.stepRemove, 1);
++      renderSteps();
++    }));
++    box.querySelectorAll("[data-step-params]").forEach((area) => area.addEventListener("change", () => {
++      try {
++        steps[+area.dataset.stepParams].params = JSON.parse(area.value || "{}");
++        area.classList.remove("border-red-500");
++      } catch (_) {
++        area.classList.add("border-red-500");
++        setMessage("A step has invalid JSON parameters.", "error");
++      }
++    }));
++  }
++  function moveStep(index, delta) {
++    const next = index + delta;
++    if (next < 0 || next >= steps.length) return;
++    [steps[index], steps[next]] = [steps[next], steps[index]];
++    renderSteps();
++  }
++  function actionPhase(action) {
++    var _a;
++    const entry = (((_a = playbookData.catalog) == null ? void 0 : _a.actions) || []).find((row) => row.action === action);
++    const phase = (entry == null ? void 0 : entry.phase) || "diagnostics";
++    return ["discovery", "diagnostics", "assessment", "reporting"].includes(phase) ? phase : phase.includes("discovery") ? "discovery" : phase.includes("assessment") ? "assessment" : phase.includes("reporting") ? "reporting" : "diagnostics";
++  }
++  function addSelectedActions() {
++    const template = {
++      nmap: { ports: "top-100", service_version: true, timing: "T3" },
++      posture: {},
++      nuclei: { severity: ["medium", "high"] },
++      command: { tool: [...selectedTools][0] || "", args: ["{iface}"] },
++      report: {}
++    };
++    selectedActions.forEach((action) => {
++      if (steps.some((step) => step.action === action)) return;
++      steps.push({ phase: actionPhase(action), action, params: { ...template[action] || {} }, ...action === "nuclei" ? { active: true } : {} });
++    });
++    selectedActions.clear();
++    document.querySelectorAll("[data-action-kind]").forEach((input) => {
++      input.checked = false;
++    });
++    renderSteps();
++  }
++  function buildSpecFromSteps() {
++    var _a, _b, _c;
++    const name = (((_a = $("red-heimdallr-actions-name")) == null ? void 0 : _a.value) || "").trim();
++    if (!name) throw new Error("Enter a Playbook name.");
++    if (!steps.length) throw new Error("Add at least one step.");
++    const wirelessTools = new Set(((_b = playbookData.catalog) == null ? void 0 : _b.wireless_tools) || []);
++    const hasWirelessCommand = steps.some((step) => {
++      var _a2;
++      return step.action === "command" && wirelessTools.has((_a2 = step.params) == null ? void 0 : _a2.tool);
++    });
++    const hasIpAction = steps.some((step) => {
++      var _a2;
++      return ["nmap", "posture", "nuclei"].includes(step.action) || step.action === "command" && !wirelessTools.has((_a2 = step.params) == null ? void 0 : _a2.tool);
++    });
++    if (hasWirelessCommand && hasIpAction) {
++      throw new Error("This Playbook mixes wireless-radio and IP-scope steps. Save those as separate Playbooks so each run has one clear target scope.");
++    }
++    const s = currentSelection();
++    const wireless = hasWirelessCommand;
++    const spec = { name, description: "Authored from Heimdallr Actions; review scope and parameters before running.", steps: steps.map((step) => ({ ...step })) };
++    if (wireless) spec.wireless = true;
++    if (s.ap && wireless) {
++      spec.description += ` Target context: ${s.ap.bssid} ch ${(_c = s.ap.channel) != null ? _c : "?"}` + (s.broadcast ? " \xB7 explicit broadcast client scope." : s.client ? ` \xB7 client ${s.client}.` : ".");
++    }
++    return spec;
++  }
++  async function buildFromTools() {
++    var _a;
++    if (!selectedTools.size) return setMessage("Select one or more detected tools first.", "error");
++    const name = (((_a = $("red-heimdallr-actions-name")) == null ? void 0 : _a.value) || "").trim();
++    if (!name) return setMessage("Enter a Playbook name first.", "error");
++    setMessage("Building a preview from the selected Arsenal tools\u2026");
++    try {
++      const response = await fetch("/api/ulfberht/playbooks", {
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({
++          name,
++          tools: [...selectedTools],
++          preview: true,
++          description: "Authored from Heimdallr Actions; review scope and parameters before running."
++        })
++      });
++      const data = await response.json();
++      if (!response.ok || !data.success || !data.spec) throw new Error(data.error || "Arsenal preview failed.");
++      steps = Array.isArray(data.spec.steps) ? data.spec.steps.map((step) => ({ ...step })) : [];
++      renderSteps();
++      setMessage(`Loaded ${steps.length} generated step(s) into the editor. Nothing was saved or started.`, "ok");
++    } catch (error) {
++      setMessage(error.message || "Could not build Arsenal preview.", "error");
++    }
++  }
++  function loadSelectedPlaybook() {
++    var _a;
++    const id = (_a = $("red-heimdallr-actions-playbook")) == null ? void 0 : _a.value;
++    const pb = (playbookData.playbooks || []).find((row) => row.id === id && row.valid !== false);
++    if (!pb) return setMessage("Choose a valid playbook.", "error");
++    chosenPlaybook = pb.id;
++    $("red-heimdallr-actions-name").value = `${pb.name} \xB7 Heimdallr draft`;
++    steps = (pb.steps || []).map((step) => JSON.parse(JSON.stringify(step)));
++    renderSteps();
++    setMessage(`Loaded \u201C${pb.name}\u201D as an editable draft. The original is unchanged.`, "ok");
++  }
++  async function savePlaybook() {
++    try {
++      const spec = buildSpecFromSteps();
++      setMessage("Validating and saving Playbook\u2026");
++      const response = await fetch("/api/ulfberht/playbooks", {
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({ name: spec.name, playbook: spec })
++      });
++      const data = await response.json();
++      if (!response.ok || !data.success) throw new Error(data.error || "Playbook save failed.");
++      setMessage(`Saved \u201C${data.file || spec.name}\u201D to the Engagements library. Saving did not start a run.`, "ok");
++      await loadCatalogs(true);
++      if (typeof ulfLoadPlaybooks === "function") ulfLoadPlaybooks();
++    } catch (error) {
++      setMessage(error.message || "Could not save Playbook.", "error");
++    }
++  }
++  async function draftWithAi() {
++    var _a, _b;
++    const name = (((_a = $("red-heimdallr-actions-name")) == null ? void 0 : _a.value) || "").trim();
++    const instruction = (((_b = $("red-heimdallr-actions-ai-instruction")) == null ? void 0 : _b.value) || "").trim();
++    if (!instruction && !selectedTools.size) return setMessage("Describe the sequence or select Arsenal tools first.", "error");
++    setMessage("Asking the configured Ulfberht AI to draft a Playbook\u2026");
++    try {
++      const response = await fetch("/api/ulfberht/playbooks", {
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({ ai_generate: true, name, tools: [...selectedTools], instruction })
++      });
++      const data = await response.json();
++      if (data.no_ai && data.prompt) {
++        $("red-heimdallr-actions-ai-prompt").value = data.prompt;
++        $("red-heimdallr-actions-ai-prompt-wrap").classList.remove("hidden");
++        return setMessage("No AI endpoint is configured. A copyable prompt is available below.", "");
++      }
++      if (!response.ok || !data.success || !data.spec) throw new Error(data.error || "AI draft failed.");
++      $("red-heimdallr-actions-name").value = data.spec.name || name;
++      steps = Array.isArray(data.spec.steps) ? data.spec.steps.map((step) => ({ ...step })) : [];
++      renderSteps();
++      setMessage(`AI draft loaded with ${steps.length} step(s). Review and edit before saving.`, "ok");
++    } catch (error) {
++      setMessage(error.message || "AI draft failed.", "error");
++    }
++  }
++  function renderPlaybookList() {
++    const box = $("red-heimdallr-actions-playbooks");
++    if (!box) return;
++    const rows = playbookData.playbooks || [];
++    box.innerHTML = rows.length ? rows.map((pb) => `<div class="flex items-center justify-between gap-3 border-b border-slate-800 py-2 text-xs"><span><b>${esc(pb.name)}</b><span class="text-gray-500"> \xB7 ${esc(pb.source || "Engagements")}${pb.wireless ? " \xB7 wireless" : ""}</span></span><span class="${pb.valid === false ? "text-amber-300" : "text-emerald-300"}">${pb.valid === false ? "needs repair" : `${(pb.steps || []).length} steps`}</span></div>`).join("") : '<div class="text-sm text-gray-400">No Engagement playbooks returned.</div>';
++  }
++  async function loadCatalogs(force) {
++    var _a;
++    if (loaded && !force) return;
++    setMessage("Loading detected tools and Engagement playbooks\u2026");
++    try {
++      const [editionResponse, playbookResponse] = await Promise.all([
++        fetch("/api/edition" + (force ? "?refresh=1" : ""), { cache: "no-store" }),
++        fetch("/api/ulfberht/playbooks", { cache: "no-store" })
++      ]);
++      if (!editionResponse.ok) throw new Error(`Arsenal tool inventory unavailable (${editionResponse.status}).`);
++      if (!playbookResponse.ok) throw new Error(`Engagement catalog unavailable (${playbookResponse.status}).`);
++      edition = await editionResponse.json();
++      playbookData = await playbookResponse.json();
++      if (!edition.is_ulfberht && !edition.is_security_distro) throw new Error("Arsenal tools are available only on the Ulfberht edition.");
++      if (!playbookData.enabled) throw new Error(playbookData.error || "Engagement catalog is disabled.");
++      renderToolList();
++      renderActionCatalog();
++      renderPlaybooks();
++      renderPlaybookList();
++      renderScope();
++      loaded = true;
++      const detectedCount = (edition.tools || []).length;
++      const playbookCount = (playbookData.playbooks || []).length;
++      setMessage(`Loaded ${detectedCount} detected Arsenal tools, ${(((_a = playbookData.catalog) == null ? void 0 : _a.actions) || []).length} Engagement action types, and ${playbookCount} playbooks.`, "ok");
++    } catch (error) {
++      setMessage(error.message || "Could not load the sequence builder catalogs.", "error");
++    }
++  }
++  function showSection(section) {
++    const names = ["recon", "intel", "actions", "settings"];
++    names.forEach((name) => {
++      var _a;
++      (_a = $(`red-heimdallr-section-${name}`)) == null ? void 0 : _a.classList.toggle("hidden", name !== section);
++      const tab = $(`red-heimdallr-tab-${name}`);
++      if (tab) {
++        tab.setAttribute("aria-selected", String(name === section));
++        tab.className = name === section ? "px-3 py-2 rounded-lg bg-sky-600 text-white font-semibold transition-colors" : "px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors";
++      }
++    });
++    moveClientCardToIntel();
++    renderTargetIntelScope();
++    if (section === "intel" && typeof redHeimdallrLoadIntel === "function" && (typeof _redHeimdallrIntelLoaded === "undefined" || !_redHeimdallrIntelLoaded)) redHeimdallrLoadIntel(false);
++    if (section === "actions") {
++      renderScope();
++      if (!loaded) loadCatalogs(false);
++    }
++    if (section === "settings") loadSettingsStatus();
++  }
++  function updateState(label, value, latest) {
++    if (!value || !latest) return "Version status unavailable";
++    if (value === latest) return "Up to date";
++    const numeric = (item) => /^\d+\.\d+\.\d+$/.test(item) ? item.split(".").map(Number) : null;
++    const have = numeric(value), offered = numeric(latest);
++    if (have && offered && have.some((part, index) => part !== offered[index])) {
++      for (let index = 0; index < have.length; index++) {
++        if (have[index] !== offered[index]) return have[index] > offered[index] ? "Installed version is newer" : "Update available";
++      }
++    }
++    return "Update available";
++  }
++  function setSettingsCardState(key, label) {
++    const node = $(`red-heimdallr-settings-${key}-state`);
++    if (!node) return;
++    node.textContent = uiLabel(label);
++    const tone = /up to date|current|ready to update/i.test(label) ? "bg-emerald-700 text-emerald-100" : /update available/i.test(label) ? "bg-amber-600 text-white" : /blocked|unavailable|ahead|newer|failed/i.test(label) ? "bg-slate-700 text-gray-200" : "bg-slate-700 text-gray-200";
++    node.className = `inline-flex items-center rounded px-2 py-1 text-xs ${tone}`;
++  }
++  function loadSettingsStatus() {
++    if (settingsLoad) return settingsLoad;
++    settingsLoad = loadSettingsStatusOnce().finally(() => {
++      settingsLoad = null;
++      syncReviewButtons();
++    });
++    syncReviewButtons();
++    return settingsLoad;
++  }
++  async function loadSettingsStatusOnce() {
++    const note = $("red-heimdallr-settings-updated");
++    try {
++      const response = await fetch("/api/ulfberht/heimdallr/settings-status", { cache: "no-store" });
++      const data = await response.json();
++      if (!response.ok || !data.enabled) throw new Error(data.error || "Settings status is unavailable.");
++      const u = data.updates || {};
++      const latest = u.latest || {};
++      const autoControl = $("red-heimdallr-settings-auto");
++      if (autoControl) {
++        autoControl.checked = data.automatic_checks !== false;
++        autoControl.disabled = data.automatic_checks == null;
++      }
++      const installed = u.installed || {};
++      const fwReady = data.firmware_ready || {};
++      const fwButton = $("red-heimdallr-settings-firmware-install");
++      const fwProgress = $("red-heimdallr-settings-firmware-progress");
++      const firmwareCurrent = !!(data.firmware && latest.firmware && data.firmware === latest.firmware);
++      const firmwareAvailable = !!(data.can_update_firmware && fwReady.ok === true && data.firmware && latest.firmware && !firmwareCurrent);
++      if (fwButton) fwButton.classList.toggle("hidden", !firmwareAvailable);
++      if (fwProgress && !fwProgress.dataset.running && !fwProgress.textContent) fwProgress.classList.add("hidden");
++      const installedRagnar = data.ragnar_commit ? String(data.ragnar_commit) : "";
++      const latestRagnar = data.ragnar_latest_commit ? String(data.ragnar_latest_commit) : "";
++      const ragnarState = installedRagnar && latestRagnar && latestRagnar.startsWith(installedRagnar) ? "current" : data.ragnar_update_state;
++      const cards = [
++        {
++          key: "software",
++          current: data.bridge || installed.bridge,
++          latest: latest.bridge,
++          extra: `Ulfberht integration revision ${data.red_commit || "unknown"} \xB7 install readiness not assessed`,
++          state: updateState("bridge", data.bridge || installed.bridge, latest.bridge)
++        },
++        {
++          key: "firmware",
++          current: data.firmware || installed.firmware,
++          latest: latest.firmware,
++          extra: firmwareCurrent ? "Firmware is current; no update is needed." : firmwareAvailable ? `Ready to update the connected sensor (${fwReady.device || "device identity verified"}).` : (data.firmware_blockers || []).length ? (data.firmware_blockers || []).join(" ") : "Firmware readiness is not available; run Check for Updates again.",
++          state: firmwareCurrent ? "Up to date" : firmwareAvailable ? "Update available" : (data.firmware_blockers || []).length ? "Readiness blocked" : updateState("firmware", data.firmware || installed.firmware, latest.firmware)
++        },
++        {
++          key: "ragnar",
++          current: data.ragnar_commit,
++          latest: data.ragnar_latest_commit,
++          extra: uiLabel(data.ragnar_update_error || (data.ragnar_branch ? `Branch ${data.ragnar_branch} \xB7 Ulfbehrt patch readiness not assessed.` : "Ulfbehrt patch readiness not assessed.")),
++          state: { current: "Up to date", update: "Update available", ahead: "Installed revision is ahead" }[ragnarState] || "Latest unavailable"
++        }
++      ];
++      for (const card of cards) {
++        const versionNode = $(`red-heimdallr-settings-${card.key}-version`);
++        const noteNode = $(`red-heimdallr-settings-${card.key}-note`);
++        setSettingsCardState(card.key, card.state);
++        const short = (value) => value ? String(value).slice(0, 7) : "not available";
++        if (versionNode) versionNode.textContent = `Installed: ${short(card.current)} \xB7 Latest checked: ${short(card.latest)}`;
++        if (noteNode) noteNode.textContent = uiLabel(card.extra);
++      }
++      if (note) note.textContent = uiLabel(u.checked ? `Last release check: ${new Date(u.checked * 1e3).toLocaleString()}${u.ok ? "" : ` \xB7 ${u.error || "check failed"}`}` : "No published update-check result is available yet.");
++      await loadSoftwareUpdatePreview();
++      await loadRagnarUpdatePreview(data);
++    } catch (error) {
++      if (note) note.textContent = error.message || "Could not load update status.";
++    }
++  }
++  function showUpdateResult(progress, saved, kind) {
++    if (!progress) return;
++    const key = "heimdallr-dismissed-" + kind + "-result";
++    const request = String(saved.request_at || "");
++    const running = ["queued", "running"].includes(saved.state);
++    let dismissed = "";
++    try {
++      dismissed = localStorage.getItem(key) || "";
++    } catch (_) {
++    }
++    let dismiss = progress.nextElementSibling;
++    if (!dismiss || dismiss.dataset.updateDismiss !== "1") {
++      dismiss = document.createElement("button");
++      dismiss.type = "button";
++      dismiss.dataset.updateDismiss = "1";
++      dismiss.className = "hidden text-xs text-gray-400 mt-2";
++      dismiss.textContent = "Dismiss update result";
++      progress.insertAdjacentElement("afterend", dismiss);
++    }
++    progress.classList.toggle("hidden", !running && dismissed === request);
++    dismiss.classList.toggle("hidden", running || dismissed === request);
++    dismiss.onclick = () => {
++      try {
++        localStorage.setItem(key, request);
++      } catch (_) {
++      }
++      progress.classList.add("hidden");
++      dismiss.classList.add("hidden");
++    };
++  }
++  async function loadSoftwareUpdatePreview() {
++    const button = $("red-heimdallr-settings-software-install");
++    const state = $("red-heimdallr-settings-software-state");
++    const note = $("red-heimdallr-settings-software-note");
++    const progress = $("red-heimdallr-settings-software-progress");
++    if (!button) return;
++    try {
++      const statusResponse = await fetch("/api/ulfberht/heimdallr/settings/software-status", { cache: "no-store" });
++      const saved = (await statusResponse.json()).update || {};
++      const recent = saved.what === "software" && Date.now() / 1e3 - Number(saved.request_at || 0) < 86400;
++      if (recent && progress) {
++        showUpdateResult(progress, saved, "software");
++        progress.textContent = [
++          uiLabel(saved.message || "Heimdallr software update status"),
++          ...Object.entries(saved.steps || {}).map(([name, row]) => (row.state || "waiting") + " \xB7 " + name + ": " + uiLabel(row.message || ""))
++        ].join("\n");
++        if (["queued", "running"].includes(saved.state)) {
++          progress.dataset.running = "1";
++          button.disabled = true;
++          void followSoftwareUpdate(Number(saved.request_at), progress);
++        }
++      }
++      const response = await fetch("/api/ulfberht/heimdallr/settings/software-preview", { cache: "no-store" });
++      const data = await response.json();
++      if (!response.ok || !data.ok) throw new Error(data.error || "Heimdallr software readiness is unavailable.");
++      const plan = data.preview || {};
++      const version = $("red-heimdallr-settings-software-version");
++      if (version) {
++        version.classList.add("whitespace-pre-line");
++        version.textContent = `Bridge: ${plan.bridge_current || "unknown"} \u2192 ${plan.bridge_latest || "unknown"}
++Heimdallr patch: ${plan.patch_current || "unknown"} \u2192 ${plan.patch_latest || "unknown"}`;
++      }
++      button.classList.toggle("hidden", plan.ok !== true);
++      if (state) setSettingsCardState("software", plan.ok ? "Update available" : (plan.blockers || []).some((item) => item.includes("already current")) ? "Up to date" : "Readiness blocked");
++      if (note) {
++        if (plan.ok) note.textContent = "Ready: Bridge " + plan.bridge_current + " \u2192 " + plan.bridge_latest + "; Heimdallr patch " + plan.patch_current + " \u2192 " + plan.patch_latest + ".";
++        else if ((plan.blockers || []).length === 1 && plan.blockers[0].includes("already current"))
++          note.textContent = "Heimdallr Bridge and Heimdallr patch are up to date.";
++        else note.textContent = uiLabel((plan.blockers || ["Update readiness check did not pass."]).join(" "));
++      }
++      if (progress && !progress.dataset.running && !progress.textContent) progress.classList.add("hidden");
++    } catch (error) {
++      button.classList.add("hidden");
++      if (state) state.textContent = "Readiness unavailable";
++      if (note) note.textContent = uiLabel(error.message || "Could not check Heimdallr software readiness.");
++    }
++  }
++  async function followSoftwareUpdate(requestAt, progress) {
++    if (softwarePollRequest === requestAt) return;
++    softwarePollRequest = requestAt;
++    const button = $("red-heimdallr-settings-software-install");
++    const deadline = Date.now() + 25 * 60 * 1e3;
++    try {
++      while (Date.now() < deadline) {
++        await new Promise((resolve) => setTimeout(resolve, 2500));
++        try {
++          const response = await fetch("/api/ulfberht/heimdallr/settings/software-status", { cache: "no-store" });
++          const data = await response.json();
++          const update = data.update || {};
++          if (update.what !== "software" || Number(update.request_at || 0) !== requestAt) continue;
++          progress.textContent = [
++            uiLabel(update.message || "Heimdallr software update is running\u2026"),
++            ...Object.entries(update.steps || {}).map(([name, row]) => (row.state || "waiting") + " \xB7 " + name + ": " + uiLabel(row.message || ""))
++          ].join("\n");
++          if (["done", "nothing", "failed", "refused", "rolled_back"].includes(update.state)) {
++            delete progress.dataset.running;
++            showUpdateResult(progress, update, "software");
++            await loadSettingsStatus();
++            return;
++          }
++        } catch (_) {
++          progress.textContent = "The Bridge or Ragnar service is restarting; waiting for update status to return\u2026";
++        }
++      }
++      progress.textContent = "The updater has not reported a final result yet. Refresh Heimdallr status before retrying.";
++    } finally {
++      if (softwarePollRequest === requestAt) softwarePollRequest = null;
++      delete progress.dataset.running;
++      syncReviewButtons();
++    }
++  }
++  async function updateHeimdallrSoftware() {
++    const button = $("red-heimdallr-settings-software-install");
++    const progress = $("red-heimdallr-settings-software-progress");
++    if (!button || !progress || settingsLoad || releaseCheckRunning || softwareReviewBusy) return;
++    softwareReviewBusy = true;
++    syncReviewButtons();
++    progress.classList.remove("hidden");
++    try {
++      const previewResponse = await fetch("/api/ulfberht/heimdallr/settings/software-preview", { cache: "no-store" });
++      const payload = await previewResponse.json();
++      const plan = payload.preview || {};
++      if (!previewResponse.ok || !payload.ok || !plan.ok) {
++        throw new Error((plan.blockers || [payload.error || "Heimdallr software update preflight refused."]).join(" "));
++      }
++      const prompt = "This will update Heimdallr Bridge and the Heimdallr patch together. The updater checks the Bridge source, backs up the installed Bridge, applies the catalogued Heimdallr patch to this Ragnar revision, and verifies both services. It restores the previous files and patch if a health check fails.\n\nBridge: " + plan.bridge_current + " \u2192 " + plan.bridge_latest + "\nHeimdallr patch: " + plan.patch_current + " \u2192 " + plan.patch_latest + "\nRagnar revision: " + String(plan.ragnar_commit).slice(0, 7) + "\n\nStart the update?";
++      if (!window.confirm(prompt)) {
++        progress.classList.add("hidden");
++        return;
++      }
++      const response = await fetch("/api/ulfberht/heimdallr/settings/software-start", {
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({ confirmed: true, expected_bridge: plan.bridge_latest, expected_patch: plan.patch_latest })
++      });
++      const started = await response.json();
++      if (!response.ok || !started.ok) throw new Error(started.error || "Could not start Heimdallr software update.");
++      progress.dataset.running = "1";
++      await followSoftwareUpdate(Number(started.request_at), progress);
++    } catch (error) {
++      progress.textContent = uiLabel(error.message || "Heimdallr software update did not start.");
++    } finally {
++      delete progress.dataset.running;
++      softwareReviewBusy = false;
++      syncReviewButtons();
++    }
++  }
++  async function loadRagnarUpdatePreview(settings) {
++    const button = $("red-heimdallr-settings-ragnar-install");
++    const ready = $("red-heimdallr-settings-ragnar-ready");
++    const note = $("red-heimdallr-settings-ragnar-note");
++    const progress = $("red-heimdallr-settings-ragnar-progress");
++    if (!button) return;
++    try {
++      const statusResponse = await fetch("/api/ulfberht/heimdallr/settings/ragnar-status", { cache: "no-store" });
++      const saved = (await statusResponse.json()).update || {};
++      const freshSaved = saved.what === "ragnar" && Date.now() / 1e3 - Number(saved.request_at || 0) < 86400;
++      if (freshSaved && progress) {
++        showUpdateResult(progress, saved, "ragnar");
++        const rows = Object.entries(saved.steps || {}).map(([name, row]) => `${row.state || "waiting"} \xB7 ${name}: ${uiLabel(row.message || "")}`);
++        progress.textContent = [uiLabel(saved.message || "Ragnar update status"), ...rows].join("\n");
++        if (["queued", "running"].includes(saved.state)) {
++          progress.dataset.running = "1";
++          button.disabled = true;
++          void followRagnarUpdate(Number(saved.request_at), progress);
++        }
++      }
++      const response = await fetch("/api/ulfberht/heimdallr/settings/ragnar-preview", { cache: "no-store" });
++      const payload = await response.json();
++      if (!response.ok || !payload.ok) throw new Error(payload.error || "Ragnar update readiness is unavailable.");
++      const plan = payload.preview || {};
++      const available = settings.ragnar_update_state === "update";
++      button.classList.toggle("hidden", !(available && plan.ok === true));
++      if (ready) setSettingsCardState("ragnar", available ? plan.ok ? "Update ready" : "Update blocked" : settings.ragnar_update_state === "current" ? "Up to date" : "No compatible update");
++      if (note) {
++        if (available && plan.ok) note.textContent = uiLabel(`Branch ${plan.branch || "main"} \xB7 Ragnar ${String(plan.current).slice(0, 7)} \u2192 ${String(plan.latest).slice(0, 7)} \xB7 Heimdallr patch ${plan.current_patch} \u2192 ${plan.target_patch}.`);
++        else if (available) note.textContent = uiLabel((plan.blockers || ["Heimdallr patch readiness check did not pass."]).join(" "));
++        else if (settings.ragnar_update_state === "current" || settings.ragnar_commit && settings.ragnar_latest_commit && String(settings.ragnar_latest_commit).startsWith(String(settings.ragnar_commit))) {
++          note.textContent = "Ragnar is up to date.";
++        } else note.textContent = uiLabel((plan.blockers || ["No newer compatible Ragnar release is available."]).join(" "));
++      }
++      if (progress && !progress.dataset.running && !progress.textContent) progress.classList.add("hidden");
++    } catch (error) {
++      button.classList.add("hidden");
++      if (ready) ready.textContent = "Readiness unavailable";
++      if (note) note.textContent = uiLabel(error.message || "Could not check Heimdallr patch readiness.");
++    }
++  }
++  async function followRagnarUpdate(requestAt, progress) {
++    if (ragnarPollRequest === requestAt) return;
++    ragnarPollRequest = requestAt;
++    const button = $("red-heimdallr-settings-ragnar-install");
++    const deadline = Date.now() + 12 * 60 * 1e3;
++    try {
++      while (Date.now() < deadline) {
++        await new Promise((resolve) => setTimeout(resolve, 2500));
++        try {
++          const response = await fetch("/api/ulfberht/heimdallr/settings/ragnar-status", { cache: "no-store" });
++          const data = await response.json();
++          const update = data.update || {};
++          if (update.what !== "ragnar" || Number(update.request_at || 0) !== requestAt) continue;
++          const rows = Object.entries(update.steps || {}).map(([name, row]) => `${row.state || "waiting"} \xB7 ${name}: ${uiLabel(row.message || "")}`);
++          progress.textContent = [uiLabel(update.message || "Ragnar update is running\u2026"), ...rows].join("\n");
++          if (["done", "nothing", "failed", "refused", "rolled_back"].includes(update.state)) {
++            delete progress.dataset.running;
++            showUpdateResult(progress, update, "ragnar");
++            await loadSettingsStatus();
++            return;
++          }
++        } catch (_) {
++          progress.textContent = "Ragnar is restarting; waiting for the Settings page and update status to return\u2026";
++        }
++      }
++      progress.textContent = "The Ragnar updater has not reported a final result yet. Refresh Heimdallr status before retrying.";
++    } finally {
++      if (ragnarPollRequest === requestAt) ragnarPollRequest = null;
++      delete progress.dataset.running;
++      syncReviewButtons();
++    }
++  }
++  async function updateRagnar() {
++    const button = $("red-heimdallr-settings-ragnar-install");
++    const progress = $("red-heimdallr-settings-ragnar-progress");
++    if (!button || !progress || settingsLoad || releaseCheckRunning || ragnarReviewBusy) return;
++    ragnarReviewBusy = true;
++    syncReviewButtons();
++    progress.classList.remove("hidden");
++    try {
++      const previewResponse = await fetch("/api/ulfberht/heimdallr/settings/ragnar-preview", { cache: "no-store" });
++      const payload = await previewResponse.json();
++      const plan = payload.preview || {};
++      if (!previewResponse.ok || !payload.ok || !plan.ok) {
++        throw new Error((plan.blockers || [payload.error || "Ragnar update preflight refused."]).join(" "));
++      }
++      const warning = uiLabel(`Ragnar will be updated with the reviewed Heimdallr patch. The current patch will be removed, Ragnar will fast-forward to the checked revision, the matching Heimdallr patch will be applied, and Ragnar will restart. A health check runs afterward; the updater attempts to restore the previous revision and patch if anything fails.
++
++Ragnar: ${String(plan.current).slice(0, 7)} \u2192 ${String(plan.latest).slice(0, 7)}
++Heimdallr patch: ${plan.current_patch} \u2192 ${plan.target_patch}
++Branch: ${plan.branch}
++
++Start this Ragnar update?`);
++      if (!window.confirm(warning)) {
++        progress.classList.add("hidden");
++        return;
++      }
++      const startResponse = await fetch("/api/ulfberht/heimdallr/settings/ragnar-start", {
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({ confirmed: true, expected_commit: plan.latest })
++      });
++      const started = await startResponse.json();
++      if (!startResponse.ok || !started.ok) throw new Error(started.error || "Could not start Ragnar update.");
++      progress.dataset.running = "1";
++      await followRagnarUpdate(Number(started.request_at), progress);
++    } catch (error) {
++      progress.textContent = uiLabel(error.message || "Ragnar update did not start.");
++    } finally {
++      delete progress.dataset.running;
++      ragnarReviewBusy = false;
++      syncReviewButtons();
++    }
++  }
++  async function saveAutoUpdateChecks(enabled) {
++    const response = await fetch("/api/ulfberht/heimdallr/settings", {
++      method: "POST",
++      headers: { "Content-Type": "application/json" },
++      body: JSON.stringify({ check_updates: !!enabled })
++    });
++    const data = await response.json();
++    if (!response.ok || !data.ok) throw new Error(data.error || "Could not save automatic update checks.");
++    const note = $("red-heimdallr-settings-updated");
++    if (note) note.textContent = enabled ? "Automatic release checks are on (every 6 hours)." : "Automatic release checks are off.";
++  }
++  async function requestUpdateCheck() {
++    var _a, _b;
++    if (releaseCheckRunning) return;
++    releaseCheckRunning = true;
++    syncReviewButtons();
++    const buttons = ["software", "firmware", "ragnar"].map((key) => $(`red-heimdallr-settings-${key}-check`)).filter(Boolean);
++    const note = $("red-heimdallr-settings-updated");
++    buttons.forEach((button) => {
++      button.disabled = true;
++    });
++    if (note) note.textContent = "Requesting a read-only release check\u2026";
++    try {
++      const before = Number(((_a = (await (await fetch("/api/ulfberht/heimdallr/settings-status", { cache: "no-store" })).json()).updates) == null ? void 0 : _a.checked) || 0);
++      const response = await fetch("/api/ulfberht/heimdallr/settings", {
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({ check_now: true })
++      });
++      const data = await response.json();
++      if (!response.ok || !data.ok) throw new Error(data.error || "Could not request a release check.");
++      const deadline = Date.now() + 65e3;
++      while (Date.now() < deadline) {
++        await new Promise((resolve) => setTimeout(resolve, 2500));
++        await loadSettingsStatus();
++        const statusResponse = await fetch("/api/ulfberht/heimdallr/settings-status", { cache: "no-store" });
++        const status = await statusResponse.json();
++        if (Number(((_b = status.updates) == null ? void 0 : _b.checked) || 0) > before) {
++          await loadSettingsStatus();
++          return;
++        }
++      }
++      await loadSettingsStatus();
++      if (note) note.textContent = "The bridge has not completed the check yet. Confirm the bridge service is running, then refresh status.";
++    } catch (error) {
++      if (note) note.textContent = error.message || "Could not check for updates.";
++    } finally {
++      buttons.forEach((button) => {
++        button.disabled = false;
++      });
++      releaseCheckRunning = false;
++      syncReviewButtons();
++    }
++  }
++  async function updateFirmware() {
++    const button = $("red-heimdallr-settings-firmware-install");
++    const progress = $("red-heimdallr-settings-firmware-progress");
++    if (!button || !progress) return;
++    button.disabled = true;
++    try {
++      const previewResponse = await fetch("/api/ulfberht/heimdallr/settings/firmware-preview", { cache: "no-store" });
++      const preview = await previewResponse.json();
++      if (!previewResponse.ok || !preview.ok) throw new Error(preview.error || "Firmware update is not ready.");
++      const warning = `The Heimdallr sensor will pause monitoring while firmware is installed. The updater will back up the installed firmware, verify the download and flash, then confirm the sensor reconnects.
++
++Device: ${preview.device}
++Firmware: ${preview.current} \u2192 ${preview.latest}
++
++Start this firmware update?`;
++      if (!window.confirm(warning)) return;
++      const startResponse = await fetch("/api/ulfberht/heimdallr/settings/firmware-start", {
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({ confirmed: true, expected_version: preview.latest })
++      });
++      const started = await startResponse.json();
++      if (!startResponse.ok || !started.ok) throw new Error(started.error || "Could not start firmware update.");
++      progress.classList.remove("hidden");
++      progress.dataset.running = "1";
++      const deadline = Date.now() + 8 * 60 * 1e3;
++      while (Date.now() < deadline) {
++        await new Promise((resolve) => setTimeout(resolve, 3e3));
++        const response = await fetch("/api/ulfberht/heimdallr/settings/firmware-status", { cache: "no-store" });
++        const data = await response.json();
++        const update = data.update || {};
++        const isThisRun = update.what === "firmware" && Number(update.request_at || 0) === Number(started.request_at);
++        if (isThisRun) {
++          const rows = Object.entries(update.steps || {}).map(([name, row]) => `${row.state || "waiting"} \xB7 ${name}: ${row.msg || ""}`);
++          progress.textContent = [update.message || "Firmware update is running\u2026", ...rows].join("\n");
++          if (["done", "nothing", "failed", "refused", "rolled_back"].includes(update.state)) {
++            progress.dataset.running = "";
++            await loadSettingsStatus();
++            return;
++          }
++        } else if (data.queued) {
++          progress.textContent = "Firmware update request queued; waiting for the updater\u2026";
++        }
++      }
++      progress.textContent = "The updater has not reported a final result yet. Check Heimdallr update status before retrying.";
++    } catch (error) {
++      progress.classList.remove("hidden");
++      progress.textContent = error.message || "Firmware update did not start.";
++    } finally {
++      delete progress.dataset.running;
++      button.disabled = false;
++    }
++  }
++  window.redHeimdallrActionsShowSection = showSection;
++  window.redHeimdallrActionsRefresh = () => loadCatalogs(true);
++  window.redHeimdallrActionsAddSelected = addSelectedActions;
++  window.redHeimdallrActionsBuildTools = buildFromTools;
++  window.redHeimdallrActionsLoadPlaybook = loadSelectedPlaybook;
++  window.redHeimdallrActionsSave = savePlaybook;
++  window.redHeimdallrActionsAiDraft = draftWithAi;
++  window.redHeimdallrActionsMode = showActionMode;
++  window.redHeimdallrActionsReview = () => {
++    var _a;
++    const s = currentSelection();
++    if (!s.ap) return setMessage("Select a radio in Recon before reviewing this sequence.", "error");
++    if (!steps.length) return setMessage("Add steps before reviewing the sequence.", "error");
++    const scope = s.broadcast ? "broadcast \xB7 all clients" : s.client || "client not selected";
++    const siblingNote = s.siblings && s.related.length > 1 ? ` \xB7 ${s.related.length - 1} sibling radio(s) shown for reference only` : "";
++    setMessage(`Review: ${s.ap.bssid} ch ${(_a = s.ap.channel) != null ? _a : "?"} \xB7 ${scope}${siblingNote} \xB7 ${steps.length} ordered steps. Starting a run remains a separate action in Engagements.`, "ok");
++  };
++  document.addEventListener("DOMContentLoaded", () => {
++    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p;
++    moveClientCardToIntel();
++    installRagnarUpdateGuidance();
++    (_a = $("red-heimdallr-actions-add")) == null ? void 0 : _a.addEventListener("click", addSelectedActions);
++    (_b = $("red-heimdallr-actions-build-tools")) == null ? void 0 : _b.addEventListener("click", buildFromTools);
++    (_c = $("red-heimdallr-actions-load-playbook")) == null ? void 0 : _c.addEventListener("click", loadSelectedPlaybook);
++    (_d = $("red-heimdallr-actions-save")) == null ? void 0 : _d.addEventListener("click", savePlaybook);
++    (_e = $("red-heimdallr-actions-ai")) == null ? void 0 : _e.addEventListener("click", draftWithAi);
++    (_f = $("red-heimdallr-actions-review")) == null ? void 0 : _f.addEventListener("click", window.redHeimdallrActionsReview);
++    (_g = $("red-heimdallr-actions-refresh")) == null ? void 0 : _g.addEventListener("click", () => loadCatalogs(true));
++    (_h = $("red-heimdallr-start-fresh")) == null ? void 0 : _h.addEventListener("click", startFresh);
++    ["software", "firmware", "ragnar"].forEach((key) => {
++      var _a2;
++      (_a2 = $(`red-heimdallr-settings-${key}-check`)) == null ? void 0 : _a2.addEventListener("click", requestUpdateCheck);
++    });
++    (_i = $("red-heimdallr-settings-software-install")) == null ? void 0 : _i.addEventListener("click", updateHeimdallrSoftware);
++    (_j = $("red-heimdallr-settings-firmware-install")) == null ? void 0 : _j.addEventListener("click", updateFirmware);
++    (_k = $("red-heimdallr-settings-ragnar-install")) == null ? void 0 : _k.addEventListener("click", updateRagnar);
++    (_l = $("red-heimdallr-settings-auto")) == null ? void 0 : _l.addEventListener("change", (event) => {
++      saveAutoUpdateChecks(event.target.checked).catch((error) => {
++        event.target.checked = !event.target.checked;
++        const note = $("red-heimdallr-settings-updated");
++        if (note) note.textContent = error.message || "Could not save the setting.";
++      });
++    });
++    (_m = $("red-heimdallr-action-run")) == null ? void 0 : _m.addEventListener("click", runScopedAction);
++    ["red-heimdallr-action-interface", "red-heimdallr-action-count", "red-heimdallr-action-dwell", "red-heimdallr-action-sweep"].forEach((id) => {
++      var _a2;
++      return (_a2 = $(id)) == null ? void 0 : _a2.addEventListener("change", updateRunButton);
++    });
++    (_n = $("red-heimdallr-actions-tab-quick")) == null ? void 0 : _n.addEventListener("click", () => showActionMode("quick"));
++    (_o = $("red-heimdallr-actions-tab-sequence")) == null ? void 0 : _o.addEventListener("click", () => showActionMode("sequence"));
++    (_p = $("red-heimdallr-actions-filter")) == null ? void 0 : _p.addEventListener("input", (event) => {
++      const query = event.target.value.trim().toLowerCase();
++      document.querySelectorAll("#red-heimdallr-actions-tools [data-action-tool]").forEach((row) => {
++        row.closest("label").classList.toggle("hidden", !row.dataset.toolFilter.includes(query));
++      });
++    });
++    const originalRender = window._redHeimdallrRenderSelection;
++    if (typeof originalRender === "function" && !originalRender._actionsWrapped) {
++      const wrapped = function(...args) {
++        const result = originalRender.apply(this, args);
++        updateReconActionsButton();
++        return result;
++      };
++      wrapped._actionsWrapped = true;
++      window._redHeimdallrRenderSelection = wrapped;
++    }
++    updateReconActionsButton();
++    loadActionInterfaces();
++  });
++  function installRagnarUpdateGuidance() {
++    const updateButton = $("update-btn");
++    if (!updateButton || $("red-heimdallr-ragnar-update-guidance")) return;
++    const note = document.createElement("p");
++    note.id = "red-heimdallr-ragnar-update-guidance";
++    note.className = "text-xs text-amber-300 mt-2";
++    note.textContent = "Ulfbehrt is installed: update Ragnar from Ragnar Mesh \u2192 Heimdallr \u2192 Settings \u2192 Ragnar card. That updater removes and reapplies the matching Heimdallr patch. Update System here bypasses that process and may remove the Heimdallr patch and tab.";
++    updateButton.insertAdjacentElement("afterend", note);
++  }
++  function updateReconActionsButton() {
++    const selection = currentSelection();
++    const reconButton = $("red-heimdallr-continue");
++    if (reconButton) reconButton.disabled = !selection.ap;
++    renderTargetIntelScope(selection);
++    updateRunButton();
++  }
++  window.redHeimdallrOpenActions = () => {
++    const selection = currentSelection();
++    if (!selection.ap || !selection.client && !selection.broadcast) {
++      const message = $("red-heimdallr-target-scope");
++      if (message) message.textContent = "Select a client or explicitly choose Broadcast client before opening Actions.";
++      return;
++    }
++    showSection("actions");
++    showActionMode("quick");
++    renderScope();
++    setMessage("Radio and client scope carried forward from Target Intel. Review the scope or open Sequence Builder.", "ok");
++  };
++})();
+
+diff --git a/web/scripts/heimdallr_ulfberht.js b/web/scripts/heimdallr_ulfberht.js
+new file mode 100644
+index 0000000..2a2c1b2
+--- /dev/null
++++ b/web/scripts/heimdallr_ulfberht.js
+@@ -0,0 +1,342 @@
++// ES2019-compatible build from the sibling .src.js file (esbuild target: chrome70).
++let _redHeimdallrTimer = null;
++let _redHeimdallrIntel = [];
++let _redHeimdallrIntelLoaded = false;
++let _redHeimdallrIntelAvailable = false;
++let _redHeimdallrIntelSelected = "";
++const _redHeimdallrSelection = {
++  aps: [],
++  clients: [],
++  bssid: "",
++  client: "",
++  siblings: false,
++  broadcast: false
++};
++function _redHeimdallrAge(seconds) {
++  if (typeof seconds !== "number") return "unknown";
++  if (seconds < 60) return seconds + "s ago";
++  if (seconds < 3600) return Math.floor(seconds / 60) + "m ago";
++  if (seconds < 86400) return Math.floor(seconds / 3600) + "h ago";
++  return Math.floor(seconds / 86400) + "d ago";
++}
++function _redHeimdallrBand(channel) {
++  const number = Number(channel);
++  if (channel === null || channel === void 0 || channel === "" || !Number.isFinite(number)) return "band unknown";
++  return number <= 14 ? "2.4 GHz" : "5 GHz";
++}
++function _redHeimdallrTile(label, value, detail) {
++  return `<div class="bg-slate-900/50 rounded-lg p-3">
++        <div class="text-xs uppercase tracking-wide text-gray-500">${escapeHtml(label)}</div>
++        <div class="text-lg font-semibold text-gray-100 mt-1">${escapeHtml(String(value))}</div>
++        ${detail ? `<div class="text-xs text-gray-500 mt-1">${escapeHtml(detail)}</div>` : ""}
++    </div>`;
++}
++function _redHeimdallrEmpty(message) {
++  return `<div class="p-4 text-gray-500">${escapeHtml(message)}</div>`;
++}
++function _redHeimdallrSelectedAp() {
++  return _redHeimdallrSelection.aps.find((ap) => ap.bssid === _redHeimdallrSelection.bssid) || null;
++}
++function _redHeimdallrScopedAps() {
++  const selected = _redHeimdallrSelectedAp();
++  if (!selected) return [];
++  if (!_redHeimdallrSelection.siblings) return [selected];
++  if (!selected.ssid_known) return [selected];
++  return _redHeimdallrSelection.aps.filter((ap) => ap.ssid_known && ap.ssid === selected.ssid);
++}
++function _redHeimdallrScopedClients() {
++  const selected = _redHeimdallrSelectedAp();
++  if (!selected) return [];
++  const bssids = new Set(_redHeimdallrScopedAps().map((ap) => ap.bssid));
++  const unique = /* @__PURE__ */ new Map();
++  _redHeimdallrSelection.clients.forEach((client) => {
++    const inScope = bssids.has(client.bssid) || selected.ssid_known && !client.bssid && client.ssid && client.ssid === selected.ssid;
++    if (inScope && client.mac && !unique.has(client.mac)) unique.set(client.mac, client);
++  });
++  return Array.from(unique.values());
++}
++function redHeimdallrToggleGroup(button) {
++  const rows = button && button.nextElementSibling;
++  if (!rows) return;
++  const opening = rows.classList.contains("hidden");
++  rows.classList.toggle("hidden", !opening);
++  button.setAttribute("aria-expanded", opening ? "true" : "false");
++}
++function redHeimdallrChooseAp(bssid) {
++  _redHeimdallrSelection.bssid = bssid;
++  if (_redHeimdallrSelection.client && !_redHeimdallrScopedClients().some((c) => c.mac === _redHeimdallrSelection.client)) {
++    _redHeimdallrSelection.client = "";
++  }
++  _redHeimdallrRenderSelection();
++}
++function redHeimdallrChooseClient(mac) {
++  if (_redHeimdallrSelection.broadcast) return;
++  _redHeimdallrSelection.client = mac;
++  _redHeimdallrRenderSelection();
++}
++function redHeimdallrScopeChanged() {
++  const control = document.getElementById("red-heimdallr-siblings");
++  _redHeimdallrSelection.siblings = !!(control && control.checked);
++  if (_redHeimdallrSelection.client && !_redHeimdallrScopedClients().some((c) => c.mac === _redHeimdallrSelection.client)) {
++    _redHeimdallrSelection.client = "";
++  }
++  _redHeimdallrRenderSelection();
++}
++function redHeimdallrBroadcastChanged() {
++  const control = document.getElementById("red-heimdallr-broadcast");
++  _redHeimdallrSelection.broadcast = !!(control && control.checked);
++  if (_redHeimdallrSelection.broadcast) _redHeimdallrSelection.client = "";
++  _redHeimdallrRenderSelection();
++}
++function _redHeimdallrRenderSelection() {
++  var _a, _b, _c;
++  const apBox = document.getElementById("red-heimdallr-aps");
++  const clientBox = document.getElementById("red-heimdallr-clients");
++  const apCount = document.getElementById("red-heimdallr-ap-count");
++  const clientCount = document.getElementById("red-heimdallr-client-count");
++  const subtitle = document.getElementById("red-heimdallr-client-subtitle");
++  const context = document.getElementById("red-heimdallr-client-context");
++  const selected = _redHeimdallrSelectedAp();
++  if (!apBox || !clientBox) return;
++  const groups = /* @__PURE__ */ new Map();
++  _redHeimdallrSelection.aps.forEach((ap) => {
++    const name = ap.ssid_known ? ap.ssid : `(hidden or unknown) \xB7 ${ap.bssid}`;
++    const key = ap.ssid_known ? `ssid:${ap.ssid}` : `bssid:${ap.bssid}`;
++    if (!groups.has(key)) groups.set(key, { name, radios: [] });
++    groups.get(key).radios.push(ap);
++  });
++  const groupEntries = Array.from(groups.entries());
++  if (apCount) apCount.textContent = `${groupEntries.length} groups \xB7 ${_redHeimdallrSelection.aps.length} radios`;
++  apBox.innerHTML = groupEntries.length ? groupEntries.map(([, group], groupIndex) => {
++    const { name: ssid, radios } = group;
++    const expanded = radios.some((ap) => ap.bssid === _redHeimdallrSelection.bssid) || !selected && groupIndex === 0;
++    const radioRows = radios.map((ap) => {
++      var _a2;
++      const checked = ap.bssid === _redHeimdallrSelection.bssid;
++      const band = _redHeimdallrBand(ap.channel);
++      const age = _redHeimdallrAge(ap.age_seconds);
++      return `<label class="flex items-center gap-3 rounded-lg border px-3 py-3 cursor-pointer ${checked ? "border-blue-500 bg-blue-950/40" : "border-transparent hover:bg-slate-800/70"}">
++                <input type="radio" name="red-heimdallr-radio" value="${escapeHtml(ap.bssid)}" ${checked ? "checked" : ""} onchange="redHeimdallrChooseAp(this.value)" class="accent-blue-500">
++                <span class="min-w-0 flex-1"><span class="font-semibold">${escapeHtml(band)}</span><span class="text-xs text-teal-300 ml-2">\u25CF ${escapeHtml(age)}</span><span class="block text-xs text-gray-400 font-mono mt-1">${escapeHtml(ap.bssid)} \xB7 ch ${escapeHtml(String((_a2 = ap.channel) != null ? _a2 : "?"))} \xB7 ${escapeHtml(ap.security || "unknown")} \xB7 PMF ${escapeHtml(ap.pmf_label || "unknown")}</span></span>
++                <span class="text-xs text-gray-400 whitespace-nowrap">${ap.rssi == null ? "?" : escapeHtml(String(ap.rssi) + " dBm")}</span>
++            </label>`;
++    }).join("");
++    return `<div class="rounded-lg border border-slate-700 overflow-hidden">
++            <button type="button" onclick="redHeimdallrToggleGroup(this)" aria-expanded="${expanded ? "true" : "false"}" class="w-full flex items-center justify-between gap-3 px-3 py-3 bg-slate-800/70 hover:bg-slate-700/70 text-left">
++                <span class="font-semibold">${expanded ? "\u2304" : "\u203A"} ${escapeHtml(ssid)}</span><span class="text-xs text-gray-400">${radios.length} ${radios.length === 1 ? "radio" : "radios"}</span>
++            </button><div class="${expanded ? "" : "hidden"} p-1 space-y-1">${radioRows}</div>
++        </div>`;
++  }).join("") : _redHeimdallrEmpty("No access points have been observed yet.");
++  const scopeAps = _redHeimdallrScopedAps();
++  const clients = _redHeimdallrScopedClients();
++  if (subtitle) subtitle.textContent = selected ? `Observed for ${selected.ssid || "(hidden or unknown)"} \xB7 ${_redHeimdallrSelection.siblings && selected.ssid_known ? "all observed radios" : "selected radio"}` : "Choose an access point radio.";
++  if (context) context.textContent = !selected ? "Select a radio to review its client observations." : _redHeimdallrSelection.siblings && selected.ssid_known ? `Showing observations across radios for ${selected.ssid || "(hidden or unknown)"}` : `Showing client observations for ${selected.bssid} \xB7 channel ${(_a = selected.channel) != null ? _a : "?"}`;
++  if (clientCount) clientCount.textContent = `${clients.length} ${clients.length === 1 ? "client" : "clients"} shown`;
++  clientBox.innerHTML = !selected ? _redHeimdallrEmpty("Select an access point radio to see observed clients.") : clients.length ? clients.map((client) => {
++    var _a2;
++    const checked = client.mac === _redHeimdallrSelection.client;
++    const observedAp = _redHeimdallrSelection.aps.find((ap) => ap.bssid === client.bssid);
++    return `<label class="flex items-center gap-3 rounded-lg border px-3 py-3 cursor-pointer ${checked ? "border-blue-500 bg-blue-950/40" : "border-transparent hover:bg-slate-800/70"} ${_redHeimdallrSelection.broadcast ? "opacity-50" : ""}">
++                <input type="radio" name="red-heimdallr-client" value="${escapeHtml(client.mac)}" ${checked ? "checked" : ""} ${_redHeimdallrSelection.broadcast ? "disabled" : ""} onchange="redHeimdallrChooseClient(this.value)" class="accent-blue-500">
++                <span class="min-w-0 flex-1"><span class="font-mono text-xs">${escapeHtml(client.mac)}</span><span class="block text-xs text-gray-400 mt-1">${escapeHtml(client.security || "unknown")} \xB7 last observed ${observedAp ? `on ${observedAp.bssid} \xB7 ch ${(_a2 = observedAp.channel) != null ? _a2 : "?"}` : "on an unknown AP"}</span></span>
++                <span class="text-xs text-gray-400 whitespace-nowrap">${escapeHtml(_redHeimdallrAge(client.age_seconds))}</span>
++            </label>`;
++  }).join("") : _redHeimdallrEmpty("No client observations are recorded for this radio scope.");
++  const siblingControl = document.getElementById("red-heimdallr-siblings");
++  const broadcastControl = document.getElementById("red-heimdallr-broadcast");
++  if (siblingControl) siblingControl.checked = _redHeimdallrSelection.siblings;
++  if (broadcastControl) broadcastControl.checked = _redHeimdallrSelection.broadcast;
++  const sumSsid = document.getElementById("red-heimdallr-sum-ssid");
++  const sumRadio = document.getElementById("red-heimdallr-sum-radio");
++  const sumClient = document.getElementById("red-heimdallr-sum-client");
++  const continueButton = document.getElementById("red-heimdallr-continue");
++  const message = document.getElementById("red-heimdallr-handoff-msg");
++  if (sumSsid) sumSsid.textContent = selected ? selected.ssid || "(hidden or unknown)" : "Choose an AP";
++  if (sumRadio) sumRadio.textContent = !selected ? "Choose a radio" : _redHeimdallrSelection.siblings && scopeAps.length > 1 ? `Run on ${selected.bssid} ch ${(_b = selected.channel) != null ? _b : "?"} \xB7 ${scopeAps.length} radio${scopeAps.length === 1 ? "" : "s"} in view` : `${selected.bssid} \xB7 ${_redHeimdallrBand(selected.channel)} ch ${(_c = selected.channel) != null ? _c : "?"}`;
++  if (sumClient) sumClient.textContent = _redHeimdallrSelection.broadcast ? "Broadcast" : _redHeimdallrSelection.client || "Choose a client";
++  const ready = !!selected && (_redHeimdallrSelection.broadcast || !!_redHeimdallrSelection.client);
++  if (continueButton) continueButton.disabled = !ready;
++  if (message) message.textContent = !selected ? "Select a radio to begin." : !_redHeimdallrSelection.broadcast && !_redHeimdallrSelection.client ? "Choose one observed client or explicitly select Broadcast client." : _redHeimdallrSelection.siblings && !selected.ssid_known ? "This radio has no known SSID, so sibling radios cannot be matched. The Engagements form will use this BSSID only." : _redHeimdallrSelection.siblings && scopeAps.length > 1 ? "Sibling radios are included for review; the Engagements run will target only the selected BSSID. Continuing only prepares the form." : "Continuing only prepares the Engagements form. It does not start a run.";
++}
++function redHeimdallrContinue() {
++  const selected = _redHeimdallrSelectedAp();
++  if (!selected || !_redHeimdallrSelection.broadcast && !_redHeimdallrSelection.client) return;
++  const relatedRadios = _redHeimdallrScopedAps().map((ap) => ({
++    bssid: ap.bssid,
++    channel: ap.channel,
++    ssid: ap.ssid || ""
++  }));
++  window._redHeimdallrPendingSelection = {
++    ssid: selected.ssid || "",
++    bssid: selected.bssid,
++    channel: selected.channel,
++    client: _redHeimdallrSelection.client,
++    broadcast: _redHeimdallrSelection.broadcast,
++    related_radios: relatedRadios
++  };
++  showTab("engagements");
++  if (typeof ulfApplyPendingHeimdallrSelection === "function") ulfApplyPendingHeimdallrSelection();
++  if (typeof ulfLoadPlaybooks === "function" && (!Array.isArray(ulfPlaybooks) || !ulfPlaybooks.length)) ulfLoadPlaybooks();
++}
++function _redHeimdallrRender(data) {
++  const sensor = data.sensor || {};
++  const status = document.getElementById("red-heimdallr-status");
++  const apBox = document.getElementById("red-heimdallr-aps");
++  const clientBox = document.getElementById("red-heimdallr-clients");
++  if (!status || !apBox || !clientBox) return;
++  const sensorState = !data.installed ? "No bridge status yet" : sensor.connected ? "Connected" : sensor.stale ? "Bridge data is stale" : sensor.state || "Unknown";
++  const listening = sensor.focus_channel ? `focused on channel ${sensor.focus_channel}` : sensor.channel_count ? `hopping ${sensor.channel_count} channels` : "channel plan unavailable";
++  status.innerHTML = [
++    _redHeimdallrTile("Sensor", sensorState, sensor.node || "Heimdallr"),
++    _redHeimdallrTile("Bridge / firmware / Heimdallr Patch", `${sensor.bridge_version || "unknown"} / ${sensor.firmware_version || "unknown"} / ${sensor.patch_version || "unknown"}`, sensor.chip || ""),
++    _redHeimdallrTile("Last heard", _redHeimdallrAge(sensor.age_seconds), listening),
++    _redHeimdallrTile("Observed activity", `${sensor.management_frames || 0} management frames`, `${sensor.deauth_frames || 0} deauth/disassoc \xB7 ${sensor.dropped_frames || 0} dropped`)
++  ].join("");
++  _redHeimdallrSelection.aps = Array.isArray(data.aps) ? data.aps : [];
++  _redHeimdallrSelection.clients = Array.isArray(data.clients) ? data.clients : [];
++  if (_redHeimdallrSelection.bssid && !_redHeimdallrSelectedAp()) {
++    _redHeimdallrSelection.bssid = "";
++    _redHeimdallrSelection.client = "";
++  }
++  if (_redHeimdallrSelection.client && !_redHeimdallrScopedClients().some((c) => c.mac === _redHeimdallrSelection.client)) {
++    _redHeimdallrSelection.client = "";
++  }
++  _redHeimdallrRenderSelection();
++}
++function loadRedHeimdallr(force) {
++  const status = document.getElementById("red-heimdallr-status");
++  if (!status) return;
++  if (force) status.innerHTML = '<div class="col-span-full text-sm text-gray-400">Refreshing Heimdallr data\u2026</div>';
++  fetch("/api/ulfberht/heimdallr", { cache: "no-store" }).then((response) => {
++    if (!response.ok) throw new Error("Heimdallr data is unavailable (" + response.status + ").");
++    return response.json();
++  }).then((data) => _redHeimdallrRender(data || {})).catch((error) => {
++    status.innerHTML = `<div class="col-span-full text-sm text-amber-300">${escapeHtml(error.message || "Could not load Heimdallr data.")}</div>`;
++  });
++}
++function redHeimdallrStartPolling() {
++  redHeimdallrStopPolling();
++  loadRedHeimdallr(true);
++  _redHeimdallrTimer = setInterval(() => {
++    const view = document.getElementById("mesh-view-heimdallr");
++    if (view && !view.classList.contains("hidden") && !document.hidden) loadRedHeimdallr(false);
++  }, 15e3);
++}
++function redHeimdallrStopPolling() {
++  if (_redHeimdallrTimer) {
++    clearInterval(_redHeimdallrTimer);
++    _redHeimdallrTimer = null;
++  }
++}
++function redHeimdallrShowSection(section) {
++  const names = ["recon", "intel", "actions", "settings"];
++  if (!names.includes(section)) return;
++  if (typeof window.redHeimdallrActionsShowSection === "function") {
++    window.redHeimdallrActionsShowSection(section);
++    return;
++  }
++  names.forEach((name) => {
++    var _a;
++    (_a = document.getElementById(`red-heimdallr-section-${name}`)) == null ? void 0 : _a.classList.toggle("hidden", name !== section);
++    const tab = document.getElementById(`red-heimdallr-tab-${name}`);
++    if (tab) {
++      tab.setAttribute("aria-selected", String(name === section));
++      tab.className = name === section ? "px-3 py-2 rounded-lg bg-sky-600 text-white font-semibold transition-colors" : "px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors";
++    }
++  });
++  if (section === "intel" && !_redHeimdallrIntelLoaded) redHeimdallrLoadIntel(false);
++}
++function redHeimdallrLoadIntel(force) {
++  const list = document.getElementById("red-heimdallr-intel-list");
++  const stamp = document.getElementById("red-heimdallr-intel-updated");
++  if (!list) return;
++  if (force || !_redHeimdallrIntelLoaded) list.innerHTML = '<div class="text-sm text-gray-400 p-2">Loading published Target Intel\u2026</div>';
++  fetch("/api/ulfberht/heimdallr/target-intel", { cache: "no-store" }).then((response) => {
++    if (!response.ok) throw new Error("Target Intel is unavailable (" + response.status + ").");
++    return response.json();
++  }).then((data) => {
++    _redHeimdallrIntelLoaded = true;
++    _redHeimdallrIntelAvailable = !!(data && data.available && Array.isArray(data.targets));
++    _redHeimdallrIntel = _redHeimdallrIntelAvailable ? data.targets : [];
++    if (stamp) stamp.textContent = data && data.available && data.generated_at ? `Report generated ${new Date(data.generated_at * 1e3).toLocaleString()} \xB7 ${data.target_count} radios` : "No published report";
++    if (!_redHeimdallrIntel.some((row) => row.bssid === _redHeimdallrIntelSelected)) _redHeimdallrIntelSelected = "";
++    redHeimdallrRenderIntelList();
++    redHeimdallrRenderIntelDetail();
++  }).catch((error) => {
++    _redHeimdallrIntelLoaded = false;
++    list.innerHTML = `<div class="text-sm text-amber-300 p-2">${escapeHtml(error.message || "Could not load Target Intel.")}</div>`;
++  });
++}
++function redHeimdallrRenderIntelList() {
++  var _a;
++  const box = document.getElementById("red-heimdallr-intel-list");
++  if (!box) return;
++  if (!_redHeimdallrIntelLoaded) {
++    box.innerHTML = '<div class="text-sm text-gray-400 p-2">No published report yet. From Ulfbehrt, run <code>sudo python3 -m heimdallr_ops report --publish</code>.</div>';
++    return;
++  }
++  if (!_redHeimdallrIntelAvailable) {
++    box.innerHTML = '<div class="text-sm text-gray-400 p-2">No published report yet. From Ulfbehrt, run <code>sudo python3 -m heimdallr_ops report --publish</code>.</div>';
++    return;
++  }
++  const query = (((_a = document.getElementById("red-heimdallr-intel-search")) == null ? void 0 : _a.value) || "").trim().toLowerCase();
++  const rows = _redHeimdallrIntel.filter((row) => [row.ssid, row.bssid, ...(row.client_history || []).map((client) => client.mac)].some((value) => String(value || "").toLowerCase().includes(query)));
++  box.innerHTML = rows.length ? rows.map((row) => {
++    var _a2;
++    const selected = row.bssid === _redHeimdallrIntelSelected;
++    return `<button type="button" onclick="redHeimdallrSelectIntel('${escapeHtml(row.bssid)}')" class="w-full text-left rounded-lg border px-3 py-3 ${selected ? "border-blue-500 bg-blue-950/40" : "border-slate-700 hover:bg-slate-800/70"}">
++            <span class="block font-semibold">${escapeHtml(row.ssid || "(not observed)")}</span>
++            <span class="block text-xs text-gray-400 font-mono mt-1">${escapeHtml(row.bssid)} \xB7 ${escapeHtml(_redHeimdallrBand(row.channel))} ch ${escapeHtml(String((_a2 = row.channel) != null ? _a2 : "?"))}</span>
++            <span class="block text-xs text-gray-500 mt-1">${Number(row.engagement_count || 0)} saved runs \xB7 AP last heard ${escapeHtml(_redHeimdallrAge(row.last_observed_age_seconds))}</span>
++        </button>`;
++  }).join("") : '<div class="text-sm text-gray-400 p-2">No radios match that filter.</div>';
++}
++function redHeimdallrSelectIntel(bssid) {
++  _redHeimdallrIntelSelected = bssid;
++  redHeimdallrRenderIntelList();
++  redHeimdallrRenderIntelDetail();
++}
++function redHeimdallrRenderIntelDetail() {
++  var _a, _b, _c;
++  const box = document.getElementById("red-heimdallr-intel-detail");
++  if (!box) return;
++  const target = _redHeimdallrIntel.find((row) => row.bssid === _redHeimdallrIntelSelected);
++  if (!target) {
++    box.innerHTML = '<div class="text-sm text-gray-400">Choose a radio to review its observed history.</div>';
++    return;
++  }
++  const outcomes = Object.entries(target.outcomes || {}).map(([name, count]) => `${escapeHtml(name)} ${Number(count)}`).join(" \xB7 ") || "no saved runs";
++  const siblings = (target.same_ssid_radios_observed || []).filter((row) => row.bssid !== target.bssid);
++  const clients = target.client_history || [];
++  const runs = target.engagements || [];
++  const age = _redHeimdallrAge(target.last_observed_age_seconds);
++  const runRows = runs.slice().reverse().map((run) => {
++    var _a2, _b2;
++    const extra = ((_a2 = run.radio_transition_observed) == null ? void 0 : _a2.length) ? "client transition observed" : ((_b2 = run.client_events) == null ? void 0 : _b2.length) ? "client join/roam observed" : "no client join/roam event recorded";
++    return `<li class="py-2 border-b border-slate-800"><b>${escapeHtml(run.id || "run")}</b> \xB7 ${escapeHtml(run.verdict || "unknown")} \xB7 ${escapeHtml(run.broadcast ? "broadcast client" : run.client || "client unknown")} \xB7 ${escapeHtml(_redHeimdallrAge(Math.max(0, Date.now() / 1e3 - (run.ts || 0))))}<div class="text-gray-500 mt-1">${Number(run.true_count || 0)} observed frames \xB7 ${Number(run.harvests || 0)} harvests \xB7 ${escapeHtml(extra)}</div></li>`;
++  }).join("");
++  box.innerHTML = `<div class="flex flex-wrap items-start justify-between gap-3"><div><h4 class="text-lg font-semibold">${escapeHtml(target.ssid || "(not observed)")}</h4><div class="font-mono text-xs text-gray-400 mt-1">${escapeHtml(target.bssid)}</div></div><button onclick="redHeimdallrUseIntelInRecon('${escapeHtml(target.bssid)}')" class="bg-Ragnar-600 hover:bg-Ragnar-700 text-white px-3 py-2 rounded-lg text-xs">Use this radio in Recon</button></div>
++        <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-2 mt-4">
++          <div class="bg-slate-900/60 rounded p-3 text-xs"><span class="text-gray-500">Radio</span><div class="mt-1">${escapeHtml(_redHeimdallrBand(target.channel))} ch ${escapeHtml(String((_a = target.channel) != null ? _a : "?"))}</div></div>
++          <div class="bg-slate-900/60 rounded p-3 text-xs"><span class="text-gray-500">Security / PMF</span><div class="mt-1">${escapeHtml(target.security || "unknown")} / ${escapeHtml(target.pmf || "unknown")}</div></div>
++          <div class="bg-slate-900/60 rounded p-3 text-xs"><span class="text-gray-500">AP last observed</span><div class="mt-1">${escapeHtml(age)}</div></div>
++          <div class="bg-slate-900/60 rounded p-3 text-xs"><span class="text-gray-500">Saved outcomes</span><div class="mt-1">${outcomes}</div></div>
++        </div>
++        <p class="text-xs text-gray-400 mt-3">Reaction observed in saved history: ${target.reaction_observed === null ? "no runs to assess" : target.reaction_observed ? "yes" : "no"}. Past outcomes are observations, not guarantees.</p>
++        <div class="grid md:grid-cols-2 gap-4 mt-4"><section><h5 class="font-semibold text-sm">Client history <span class="text-gray-500 font-normal">(${clients.length})</span></h5><ul class="text-xs text-gray-300 mt-2 space-y-1">${clients.length ? clients.map((client) => `<li class="py-2 border-b border-slate-800"><span class="font-mono">${escapeHtml(client.mac)}</span> \xB7 last seen ${escapeHtml(_redHeimdallrAge(client.last_observed_age_seconds))} \xB7 ${Number(client.engagement_count || 0)} directed runs \xB7 ${Number(client.harvests || 0)} harvests</li>`).join("") : '<li class="text-gray-500 py-2">No client history in this report.</li>'}</ul></section>
++        <section><h5 class="font-semibold text-sm">Other radios observed with this SSID <span class="text-gray-500 font-normal">(${siblings.length})</span></h5><ul class="text-xs text-gray-300 mt-2 space-y-1">${siblings.length ? siblings.map((radio) => {
++    var _a2;
++    return `<li class="py-2 border-b border-slate-800 font-mono">${escapeHtml(radio.bssid)} \xB7 ch ${escapeHtml(String((_a2 = radio.channel) != null ? _a2 : "?"))} \xB7 PMF ${escapeHtml(radio.pmf || "unknown")} \xB7 ${Number(radio.engagement_count || 0)} runs</li>`;
++  }).join("") : '<li class="text-gray-500 py-2">No sibling radios recorded.</li>'}</ul><h5 class="font-semibold text-sm mt-4">Broadcast history</h5><p class="text-xs text-gray-400 mt-2">${Number(((_b = target.broadcast_history) == null ? void 0 : _b.engagement_count) || 0)} runs \xB7 ${escapeHtml(Object.entries(((_c = target.broadcast_history) == null ? void 0 : _c.outcomes) || {}).map(([name, count]) => `${escapeHtml(name)} ${Number(count)}`).join(" \xB7 ") || "no saved runs")}</p><h5 class="font-semibold text-sm mt-4">Recent runs</h5><ul class="text-xs text-gray-300 mt-2">${runRows || '<li class="text-gray-500 py-2">No saved runs for this radio.</li>'}</ul></section></div>`;
++}
++function redHeimdallrUseIntelInRecon(bssid) {
++  const ap = _redHeimdallrSelection.aps.find((row) => row.bssid === bssid);
++  if (!ap) {
++    redHeimdallrShowSection("recon");
++    const message = document.getElementById("red-heimdallr-handoff-msg");
++    if (message) message.textContent = "This radio is in report history but is not in the current passive AP snapshot. Refresh sensor inventory before selecting it.";
++    return;
++  }
++  redHeimdallrShowSection("recon");
++  redHeimdallrChooseAp(bssid);
++}
+
+diff --git a/web/scripts/ragnar_modern.js b/web/scripts/ragnar_modern.js
+index 816b188..4883f9a 100644
+--- a/web/scripts/ragnar_modern.js
++++ b/web/scripts/ragnar_modern.js
+@@ -29620,8 +29620,8 @@ let _xferPollTimer = null;
+ 
+ // Toggle the Ragnar Mesh sub-views (Overview / File Transfer / Mesh Share).
+ function showMeshView(view) {
+-    const views = { overview: 'mesh-view-overview', transfer: 'mesh-view-transfer', share: 'mesh-view-share', cyd: 'mesh-view-cyd' };
+-    const navs = { overview: 'mesh-nav-overview', transfer: 'mesh-nav-transfer', share: 'mesh-nav-share', cyd: 'mesh-nav-cyd' };
++    const views = { overview: 'mesh-view-overview', transfer: 'mesh-view-transfer', share: 'mesh-view-share', cyd: 'mesh-view-cyd', heimdallr: 'mesh-view-heimdallr' };
++    const navs = { overview: 'mesh-nav-overview', transfer: 'mesh-nav-transfer', share: 'mesh-nav-share', cyd: 'mesh-nav-cyd', heimdallr: 'mesh-nav-heimdallr' };
+     Object.entries(views).forEach(([k, id]) => document.getElementById(id)?.classList.toggle('hidden', k !== view));
+     Object.entries(navs).forEach(([k, id]) => {
+         const el = document.getElementById(id);
+@@ -29636,6 +29636,8 @@ function showMeshView(view) {
+     else _xferStopPolling();
+     if (view === 'share') loadMeshShare();
+     if (view === 'cyd') { loadCydNodes(); loadCydTokens(); }
++    if (view === 'heimdallr') redHeimdallrStartPolling();
++    else redHeimdallrStopPolling();
+ }
+ 
+ // ── CYD hybrid nodes ─────────────────────────────────────────────────────────
+@@ -31866,6 +31868,7 @@ function ulfLoadPlaybooks() {
+             ulfPlaybookDesc();
+         }
+         ulfRenderLibrary();
++        if (typeof ulfApplyPendingHeimdallrSelection === 'function') ulfApplyPendingHeimdallrSelection();
+     }).catch(() => {});
+ }
+ 
+@@ -31928,6 +31931,63 @@ function ulfPlaybookDesc() {
+     const steps = (p.steps || []).map(s => s.phase + '/' + s.action + (s.active ? '*' : '')).join('  →  ');
+     desc.innerHTML = _esc(p.description || '') + '<br><span class="text-gray-600">' + _esc(steps) +
+         (p.active_steps ? '   ·   * = active step (runs when active assessment is on)' : '') + '</span>';
++    if (p.wireless) {
++        desc.innerHTML += '<br><span class="text-gray-500">Client/broadcast scope is context. A step must use {client} or {broadcast} explicitly to consume it.</span>';
++    }
++}
++
++function ulfWirelessClientScope() {
++    const broadcast = document.getElementById('ulf-broadcast');
++    const client = document.getElementById('ulf-client');
++    if (!broadcast || !client) return;
++    client.disabled = broadcast.checked;
++    if (broadcast.checked) client.value = '';
++}
++
++function ulfApplyPendingHeimdallrSelection() {
++    const target = window._redHeimdallrPendingSelection;
++    if (!target) return;
++    const msg = document.getElementById('ulf-run-msg');
++    const wirelessPlaybooks = (Array.isArray(ulfPlaybooks) ? ulfPlaybooks : [])
++        .filter(p => p.wireless && p.valid !== false);
++    if (!wirelessPlaybooks.length) {
++        if (msg) { msg.style.color = '#fbbf24'; msg.textContent = 'Heimdallr selected a target, but no valid wireless playbook is available yet.'; }
++        return;
++    }
++    const playbook = document.getElementById('ulf-playbook');
++    const current = wirelessPlaybooks.find(p => p.id === (playbook || {}).value);
++    if (!current && playbook) playbook.value = wirelessPlaybooks[0].id;
++    ulfPlaybookDesc();
++    const iface = document.getElementById('ulf-iface');
++    const bssid = document.getElementById('ulf-bssid');
++    const channel = document.getElementById('ulf-channel');
++    const client = document.getElementById('ulf-client');
++    const broadcast = document.getElementById('ulf-broadcast');
++    if (bssid) bssid.value = target.bssid || '';
++    if (channel) channel.value = target.channel == null ? '' : String(target.channel);
++    if (broadcast) broadcast.checked = !!target.broadcast;
++    if (client) client.value = target.broadcast ? '' : (target.client || '');
++    ulfWirelessClientScope();
++    window._ulfWirelessTargetContext = {
++        ssid: target.ssid || '', bssid: target.bssid || '', channel: target.channel,
++        client: target.client || '', broadcast: !!target.broadcast,
++        related_radios: Array.isArray(target.related_radios) ? target.related_radios : []
++    };
++    const related = window._ulfWirelessTargetContext.related_radios;
++    const relatedNote = related.length > 1
++        ? ' · sibling radios for reference: ' + related.map(r => _esc((r.bssid || '?') + ' ch ' + (r.channel ?? '?'))).join(', ')
++        : '';
++    const context = document.getElementById('ulf-wireless-target-context');
++    if (context) {
++        context.innerHTML = 'From Heimdallr: <b>' + _esc(target.ssid || '(hidden or unknown)') +
++            '</b> · <code>' + _esc(target.bssid || '') + '</code> · ch ' + _esc(String(target.channel ?? '?')) +
++            ' · ' + _esc(target.broadcast ? 'BROADCAST clients' : ('client ' + (target.client || 'not selected'))) +
++            relatedNote + '. Run target is the selected BSSID only. Review the interface and playbook; no run has started.';
++        context.classList.remove('hidden');
++    }
++    if (msg) { msg.style.color = '#9ca3af'; msg.textContent = 'Target prefilled from Heimdallr. Review the playbook and active setting, then use Run engagement when ready.'; }
++    window._redHeimdallrPendingSelection = null;
++    if (iface) iface.scrollIntoView({behavior: 'smooth', block: 'center'});
+ }
+ 
+ function ulfUploadPlaybook(input) {
+@@ -31979,7 +32039,8 @@ function ulfShowHelp() {
+     t += 'ACTIONS: ' + (cat.actions || []).map(a => a.action).join(', ') + '\n\n';
+     t += 'ALLOWLISTED TOOLS (command action): ' + (cat.tools || []).join(', ') + '\n\n';
+     t += 'ACTIVE TOOLS (run only with active assessment on): ' + (cat.active_tools || []).join(', ') + '\n\n';
+-    t += 'PLACEHOLDERS: ' + (cat.placeholders || []).join(', ') + '\n\n';
++    t += 'PLACEHOLDERS: ' + (cat.placeholders || []).join(', ') + '\n';
++    t += 'Wireless client context uses {client}; {broadcast} resolves to true or false. These are context values and do not change a playbook unless its steps use them.\n\n';
+     t += 'Steps marked "active": true (and assessment actions) run only with active testing enabled.\n';
+     t += 'command args are validated: allowlisted tool only, no shell metacharacters, argv (never a shell).';
+     pre.textContent = t;
+@@ -32028,8 +32089,29 @@ function ulfStartRun() {
+         body.iface = iface;
+         const bssid = ((document.getElementById('ulf-bssid') || {}).value || '').trim();
+         const channel = ((document.getElementById('ulf-channel') || {}).value || '').trim();
++        const client = ((document.getElementById('ulf-client') || {}).value || '').trim();
++        const broadcast = !!((document.getElementById('ulf-broadcast') || {}).checked);
+         if (bssid) body.bssid = bssid;
+         if (channel) body.channel = channel;
++        if (client) body.client = client;
++        body.broadcast = broadcast;
++        const targetContext = window._ulfWirelessTargetContext;
++        const knownSsid = targetContext && (targetContext.bssid || '').toLowerCase() === bssid.toLowerCase()
++            ? (targetContext.ssid || '(hidden or unknown)') : '(not resolved from Heimdallr)';
++        const relatedRadios = targetContext && (targetContext.bssid || '').toLowerCase() === bssid.toLowerCase()
++            ? (targetContext.related_radios || []).filter(r => (r.bssid || '').toLowerCase() !== bssid.toLowerCase()) : [];
++        const relatedSummary = relatedRadios.length
++            ? '\nSibling radios in view (reference only): ' + relatedRadios.map(r => (r.bssid || '?') + ' ch ' + (r.channel ?? '?')).join(', ')
++            : '';
++        const clientScope = broadcast ? 'ALL CLIENTS (BROADCAST)' : (client || '(not specified)');
++        const activeState = active ? 'ENABLED' : 'off';
++        const confirmText = 'WIRELESS ENGAGEMENT — review target before running\n\n' +
++            'SSID: ' + knownSsid + '\nBSSID: ' + (bssid || '(not specified)') +
++            '\nChannel: ' + (channel || '(not specified)') + '\nClient scope: ' + clientScope +
++            '\nPlaybook: ' + ((sel && sel.name) || pb || '(not selected)') +
++            '\nActive assessment: ' + activeState + relatedSummary +
++            '\n\nOnly the selected BSSID is the run target. Client scope is passed as context; the playbook must use {client} or {broadcast} explicitly to consume it. Continue?';
++        if (!window.confirm(confirmText)) return;
+     } else if (ulfScopeTargets && ulfScopeTargets.length) {
+         body.targets = ulfScopeTargets;
+     } else if (scope) {
+diff --git a/webapp_modern.py b/webapp_modern.py
+index 2b8bb82..5d18d27 100755
+--- a/webapp_modern.py
++++ b/webapp_modern.py
+@@ -75,6 +75,7 @@ from actions.lynis_pentest_ssh import LynisPentestSSH
+ from actions.connector_utils import CredentialChecker
+ from db_manager import get_db, DatabaseManager
+ from auth_manager import AuthManager
++import heimdallr_ulfberht_view
+ try:
+     import mesh_manager
+     mesh_available = True
+@@ -28491,6 +28492,310 @@ def _ulf_enabled():
+         return False
+ 
+ 
++@app.route('/api/ulfberht/heimdallr', methods=['GET'])
++def ulfberht_heimdallr_snapshot():
++    """Read-only Heimdallr sensor status and passive inventory for Ulfberht."""
++    if not _ulf_enabled():
++        return jsonify({"enabled": False, "error": "Not the Ulfberht edition."}), 403
++    try:
++        return jsonify({"enabled": True, **heimdallr_ulfberht_view.snapshot()})
++    except Exception:
++        logger.exception("Heimdallr Ulfberht view failed")
++        return jsonify({"enabled": True, "error": "Could not read Heimdallr data."}), 500
++
++
++@app.route('/api/ulfberht/heimdallr/target-intel', methods=['GET'])
++def ulfberht_heimdallr_target_intel():
++    """Read Ulfbehrt's published target report; this endpoint never runs report calculations."""
++    if not _ulf_enabled():
++        return jsonify({"enabled": False, "error": "Not the Ulfberht edition."}), 403
++    try:
++        return jsonify({"enabled": True, **heimdallr_ulfberht_view.target_intel_snapshot()})
++    except Exception:
++        logger.exception("Heimdallr Target Intel view failed")
++        return jsonify({"enabled": True, "available": False,
++                        "error": "Could not read the published Target Intel snapshot."}), 500
++
++
++@app.route('/api/ulfberht/heimdallr/action-interfaces', methods=['GET'])
++def ulfberht_heimdallr_action_interfaces():
++    if not _ulf_enabled():
++        return jsonify({"enabled": False, "error": "Not the Ulfberht edition."}), 403
++    return _ulf_heimdallr_runner_call({"op": "interfaces"})
++
++
++@app.route('/api/ulfberht/heimdallr/action-preview', methods=['POST'])
++def ulfberht_heimdallr_action_preview():
++    from flask import request
++    if not _ulf_enabled():
++        return jsonify({"enabled": False, "error": "Not the Ulfberht edition."}), 403
++    payload = request.get_json(silent=True)
++    if not isinstance(payload, dict):
++        return jsonify({"ok": False, "error": "JSON request required."}), 400
++    origin = request.headers.get("Origin")
++    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
++        return jsonify({"ok": False, "error": "Cross-origin action request rejected."}), 403
++    payload["op"] = "preview"
++    return _ulf_heimdallr_runner_call(payload)
++
++
++@app.route('/api/ulfberht/heimdallr/action-run', methods=['POST'])
++def ulfberht_heimdallr_action_run():
++    from flask import request
++    if not _ulf_enabled():
++        return jsonify({"enabled": False, "error": "Not the Ulfberht edition."}), 403
++    payload = request.get_json(silent=True)
++    if not isinstance(payload, dict):
++        return jsonify({"ok": False, "error": "JSON request required."}), 400
++    origin = request.headers.get("Origin")
++    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
++        return jsonify({"ok": False, "error": "Cross-origin action request rejected."}), 403
++    payload["op"] = "run"
++    return _ulf_heimdallr_runner_call(payload)
++
++
++def _ulf_heimdallr_runner_call(payload):
++    import json
++    import subprocess
++    try:
++        result = subprocess.run(["sudo", "-n", "/usr/local/sbin/ulfberht-heimdallr-runner"],
++                                input=json.dumps(payload), text=True, capture_output=True, timeout=240)
++        data = json.loads(result.stdout) if result.stdout else {}
++        if not isinstance(data, dict):
++            data = {"ok": False, "error": "Invalid response from scoped runner."}
++        if result.returncode and data.get("ok"):
++            data = {"ok": False, "error": "Scoped runner returned an unexpected status."}
++        return jsonify(data), (200 if data.get("ok") else 400)
++    except subprocess.TimeoutExpired:
++        return jsonify({"ok": False, "error": "Scoped action timed out; check Ragnar and the runner status."}), 504
++    except (OSError, ValueError):
++        return jsonify({"ok": False, "error": "Scoped action runner is unavailable."}), 503
++
++
++@app.route('/api/ulfberht/heimdallr/settings-status', methods=['GET'])
++def ulfberht_heimdallr_settings_status():
++    """Read installed Heimdallr and sensor update metadata for Settings."""
++    import json
++    from pathlib import Path
++    import subprocess
++    if not _ulf_enabled():
++        return jsonify({"enabled": False, "error": "Not the Ulfberht edition."}), 403
++    def read(path):
++        try:
++            value = json.loads(Path(path).read_text(encoding="utf-8"))
++            return value if isinstance(value, dict) else {}
++        except (OSError, ValueError):
++            return {}
++    status = read("/var/lib/heimdallr/status.json")
++    updates = read("/var/lib/heimdallr/updates.json")
++    installed = updates.get("installed") if isinstance(updates.get("installed"), dict) else {}
++    firmware_ready = updates.get("fw_ready") if isinstance(updates.get("fw_ready"), dict) else None
++    bridge_version = status.get("bridge_version") or installed.get("bridge")
++    def version_at_least(value, minimum):
++        try:
++            return tuple(int(part) for part in value.split(".")) >= tuple(int(part) for part in minimum.split("."))
++        except (AttributeError, TypeError, ValueError):
++            return False
++    firmware_service = Path("/etc/systemd/system/heimdallr-update.path").is_file()
++    firmware_updater_available = version_at_least(bridge_version, "0.17.0") and firmware_service
++    firmware_blockers = []
++    if not firmware_updater_available:
++        firmware_blockers.append("Firmware update service is not installed or the Bridge is older than 0.17.0.")
++    elif firmware_ready is None:
++        firmware_blockers.append("Run Check for Updates to refresh the firmware readiness check.")
++    elif firmware_ready.get("ok") is not True:
++        firmware_blockers.extend(str(item) for item in firmware_ready.get("problems", [])[:5])
++    can_update_firmware = firmware_updater_available and bool(firmware_ready and firmware_ready.get("ok") is True)
++    config = read("/etc/heimdallr-red/runner.json")
++    bridge_config = read("/etc/ragnar/heimdallr.json")
++    def head(path):
++        if not path:
++            return None
++        try:
++            result = subprocess.run(["git", "-c", "safe.directory=" + path, "-C", path,
++                                     "rev-parse", "--short", "HEAD"], capture_output=True,
++                                    text=True, timeout=4)
++            return result.stdout.strip() if result.returncode == 0 else None
++        except (OSError, subprocess.SubprocessError):
++            return None
++    ragnar_update = updates.get("ragnar") if isinstance(updates.get("ragnar"), dict) else {}
++    return jsonify({"enabled": True,
++                    "bridge": bridge_version,
++                    "firmware": status.get("fw_version") or installed.get("firmware"),
++                    "updates": updates,
++                    "can_update_firmware": can_update_firmware,
++                    "firmware_updater_available": firmware_updater_available,
++                    "firmware_ready": firmware_ready or {},
++                    "firmware_blockers": firmware_blockers,
++                    "red_commit": head(config.get("red_repo")),
++                    "ragnar_commit": head(config.get("ragnar_dir")),
++                    "ragnar_latest_commit": ragnar_update.get("latest"),
++                    "ragnar_update_state": ragnar_update.get("state"),
++                    "ragnar_update_error": ragnar_update.get("error"),
++                    "ragnar_branch": ragnar_update.get("branch"),
++                    "automatic_checks": bridge_config.get("check_updates", True) if bridge_config else None})
++
++
++@app.route('/api/ulfberht/heimdallr/settings', methods=['POST'])
++def ulfberht_heimdallr_settings_update():
++    """Change only the automatic-check preference or request a read-only check."""
++    import json
++    import os
++    import tempfile
++    import time
++    from pathlib import Path
++    from flask import request
++    if not _ulf_enabled():
++        return jsonify({"enabled": False, "error": "Not the Ulfberht edition."}), 403
++    origin = request.headers.get("Origin")
++    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
++        return jsonify({"ok": False, "error": "Cross-origin settings request rejected."}), 403
++    payload = request.get_json(silent=True)
++    if not isinstance(payload, dict) or set(payload) - {"check_updates", "check_now"}:
++        return jsonify({"ok": False, "error": "Invalid settings request."}), 400
++    if "check_updates" in payload and not isinstance(payload["check_updates"], bool):
++        return jsonify({"ok": False, "error": "Automatic check setting must be true or false."}), 400
++    if "check_now" in payload and payload["check_now"] is not True:
++        return jsonify({"ok": False, "error": "Invalid check request."}), 400
++    path = Path("/etc/ragnar/heimdallr.json")
++    try:
++        config = json.loads(path.read_text(encoding="utf-8"))
++        if not isinstance(config, dict):
++            raise ValueError("bridge config is not an object")
++        if "check_updates" in payload:
++            config["check_updates"] = payload["check_updates"]
++        if payload.get("check_now") is True:
++            config["update_check_request"] = {"at": round(time.time())}
++        fd, temp_name = tempfile.mkstemp(prefix=".heimdallr-", dir=str(path.parent))
++        try:
++            with os.fdopen(fd, "w", encoding="utf-8") as stream:
++                json.dump(config, stream, indent=2)
++                stream.write("\n")
++                stream.flush()
++                os.fsync(stream.fileno())
++            os.chmod(temp_name, path.stat().st_mode & 0o777)
++            os.replace(temp_name, path)
++        finally:
++            try:
++                os.unlink(temp_name)
++            except FileNotFoundError:
++                pass
++    except (OSError, ValueError, TypeError) as exc:
++        return jsonify({"ok": False, "error": "Could not save Heimdallr update settings: " + str(exc)}), 503
++    return jsonify({"ok": True, "check_updates": config.get("check_updates", True),
++                    "requested_at": (config.get("update_check_request") or {}).get("at")})
++
++
++
++
++@app.route('/api/ulfberht/heimdallr/settings/firmware-preview', methods=['GET'])
++def ulfberht_heimdallr_firmware_preview():
++    if not _ulf_enabled():
++        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
++    return _ulf_heimdallr_runner_call({"op": "firmware-preview"})
++
++
++@app.route('/api/ulfberht/heimdallr/settings/firmware-status', methods=['GET'])
++def ulfberht_heimdallr_firmware_status():
++    if not _ulf_enabled():
++        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
++    return _ulf_heimdallr_runner_call({"op": "firmware-status"})
++
++
++@app.route('/api/ulfberht/heimdallr/settings/firmware-start', methods=['POST'])
++def ulfberht_heimdallr_firmware_start():
++    from flask import request
++    if not _ulf_enabled():
++        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
++    origin = request.headers.get("Origin")
++    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
++        return jsonify({"ok": False, "error": "Cross-origin update request rejected."}), 403
++    payload = request.get_json(silent=True)
++    if not isinstance(payload, dict) or set(payload) != {"confirmed", "expected_version"}:
++        return jsonify({"ok": False, "error": "Invalid firmware update request."}), 400
++    payload["op"] = "firmware-start"
++    return _ulf_heimdallr_runner_call(payload)
++
++
++@app.route('/api/ulfberht/heimdallr/settings/ragnar-preview', methods=['GET'])
++def ulfberht_heimdallr_ragnar_preview():
++    if not _ulf_enabled():
++        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
++    return _ulf_heimdallr_runner_call({"op": "ragnar-update-preview"})
++
++
++@app.route('/api/ulfberht/heimdallr/settings/ragnar-status', methods=['GET'])
++def ulfberht_heimdallr_ragnar_status():
++    if not _ulf_enabled():
++        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
++    return _ulf_heimdallr_runner_call({"op": "ragnar-update-status"})
++
++
++@app.route('/api/ulfberht/heimdallr/settings/ragnar-start', methods=['POST'])
++def ulfberht_heimdallr_ragnar_start():
++    from flask import request
++    if not _ulf_enabled():
++        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
++    origin = request.headers.get("Origin")
++    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
++        return jsonify({"ok": False, "error": "Cross-origin Ragnar update request rejected."}), 403
++    payload = request.get_json(silent=True)
++    if not isinstance(payload, dict) or set(payload) != {"confirmed", "expected_commit"} or payload.get("confirmed") is not True:
++        return jsonify({"ok": False, "error": "Explicit Ragnar update confirmation is required."}), 400
++    payload["op"] = "ragnar-update-start"
++    return _ulf_heimdallr_runner_call(payload)
++
++
++@app.route('/api/ulfberht/heimdallr/settings/software-preview', methods=['GET'])
++def ulfberht_heimdallr_software_preview():
++    if not _ulf_enabled():
++        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
++    return _ulf_heimdallr_runner_call({"op": "software-update-preview"})
++
++
++@app.route('/api/ulfberht/heimdallr/settings/software-status', methods=['GET'])
++def ulfberht_heimdallr_software_status():
++    if not _ulf_enabled():
++        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
++    return _ulf_heimdallr_runner_call({"op": "software-update-status"})
++
++
++@app.route('/api/ulfberht/heimdallr/settings/software-start', methods=['POST'])
++def ulfberht_heimdallr_software_start():
++    from flask import request
++    if not _ulf_enabled():
++        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
++    origin = request.headers.get("Origin")
++    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
++        return jsonify({"ok": False, "error": "Cross-origin update request rejected."}), 403
++    payload = request.get_json(silent=True)
++    if not isinstance(payload, dict) or set(payload) != {"confirmed", "expected_bridge", "expected_patch"} or payload.get("confirmed") is not True:
++        return jsonify({"ok": False, "error": "Explicit Heimdallr software-update confirmation is required."}), 400
++    payload["op"] = "software-update-start"
++    return _ulf_heimdallr_runner_call(payload)
++
++
++@app.route('/api/ulfberht/heimdallr/fresh-status', methods=['GET'])
++def ulfberht_heimdallr_fresh_status():
++    if not _ulf_enabled():
++        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
++    return _ulf_heimdallr_runner_call({"op": "fresh-status"})
++
++
++@app.route('/api/ulfberht/heimdallr/fresh-start', methods=['POST'])
++def ulfberht_heimdallr_fresh_start():
++    from flask import request
++    if not _ulf_enabled():
++        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
++    origin = request.headers.get("Origin")
++    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
++        return jsonify({"ok": False, "error": "Cross-origin Start Fresh request rejected."}), 403
++    payload = request.get_json(silent=True)
++    if not isinstance(payload, dict) or set(payload) != {"confirmed"} or payload.get("confirmed") is not True:
++        return jsonify({"ok": False, "error": "Explicit Start Fresh confirmation is required."}), 400
++    return _ulf_heimdallr_runner_call({"op": "fresh-start", "confirmed": True})
++
++
+ def _ulf_extras_status():
+     """(list of {bin,name,category,present}, count present) for the extras set."""
+     out, present = [], 0
+@@ -28716,11 +29021,12 @@ def ulfberht_run_api():
+         active = bool(data.get('enable_active'))
+         # scope is a single IP/CIDR/host; targets is an optional list (e.g. from
+         # an uploaded targets file, one per line) and takes precedence. A wireless
+-        # playbook ignores scope/targets and uses iface/bssid/channel instead.
++        # wireless playbooks ignore scope/targets and use wireless target context.
+         run_id, err = ulfberht_engine.start_run(
+             data.get('playbook', ''), data.get('scope', ''),
+             enable_active=active, targets=data.get('targets'),
+-            iface=data.get('iface'), bssid=data.get('bssid'), channel=data.get('channel'))
++            iface=data.get('iface'), bssid=data.get('bssid'), channel=data.get('channel'),
++            client=data.get('client'), broadcast=data.get('broadcast', False))
+         if err:
+             return jsonify({"error": err}), 400
+         return jsonify({"run_id": run_id, "active": active, "active_blocked": False})

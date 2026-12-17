@@ -44,7 +44,7 @@ The following versions were observed together on the Ragnar OS-Ulfbehrt test Pi.
 | Heimdallr Bridge | 0.21.4 |
 | XIAO ESP32-C5 firmware | 0.7.1 |
 | Ragnar revision | `36120ff` |
-| Heimdallr patch | 0.1.27 |
+| Heimdallr patch | 0.1.28 |
 
 Ragnar and Heimdallr patch versions are tracked separately. The [patch catalog](integration/ulfberht-ragnar-patch.json)
 records each patch's source revision and checksum. Check patch readiness in

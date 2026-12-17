@@ -810,7 +810,10 @@ def main() -> int:
     scripts_dir = root / "web" / "scripts"
     script_source = Path(__file__).with_name("ulfberht-heimdallr-actions.js")
     script_dest = scripts_dir / "heimdallr_actions.js"
-    if not html_path.is_file() or not app_path.is_file() or not scripts_dir.is_dir() or not script_source.is_file():
+    view_script_source = Path(__file__).with_name("ulfberht-heimdallr-view.js")
+    view_script_dest = scripts_dir / "heimdallr_ulfberht.js"
+    if (not html_path.is_file() or not app_path.is_file() or not scripts_dir.is_dir()
+            or not script_source.is_file() or not view_script_source.is_file()):
         print("error: expected Ragnar files or the Actions runtime script are missing", file=sys.stderr)
         return 2
     html = html_path.read_text(encoding="utf-8")
@@ -937,15 +940,15 @@ def main() -> int:
         new_html,
     )
     if ACTION_SCRIPT_RE.search(new_html):
-        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261217-heimdallr-tabs-v3"></script>', new_html, count=1)
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261217-heimdallr-tabs-v4"></script>', new_html, count=1)
     else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261217-heimdallr-tabs-v3"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261217-heimdallr-tabs-v4"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     if SCRIPT_RE.search(new_html):
-        new_html = SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261217-heimdallr-tabs-v3"></script>', new_html, count=1)
+        new_html = SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261217-heimdallr-tabs-v4"></script>', new_html, count=1)
 
     new_app = app
     if not has_runner_routes:
@@ -974,10 +977,13 @@ def main() -> int:
 
     new_script = script_source.read_bytes()
     old_script = script_dest.read_bytes() if script_dest.exists() else None
+    new_view_script = view_script_source.read_bytes()
+    old_view_script = view_script_dest.read_bytes() if view_script_dest.exists() else None
     html_changed = new_html != html
     app_changed = new_app != app
     script_changed = old_script != new_script
-    if not html_changed and not app_changed and not script_changed:
+    view_script_changed = old_view_script != new_view_script
+    if not html_changed and not app_changed and not script_changed and not view_script_changed:
         if not args.no_runner_install:
             try:
                 install_privileged_runner(repo_root)
@@ -998,6 +1004,8 @@ def main() -> int:
         backups.append(backup(app_path))
     if script_changed and old_script is not None:
         backups.append(backup(script_dest))
+    if view_script_changed and old_view_script is not None:
+        backups.append(backup(view_script_dest))
     if not args.no_runner_install:
         try:
             install_privileged_runner(repo_root)
@@ -1011,6 +1019,8 @@ def main() -> int:
         app_path.write_text(new_app, encoding="utf-8")
     if script_changed:
         script_dest.write_bytes(new_script)
+    if view_script_changed:
+        view_script_dest.write_bytes(new_view_script)
     if patch_basis:
         local_version = refresh_local_patch_catalog(root, repo_root, patch_basis)
         if local_version:

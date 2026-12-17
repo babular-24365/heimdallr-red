@@ -26,6 +26,15 @@ def test_latest_patch_contains_ulfberht_runtime_files_and_valid_checksum():
     assert "_installed_patch_version()" in patch
     assert "Bridge / firmware / Heimdallr Patch" in patch
     assert "redHeimdallrActionsShowSection" in patch
-    assert "20261217-heimdallr-tabs-v3" in patch
+    assert "20261217-heimdallr-tabs-v4" in patch
     for section in ("recon", "intel", "actions", "settings"):
         assert f"onclick=\"redHeimdallrActionsShowSection('{section}')\"" in patch
+    for script in ("web/scripts/heimdallr_actions.js", "web/scripts/heimdallr_ulfberht.js"):
+        match = re.search(
+            rf"(?ms)^diff --git a/{re.escape(script)} b/{re.escape(script)}\n.*?^\+\+\+ b/{re.escape(script)}\n(?P<body>.*?)(?=^diff --git |\Z)",
+            patch,
+        )
+        assert match, f"missing patched browser script: {script}"
+        body = "\n".join(line[1:] for line in match.group("body").splitlines() if line.startswith("+"))
+        assert "?." not in body, f"optional chaining must be compiled out of {script}"
+        assert "??" not in body, f"nullish coalescing must be compiled out of {script}"

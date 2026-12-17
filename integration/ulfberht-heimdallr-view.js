@@ -1,0 +1,342 @@
+// ES2019-compatible build from the sibling .src.js file (esbuild target: chrome70).
+let _redHeimdallrTimer = null;
+let _redHeimdallrIntel = [];
+let _redHeimdallrIntelLoaded = false;
+let _redHeimdallrIntelAvailable = false;
+let _redHeimdallrIntelSelected = "";
+const _redHeimdallrSelection = {
+  aps: [],
+  clients: [],
+  bssid: "",
+  client: "",
+  siblings: false,
+  broadcast: false
+};
+function _redHeimdallrAge(seconds) {
+  if (typeof seconds !== "number") return "unknown";
+  if (seconds < 60) return seconds + "s ago";
+  if (seconds < 3600) return Math.floor(seconds / 60) + "m ago";
+  if (seconds < 86400) return Math.floor(seconds / 3600) + "h ago";
+  return Math.floor(seconds / 86400) + "d ago";
+}
+function _redHeimdallrBand(channel) {
+  const number = Number(channel);
+  if (channel === null || channel === void 0 || channel === "" || !Number.isFinite(number)) return "band unknown";
+  return number <= 14 ? "2.4 GHz" : "5 GHz";
+}
+function _redHeimdallrTile(label, value, detail) {
+  return `<div class="bg-slate-900/50 rounded-lg p-3">
+        <div class="text-xs uppercase tracking-wide text-gray-500">${escapeHtml(label)}</div>
+        <div class="text-lg font-semibold text-gray-100 mt-1">${escapeHtml(String(value))}</div>
+        ${detail ? `<div class="text-xs text-gray-500 mt-1">${escapeHtml(detail)}</div>` : ""}
+    </div>`;
+}
+function _redHeimdallrEmpty(message) {
+  return `<div class="p-4 text-gray-500">${escapeHtml(message)}</div>`;
+}
+function _redHeimdallrSelectedAp() {
+  return _redHeimdallrSelection.aps.find((ap) => ap.bssid === _redHeimdallrSelection.bssid) || null;
+}
+function _redHeimdallrScopedAps() {
+  const selected = _redHeimdallrSelectedAp();
+  if (!selected) return [];
+  if (!_redHeimdallrSelection.siblings) return [selected];
+  if (!selected.ssid_known) return [selected];
+  return _redHeimdallrSelection.aps.filter((ap) => ap.ssid_known && ap.ssid === selected.ssid);
+}
+function _redHeimdallrScopedClients() {
+  const selected = _redHeimdallrSelectedAp();
+  if (!selected) return [];
+  const bssids = new Set(_redHeimdallrScopedAps().map((ap) => ap.bssid));
+  const unique = /* @__PURE__ */ new Map();
+  _redHeimdallrSelection.clients.forEach((client) => {
+    const inScope = bssids.has(client.bssid) || selected.ssid_known && !client.bssid && client.ssid && client.ssid === selected.ssid;
+    if (inScope && client.mac && !unique.has(client.mac)) unique.set(client.mac, client);
+  });
+  return Array.from(unique.values());
+}
+function redHeimdallrToggleGroup(button) {
+  const rows = button && button.nextElementSibling;
+  if (!rows) return;
+  const opening = rows.classList.contains("hidden");
+  rows.classList.toggle("hidden", !opening);
+  button.setAttribute("aria-expanded", opening ? "true" : "false");
+}
+function redHeimdallrChooseAp(bssid) {
+  _redHeimdallrSelection.bssid = bssid;
+  if (_redHeimdallrSelection.client && !_redHeimdallrScopedClients().some((c) => c.mac === _redHeimdallrSelection.client)) {
+    _redHeimdallrSelection.client = "";
+  }
+  _redHeimdallrRenderSelection();
+}
+function redHeimdallrChooseClient(mac) {
+  if (_redHeimdallrSelection.broadcast) return;
+  _redHeimdallrSelection.client = mac;
+  _redHeimdallrRenderSelection();
+}
+function redHeimdallrScopeChanged() {
+  const control = document.getElementById("red-heimdallr-siblings");
+  _redHeimdallrSelection.siblings = !!(control && control.checked);
+  if (_redHeimdallrSelection.client && !_redHeimdallrScopedClients().some((c) => c.mac === _redHeimdallrSelection.client)) {
+    _redHeimdallrSelection.client = "";
+  }
+  _redHeimdallrRenderSelection();
+}
+function redHeimdallrBroadcastChanged() {
+  const control = document.getElementById("red-heimdallr-broadcast");
+  _redHeimdallrSelection.broadcast = !!(control && control.checked);
+  if (_redHeimdallrSelection.broadcast) _redHeimdallrSelection.client = "";
+  _redHeimdallrRenderSelection();
+}
+function _redHeimdallrRenderSelection() {
+  var _a, _b, _c;
+  const apBox = document.getElementById("red-heimdallr-aps");
+  const clientBox = document.getElementById("red-heimdallr-clients");
+  const apCount = document.getElementById("red-heimdallr-ap-count");
+  const clientCount = document.getElementById("red-heimdallr-client-count");
+  const subtitle = document.getElementById("red-heimdallr-client-subtitle");
+  const context = document.getElementById("red-heimdallr-client-context");
+  const selected = _redHeimdallrSelectedAp();
+  if (!apBox || !clientBox) return;
+  const groups = /* @__PURE__ */ new Map();
+  _redHeimdallrSelection.aps.forEach((ap) => {
+    const name = ap.ssid_known ? ap.ssid : `(hidden or unknown) \xB7 ${ap.bssid}`;
+    const key = ap.ssid_known ? `ssid:${ap.ssid}` : `bssid:${ap.bssid}`;
+    if (!groups.has(key)) groups.set(key, { name, radios: [] });
+    groups.get(key).radios.push(ap);
+  });
+  const groupEntries = Array.from(groups.entries());
+  if (apCount) apCount.textContent = `${groupEntries.length} groups \xB7 ${_redHeimdallrSelection.aps.length} radios`;
+  apBox.innerHTML = groupEntries.length ? groupEntries.map(([, group], groupIndex) => {
+    const { name: ssid, radios } = group;
+    const expanded = radios.some((ap) => ap.bssid === _redHeimdallrSelection.bssid) || !selected && groupIndex === 0;
+    const radioRows = radios.map((ap) => {
+      var _a2;
+      const checked = ap.bssid === _redHeimdallrSelection.bssid;
+      const band = _redHeimdallrBand(ap.channel);
+      const age = _redHeimdallrAge(ap.age_seconds);
+      return `<label class="flex items-center gap-3 rounded-lg border px-3 py-3 cursor-pointer ${checked ? "border-blue-500 bg-blue-950/40" : "border-transparent hover:bg-slate-800/70"}">
+                <input type="radio" name="red-heimdallr-radio" value="${escapeHtml(ap.bssid)}" ${checked ? "checked" : ""} onchange="redHeimdallrChooseAp(this.value)" class="accent-blue-500">
+                <span class="min-w-0 flex-1"><span class="font-semibold">${escapeHtml(band)}</span><span class="text-xs text-teal-300 ml-2">\u25CF ${escapeHtml(age)}</span><span class="block text-xs text-gray-400 font-mono mt-1">${escapeHtml(ap.bssid)} \xB7 ch ${escapeHtml(String((_a2 = ap.channel) != null ? _a2 : "?"))} \xB7 ${escapeHtml(ap.security || "unknown")} \xB7 PMF ${escapeHtml(ap.pmf_label || "unknown")}</span></span>
+                <span class="text-xs text-gray-400 whitespace-nowrap">${ap.rssi == null ? "?" : escapeHtml(String(ap.rssi) + " dBm")}</span>
+            </label>`;
+    }).join("");
+    return `<div class="rounded-lg border border-slate-700 overflow-hidden">
+            <button type="button" onclick="redHeimdallrToggleGroup(this)" aria-expanded="${expanded ? "true" : "false"}" class="w-full flex items-center justify-between gap-3 px-3 py-3 bg-slate-800/70 hover:bg-slate-700/70 text-left">
+                <span class="font-semibold">${expanded ? "\u2304" : "\u203A"} ${escapeHtml(ssid)}</span><span class="text-xs text-gray-400">${radios.length} ${radios.length === 1 ? "radio" : "radios"}</span>
+            </button><div class="${expanded ? "" : "hidden"} p-1 space-y-1">${radioRows}</div>
+        </div>`;
+  }).join("") : _redHeimdallrEmpty("No access points have been observed yet.");
+  const scopeAps = _redHeimdallrScopedAps();
+  const clients = _redHeimdallrScopedClients();
+  if (subtitle) subtitle.textContent = selected ? `Observed for ${selected.ssid || "(hidden or unknown)"} \xB7 ${_redHeimdallrSelection.siblings && selected.ssid_known ? "all observed radios" : "selected radio"}` : "Choose an access point radio.";
+  if (context) context.textContent = !selected ? "Select a radio to review its client observations." : _redHeimdallrSelection.siblings && selected.ssid_known ? `Showing observations across radios for ${selected.ssid || "(hidden or unknown)"}` : `Showing client observations for ${selected.bssid} \xB7 channel ${(_a = selected.channel) != null ? _a : "?"}`;
+  if (clientCount) clientCount.textContent = `${clients.length} ${clients.length === 1 ? "client" : "clients"} shown`;
+  clientBox.innerHTML = !selected ? _redHeimdallrEmpty("Select an access point radio to see observed clients.") : clients.length ? clients.map((client) => {
+    var _a2;
+    const checked = client.mac === _redHeimdallrSelection.client;
+    const observedAp = _redHeimdallrSelection.aps.find((ap) => ap.bssid === client.bssid);
+    return `<label class="flex items-center gap-3 rounded-lg border px-3 py-3 cursor-pointer ${checked ? "border-blue-500 bg-blue-950/40" : "border-transparent hover:bg-slate-800/70"} ${_redHeimdallrSelection.broadcast ? "opacity-50" : ""}">
+                <input type="radio" name="red-heimdallr-client" value="${escapeHtml(client.mac)}" ${checked ? "checked" : ""} ${_redHeimdallrSelection.broadcast ? "disabled" : ""} onchange="redHeimdallrChooseClient(this.value)" class="accent-blue-500">
+                <span class="min-w-0 flex-1"><span class="font-mono text-xs">${escapeHtml(client.mac)}</span><span class="block text-xs text-gray-400 mt-1">${escapeHtml(client.security || "unknown")} \xB7 last observed ${observedAp ? `on ${observedAp.bssid} \xB7 ch ${(_a2 = observedAp.channel) != null ? _a2 : "?"}` : "on an unknown AP"}</span></span>
+                <span class="text-xs text-gray-400 whitespace-nowrap">${escapeHtml(_redHeimdallrAge(client.age_seconds))}</span>
+            </label>`;
+  }).join("") : _redHeimdallrEmpty("No client observations are recorded for this radio scope.");
+  const siblingControl = document.getElementById("red-heimdallr-siblings");
+  const broadcastControl = document.getElementById("red-heimdallr-broadcast");
+  if (siblingControl) siblingControl.checked = _redHeimdallrSelection.siblings;
+  if (broadcastControl) broadcastControl.checked = _redHeimdallrSelection.broadcast;
+  const sumSsid = document.getElementById("red-heimdallr-sum-ssid");
+  const sumRadio = document.getElementById("red-heimdallr-sum-radio");
+  const sumClient = document.getElementById("red-heimdallr-sum-client");
+  const continueButton = document.getElementById("red-heimdallr-continue");
+  const message = document.getElementById("red-heimdallr-handoff-msg");
+  if (sumSsid) sumSsid.textContent = selected ? selected.ssid || "(hidden or unknown)" : "Choose an AP";
+  if (sumRadio) sumRadio.textContent = !selected ? "Choose a radio" : _redHeimdallrSelection.siblings && scopeAps.length > 1 ? `Run on ${selected.bssid} ch ${(_b = selected.channel) != null ? _b : "?"} \xB7 ${scopeAps.length} radio${scopeAps.length === 1 ? "" : "s"} in view` : `${selected.bssid} \xB7 ${_redHeimdallrBand(selected.channel)} ch ${(_c = selected.channel) != null ? _c : "?"}`;
+  if (sumClient) sumClient.textContent = _redHeimdallrSelection.broadcast ? "Broadcast" : _redHeimdallrSelection.client || "Choose a client";
+  const ready = !!selected && (_redHeimdallrSelection.broadcast || !!_redHeimdallrSelection.client);
+  if (continueButton) continueButton.disabled = !ready;
+  if (message) message.textContent = !selected ? "Select a radio to begin." : !_redHeimdallrSelection.broadcast && !_redHeimdallrSelection.client ? "Choose one observed client or explicitly select Broadcast client." : _redHeimdallrSelection.siblings && !selected.ssid_known ? "This radio has no known SSID, so sibling radios cannot be matched. The Engagements form will use this BSSID only." : _redHeimdallrSelection.siblings && scopeAps.length > 1 ? "Sibling radios are included for review; the Engagements run will target only the selected BSSID. Continuing only prepares the form." : "Continuing only prepares the Engagements form. It does not start a run.";
+}
+function redHeimdallrContinue() {
+  const selected = _redHeimdallrSelectedAp();
+  if (!selected || !_redHeimdallrSelection.broadcast && !_redHeimdallrSelection.client) return;
+  const relatedRadios = _redHeimdallrScopedAps().map((ap) => ({
+    bssid: ap.bssid,
+    channel: ap.channel,
+    ssid: ap.ssid || ""
+  }));
+  window._redHeimdallrPendingSelection = {
+    ssid: selected.ssid || "",
+    bssid: selected.bssid,
+    channel: selected.channel,
+    client: _redHeimdallrSelection.client,
+    broadcast: _redHeimdallrSelection.broadcast,
+    related_radios: relatedRadios
+  };
+  showTab("engagements");
+  if (typeof ulfApplyPendingHeimdallrSelection === "function") ulfApplyPendingHeimdallrSelection();
+  if (typeof ulfLoadPlaybooks === "function" && (!Array.isArray(ulfPlaybooks) || !ulfPlaybooks.length)) ulfLoadPlaybooks();
+}
+function _redHeimdallrRender(data) {
+  const sensor = data.sensor || {};
+  const status = document.getElementById("red-heimdallr-status");
+  const apBox = document.getElementById("red-heimdallr-aps");
+  const clientBox = document.getElementById("red-heimdallr-clients");
+  if (!status || !apBox || !clientBox) return;
+  const sensorState = !data.installed ? "No bridge status yet" : sensor.connected ? "Connected" : sensor.stale ? "Bridge data is stale" : sensor.state || "Unknown";
+  const listening = sensor.focus_channel ? `focused on channel ${sensor.focus_channel}` : sensor.channel_count ? `hopping ${sensor.channel_count} channels` : "channel plan unavailable";
+  status.innerHTML = [
+    _redHeimdallrTile("Sensor", sensorState, sensor.node || "Heimdallr"),
+    _redHeimdallrTile("Bridge / firmware / Heimdallr Patch", `${sensor.bridge_version || "unknown"} / ${sensor.firmware_version || "unknown"} / ${sensor.patch_version || "unknown"}`, sensor.chip || ""),
+    _redHeimdallrTile("Last heard", _redHeimdallrAge(sensor.age_seconds), listening),
+    _redHeimdallrTile("Observed activity", `${sensor.management_frames || 0} management frames`, `${sensor.deauth_frames || 0} deauth/disassoc \xB7 ${sensor.dropped_frames || 0} dropped`)
+  ].join("");
+  _redHeimdallrSelection.aps = Array.isArray(data.aps) ? data.aps : [];
+  _redHeimdallrSelection.clients = Array.isArray(data.clients) ? data.clients : [];
+  if (_redHeimdallrSelection.bssid && !_redHeimdallrSelectedAp()) {
+    _redHeimdallrSelection.bssid = "";
+    _redHeimdallrSelection.client = "";
+  }
+  if (_redHeimdallrSelection.client && !_redHeimdallrScopedClients().some((c) => c.mac === _redHeimdallrSelection.client)) {
+    _redHeimdallrSelection.client = "";
+  }
+  _redHeimdallrRenderSelection();
+}
+function loadRedHeimdallr(force) {
+  const status = document.getElementById("red-heimdallr-status");
+  if (!status) return;
+  if (force) status.innerHTML = '<div class="col-span-full text-sm text-gray-400">Refreshing Heimdallr data\u2026</div>';
+  fetch("/api/ulfberht/heimdallr", { cache: "no-store" }).then((response) => {
+    if (!response.ok) throw new Error("Heimdallr data is unavailable (" + response.status + ").");
+    return response.json();
+  }).then((data) => _redHeimdallrRender(data || {})).catch((error) => {
+    status.innerHTML = `<div class="col-span-full text-sm text-amber-300">${escapeHtml(error.message || "Could not load Heimdallr data.")}</div>`;
+  });
+}
+function redHeimdallrStartPolling() {
+  redHeimdallrStopPolling();
+  loadRedHeimdallr(true);
+  _redHeimdallrTimer = setInterval(() => {
+    const view = document.getElementById("mesh-view-heimdallr");
+    if (view && !view.classList.contains("hidden") && !document.hidden) loadRedHeimdallr(false);
+  }, 15e3);
+}
+function redHeimdallrStopPolling() {
+  if (_redHeimdallrTimer) {
+    clearInterval(_redHeimdallrTimer);
+    _redHeimdallrTimer = null;
+  }
+}
+function redHeimdallrShowSection(section) {
+  const names = ["recon", "intel", "actions", "settings"];
+  if (!names.includes(section)) return;
+  if (typeof window.redHeimdallrActionsShowSection === "function") {
+    window.redHeimdallrActionsShowSection(section);
+    return;
+  }
+  names.forEach((name) => {
+    var _a;
+    (_a = document.getElementById(`red-heimdallr-section-${name}`)) == null ? void 0 : _a.classList.toggle("hidden", name !== section);
+    const tab = document.getElementById(`red-heimdallr-tab-${name}`);
+    if (tab) {
+      tab.setAttribute("aria-selected", String(name === section));
+      tab.className = name === section ? "px-3 py-2 rounded-lg bg-sky-600 text-white font-semibold transition-colors" : "px-3 py-2 rounded-lg bg-slate-700 text-gray-200 hover:bg-slate-600 transition-colors";
+    }
+  });
+  if (section === "intel" && !_redHeimdallrIntelLoaded) redHeimdallrLoadIntel(false);
+}
+function redHeimdallrLoadIntel(force) {
+  const list = document.getElementById("red-heimdallr-intel-list");
+  const stamp = document.getElementById("red-heimdallr-intel-updated");
+  if (!list) return;
+  if (force || !_redHeimdallrIntelLoaded) list.innerHTML = '<div class="text-sm text-gray-400 p-2">Loading published Target Intel\u2026</div>';
+  fetch("/api/ulfberht/heimdallr/target-intel", { cache: "no-store" }).then((response) => {
+    if (!response.ok) throw new Error("Target Intel is unavailable (" + response.status + ").");
+    return response.json();
+  }).then((data) => {
+    _redHeimdallrIntelLoaded = true;
+    _redHeimdallrIntelAvailable = !!(data && data.available && Array.isArray(data.targets));
+    _redHeimdallrIntel = _redHeimdallrIntelAvailable ? data.targets : [];
+    if (stamp) stamp.textContent = data && data.available && data.generated_at ? `Report generated ${new Date(data.generated_at * 1e3).toLocaleString()} \xB7 ${data.target_count} radios` : "No published report";
+    if (!_redHeimdallrIntel.some((row) => row.bssid === _redHeimdallrIntelSelected)) _redHeimdallrIntelSelected = "";
+    redHeimdallrRenderIntelList();
+    redHeimdallrRenderIntelDetail();
+  }).catch((error) => {
+    _redHeimdallrIntelLoaded = false;
+    list.innerHTML = `<div class="text-sm text-amber-300 p-2">${escapeHtml(error.message || "Could not load Target Intel.")}</div>`;
+  });
+}
+function redHeimdallrRenderIntelList() {
+  var _a;
+  const box = document.getElementById("red-heimdallr-intel-list");
+  if (!box) return;
+  if (!_redHeimdallrIntelLoaded) {
+    box.innerHTML = '<div class="text-sm text-gray-400 p-2">No published report yet. From Ulfbehrt, run <code>sudo python3 -m heimdallr_ops report --publish</code>.</div>';
+    return;
+  }
+  if (!_redHeimdallrIntelAvailable) {
+    box.innerHTML = '<div class="text-sm text-gray-400 p-2">No published report yet. From Ulfbehrt, run <code>sudo python3 -m heimdallr_ops report --publish</code>.</div>';
+    return;
+  }
+  const query = (((_a = document.getElementById("red-heimdallr-intel-search")) == null ? void 0 : _a.value) || "").trim().toLowerCase();
+  const rows = _redHeimdallrIntel.filter((row) => [row.ssid, row.bssid, ...(row.client_history || []).map((client) => client.mac)].some((value) => String(value || "").toLowerCase().includes(query)));
+  box.innerHTML = rows.length ? rows.map((row) => {
+    var _a2;
+    const selected = row.bssid === _redHeimdallrIntelSelected;
+    return `<button type="button" onclick="redHeimdallrSelectIntel('${escapeHtml(row.bssid)}')" class="w-full text-left rounded-lg border px-3 py-3 ${selected ? "border-blue-500 bg-blue-950/40" : "border-slate-700 hover:bg-slate-800/70"}">
+            <span class="block font-semibold">${escapeHtml(row.ssid || "(not observed)")}</span>
+            <span class="block text-xs text-gray-400 font-mono mt-1">${escapeHtml(row.bssid)} \xB7 ${escapeHtml(_redHeimdallrBand(row.channel))} ch ${escapeHtml(String((_a2 = row.channel) != null ? _a2 : "?"))}</span>
+            <span class="block text-xs text-gray-500 mt-1">${Number(row.engagement_count || 0)} saved runs \xB7 AP last heard ${escapeHtml(_redHeimdallrAge(row.last_observed_age_seconds))}</span>
+        </button>`;
+  }).join("") : '<div class="text-sm text-gray-400 p-2">No radios match that filter.</div>';
+}
+function redHeimdallrSelectIntel(bssid) {
+  _redHeimdallrIntelSelected = bssid;
+  redHeimdallrRenderIntelList();
+  redHeimdallrRenderIntelDetail();
+}
+function redHeimdallrRenderIntelDetail() {
+  var _a, _b, _c;
+  const box = document.getElementById("red-heimdallr-intel-detail");
+  if (!box) return;
+  const target = _redHeimdallrIntel.find((row) => row.bssid === _redHeimdallrIntelSelected);
+  if (!target) {
+    box.innerHTML = '<div class="text-sm text-gray-400">Choose a radio to review its observed history.</div>';
+    return;
+  }
+  const outcomes = Object.entries(target.outcomes || {}).map(([name, count]) => `${escapeHtml(name)} ${Number(count)}`).join(" \xB7 ") || "no saved runs";
+  const siblings = (target.same_ssid_radios_observed || []).filter((row) => row.bssid !== target.bssid);
+  const clients = target.client_history || [];
+  const runs = target.engagements || [];
+  const age = _redHeimdallrAge(target.last_observed_age_seconds);
+  const runRows = runs.slice().reverse().map((run) => {
+    var _a2, _b2;
+    const extra = ((_a2 = run.radio_transition_observed) == null ? void 0 : _a2.length) ? "client transition observed" : ((_b2 = run.client_events) == null ? void 0 : _b2.length) ? "client join/roam observed" : "no client join/roam event recorded";
+    return `<li class="py-2 border-b border-slate-800"><b>${escapeHtml(run.id || "run")}</b> \xB7 ${escapeHtml(run.verdict || "unknown")} \xB7 ${escapeHtml(run.broadcast ? "broadcast client" : run.client || "client unknown")} \xB7 ${escapeHtml(_redHeimdallrAge(Math.max(0, Date.now() / 1e3 - (run.ts || 0))))}<div class="text-gray-500 mt-1">${Number(run.true_count || 0)} observed frames \xB7 ${Number(run.harvests || 0)} harvests \xB7 ${escapeHtml(extra)}</div></li>`;
+  }).join("");
+  box.innerHTML = `<div class="flex flex-wrap items-start justify-between gap-3"><div><h4 class="text-lg font-semibold">${escapeHtml(target.ssid || "(not observed)")}</h4><div class="font-mono text-xs text-gray-400 mt-1">${escapeHtml(target.bssid)}</div></div><button onclick="redHeimdallrUseIntelInRecon('${escapeHtml(target.bssid)}')" class="bg-Ragnar-600 hover:bg-Ragnar-700 text-white px-3 py-2 rounded-lg text-xs">Use this radio in Recon</button></div>
+        <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-2 mt-4">
+          <div class="bg-slate-900/60 rounded p-3 text-xs"><span class="text-gray-500">Radio</span><div class="mt-1">${escapeHtml(_redHeimdallrBand(target.channel))} ch ${escapeHtml(String((_a = target.channel) != null ? _a : "?"))}</div></div>
+          <div class="bg-slate-900/60 rounded p-3 text-xs"><span class="text-gray-500">Security / PMF</span><div class="mt-1">${escapeHtml(target.security || "unknown")} / ${escapeHtml(target.pmf || "unknown")}</div></div>
+          <div class="bg-slate-900/60 rounded p-3 text-xs"><span class="text-gray-500">AP last observed</span><div class="mt-1">${escapeHtml(age)}</div></div>
+          <div class="bg-slate-900/60 rounded p-3 text-xs"><span class="text-gray-500">Saved outcomes</span><div class="mt-1">${outcomes}</div></div>
+        </div>
+        <p class="text-xs text-gray-400 mt-3">Reaction observed in saved history: ${target.reaction_observed === null ? "no runs to assess" : target.reaction_observed ? "yes" : "no"}. Past outcomes are observations, not guarantees.</p>
+        <div class="grid md:grid-cols-2 gap-4 mt-4"><section><h5 class="font-semibold text-sm">Client history <span class="text-gray-500 font-normal">(${clients.length})</span></h5><ul class="text-xs text-gray-300 mt-2 space-y-1">${clients.length ? clients.map((client) => `<li class="py-2 border-b border-slate-800"><span class="font-mono">${escapeHtml(client.mac)}</span> \xB7 last seen ${escapeHtml(_redHeimdallrAge(client.last_observed_age_seconds))} \xB7 ${Number(client.engagement_count || 0)} directed runs \xB7 ${Number(client.harvests || 0)} harvests</li>`).join("") : '<li class="text-gray-500 py-2">No client history in this report.</li>'}</ul></section>
+        <section><h5 class="font-semibold text-sm">Other radios observed with this SSID <span class="text-gray-500 font-normal">(${siblings.length})</span></h5><ul class="text-xs text-gray-300 mt-2 space-y-1">${siblings.length ? siblings.map((radio) => {
+    var _a2;
+    return `<li class="py-2 border-b border-slate-800 font-mono">${escapeHtml(radio.bssid)} \xB7 ch ${escapeHtml(String((_a2 = radio.channel) != null ? _a2 : "?"))} \xB7 PMF ${escapeHtml(radio.pmf || "unknown")} \xB7 ${Number(radio.engagement_count || 0)} runs</li>`;
+  }).join("") : '<li class="text-gray-500 py-2">No sibling radios recorded.</li>'}</ul><h5 class="font-semibold text-sm mt-4">Broadcast history</h5><p class="text-xs text-gray-400 mt-2">${Number(((_b = target.broadcast_history) == null ? void 0 : _b.engagement_count) || 0)} runs \xB7 ${escapeHtml(Object.entries(((_c = target.broadcast_history) == null ? void 0 : _c.outcomes) || {}).map(([name, count]) => `${escapeHtml(name)} ${Number(count)}`).join(" \xB7 ") || "no saved runs")}</p><h5 class="font-semibold text-sm mt-4">Recent runs</h5><ul class="text-xs text-gray-300 mt-2">${runRows || '<li class="text-gray-500 py-2">No saved runs for this radio.</li>'}</ul></section></div>`;
+}
+function redHeimdallrUseIntelInRecon(bssid) {
+  const ap = _redHeimdallrSelection.aps.find((row) => row.bssid === bssid);
+  if (!ap) {
+    redHeimdallrShowSection("recon");
+    const message = document.getElementById("red-heimdallr-handoff-msg");
+    if (message) message.textContent = "This radio is in report history but is not in the current passive AP snapshot. Refresh sensor inventory before selecting it.";
+    return;
+  }
+  redHeimdallrShowSection("recon");
+  redHeimdallrChooseAp(bssid);
+}
