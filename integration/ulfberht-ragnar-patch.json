@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.31",
+  "latest": "0.1.32",
   "releases": [
     {
       "version": "0.1.2",
@@ -177,6 +177,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.31.patch",
       "sha256": "d00d704649592a39de823657b4874e4580fdb5cdc7bd5a9839db17ac215b0c12",
       "note": "Add local Recon search, band/security/age filters, and browser-local saved views without changing the selected radio or action scope."
+    },
+    {
+      "version": "0.1.32",
+      "ragnar_commit": "08a5adb8916156f8f95f11242a07de73f2f7798e",
+      "patch": "integration/ulfberht-ragnar-0.1.32.patch",
+      "sha256": "d024a632292925223bf363d8a8833494d3fb6692d2906ada9caaf341c7760e91",
+      "note": "Expand Engagement History search, date/outcome filters, sorting, and collapsed advanced band/security/PMF/run-scope filters."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."

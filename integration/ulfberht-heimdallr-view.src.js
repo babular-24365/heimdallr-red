@@ -485,6 +485,90 @@ function redHeimdallrLoadIntel(force) {
         .catch(error => { _redHeimdallrIntelLoaded = false; list.innerHTML = `<div class="text-sm text-amber-300 p-2">${escapeHtml(error.message || 'Could not load Target Intel.')}</div>`; });
 }
 
+function _redHeimdallrIntelFilterValues() {
+    const value = id => {
+        const control = document.getElementById(id);
+        return control ? control.value : '';
+    };
+    return {
+        query: value('red-heimdallr-intel-search').trim().toLocaleLowerCase(),
+        time: value('red-heimdallr-intel-time') || 'all',
+        outcome: value('red-heimdallr-intel-outcome'),
+        band: value('red-heimdallr-intel-band'),
+        security: value('red-heimdallr-intel-security'),
+        pmf: value('red-heimdallr-intel-pmf'),
+        scope: value('red-heimdallr-intel-scope') || 'all',
+        sort: value('red-heimdallr-intel-sort') || 'newest'
+    };
+}
+
+function _redHeimdallrSyncIntelOptions(id, values, label) {
+    const select = document.getElementById(id);
+    if (!select) return;
+    const selected = select.value;
+    const normalized = Array.from(new Set(values.map(value => String(value || 'unknown').trim() || 'unknown')))
+        .sort((a, b) => a.localeCompare(b));
+    if (selected && !normalized.some(value => value.toLocaleLowerCase() === selected.toLocaleLowerCase())) normalized.unshift(selected);
+    select.innerHTML = `<option value="">All ${label}</option>` + normalized.map(value =>
+        `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
+    select.value = selected;
+}
+
+function _redHeimdallrSyncIntelFilterOptions() {
+    const security = [];
+    const pmf = [];
+    const outcomes = [];
+    _redHeimdallrIntel.forEach(row => {
+        security.push(row.security || 'unknown');
+        pmf.push(row.pmf || 'unknown');
+        Object.keys(row.outcomes || {}).forEach(value => outcomes.push(value));
+        (row.engagements || []).forEach(run => outcomes.push(run.verdict || 'unknown'));
+    });
+    _redHeimdallrSyncIntelOptions('red-heimdallr-intel-security', security, 'security');
+    _redHeimdallrSyncIntelOptions('red-heimdallr-intel-pmf', pmf, 'PMF');
+    _redHeimdallrSyncIntelOptions('red-heimdallr-intel-outcome', outcomes, 'outcomes');
+}
+
+function _redHeimdallrRunMatchesIntelFilters(runs, filters, now) {
+    const runFiltersActive = filters.time !== 'all' || !!filters.outcome || filters.scope !== 'all';
+    if (!runFiltersActive) return true;
+    return runs.some(run => {
+        if (filters.outcome && String(run.verdict || 'unknown').toLocaleLowerCase() !== filters.outcome.toLocaleLowerCase()) return false;
+        if (filters.scope === 'client' && run.broadcast) return false;
+        if (filters.scope === 'broadcast' && !run.broadcast) return false;
+        if (filters.time !== 'all') {
+            const timestamp = Number(run.ts);
+            if (!Number.isFinite(timestamp) || timestamp <= 0) return false;
+            const age = Math.max(0, now - timestamp);
+            if (filters.time === '7d' && age > 7 * 86400) return false;
+            if (filters.time === '30d' && age > 30 * 86400) return false;
+            if (filters.time === '90d' && age > 90 * 86400) return false;
+            if (filters.time === 'older90d' && age <= 90 * 86400) return false;
+        }
+        return true;
+    });
+}
+
+function redHeimdallrClearIntelFilters() {
+    ['red-heimdallr-intel-search', 'red-heimdallr-intel-outcome', 'red-heimdallr-intel-band',
+        'red-heimdallr-intel-security', 'red-heimdallr-intel-pmf'].forEach(id => {
+        const control = document.getElementById(id);
+        if (control) control.value = '';
+    });
+    const defaults = {
+        'red-heimdallr-intel-time': 'all',
+        'red-heimdallr-intel-scope': 'all',
+        'red-heimdallr-intel-sort': 'newest'
+    };
+    Object.keys(defaults).forEach(id => {
+        const control = document.getElementById(id);
+        if (control) control.value = defaults[id];
+    });
+    const advanced = document.getElementById('red-heimdallr-intel-advanced');
+    if (advanced) advanced.open = false;
+    redHeimdallrRenderIntelList();
+}
+
 function redHeimdallrRenderIntelList() {
     const box = document.getElementById('red-heimdallr-intel-list');
     if (!box) return;
@@ -496,9 +580,36 @@ function redHeimdallrRenderIntelList() {
         box.innerHTML = '<div class="text-sm text-gray-400 p-2">No published report yet. From Ulfbehrt, run <code>sudo python3 -m heimdallr_ops report --publish</code>.</div>';
         return;
     }
-    const query = (document.getElementById('red-heimdallr-intel-search')?.value || '').trim().toLowerCase();
-    const rows = _redHeimdallrIntel.filter(row => [row.ssid, row.bssid, ...(row.client_history || []).map(client => client.mac)]
-        .some(value => String(value || '').toLowerCase().includes(query)));
+    _redHeimdallrSyncIntelFilterOptions();
+    const filters = _redHeimdallrIntelFilterValues();
+    const now = Date.now() / 1000;
+    const matches = _redHeimdallrIntel.filter(row => {
+        const runs = Array.isArray(row.engagements) ? row.engagements : [];
+        const searchValues = [row.ssid, row.bssid, ...(row.client_history || []).map(client => client.mac),
+            ...runs.flatMap(run => [run.id, run.verdict, run.client, run.mode])];
+        if (filters.query && !searchValues.some(value => String(value || '').toLocaleLowerCase().includes(filters.query))) return false;
+        if (filters.band && _redHeimdallrBand(row.channel) !== filters.band) return false;
+        if (filters.security && String(row.security || 'unknown').toLocaleLowerCase() !== filters.security.toLocaleLowerCase()) return false;
+        if (filters.pmf && String(row.pmf || 'unknown').toLocaleLowerCase() !== filters.pmf.toLocaleLowerCase()) return false;
+        return _redHeimdallrRunMatchesIntelFilters(runs, filters, now);
+    });
+    const rows = matches.slice().sort((a, b) => {
+        if (filters.sort === 'runs') return Number(b.engagement_count || 0) - Number(a.engagement_count || 0)
+            || String(a.ssid || '').localeCompare(String(b.ssid || ''));
+        if (filters.sort === 'ssid') return String(a.ssid || '').localeCompare(String(b.ssid || ''));
+        if (filters.sort === 'observed') return (a.last_observed_age_seconds ?? Number.MAX_SAFE_INTEGER)
+            - (b.last_observed_age_seconds ?? Number.MAX_SAFE_INTEGER);
+        return Number(b.last_engagement_ts || 0) - Number(a.last_engagement_ts || 0)
+            || String(a.ssid || '').localeCompare(String(b.ssid || ''));
+    });
+    const count = document.getElementById('red-heimdallr-intel-count');
+    if (count) count.textContent = `Showing ${rows.length} of ${_redHeimdallrIntel.length} radios`;
+    const selectedMessage = document.getElementById('red-heimdallr-intel-selected-message');
+    if (selectedMessage) {
+        const selectedHidden = !!_redHeimdallrIntelSelected && !rows.some(row => row.bssid === _redHeimdallrIntelSelected);
+        selectedMessage.classList.toggle('hidden', !selectedHidden);
+        selectedMessage.textContent = selectedHidden ? 'The selected radio is outside these filters; its history remains open.' : '';
+    }
     box.innerHTML = rows.length ? rows.map(row => {
         const selected = row.bssid === _redHeimdallrIntelSelected;
         return `<button type="button" onclick="redHeimdallrSelectIntel('${escapeHtml(row.bssid)}')" class="w-full text-left rounded-lg border px-3 py-3 ${selected ? 'border-blue-500 bg-blue-950/40' : 'border-slate-700 hover:bg-slate-800/70'}">
@@ -506,7 +617,7 @@ function redHeimdallrRenderIntelList() {
             <span class="block text-xs text-gray-400 font-mono mt-1">${escapeHtml(row.bssid)} · ${escapeHtml(_redHeimdallrBand(row.channel))} ch ${escapeHtml(String(row.channel ?? '?'))}</span>
             <span class="block text-xs text-gray-500 mt-1">${Number(row.engagement_count || 0)} saved runs · AP last heard ${escapeHtml(_redHeimdallrAge(row.last_observed_age_seconds))}</span>
         </button>`;
-    }).join('') : '<div class="text-sm text-gray-400 p-2">No radios match that filter.</div>';
+    }).join('') : '<div class="text-sm text-gray-400 p-2">No radios match these filters. <button type="button" onclick="redHeimdallrClearIntelFilters()" class="underline text-sky-300">Clear filters</button></div>';
 }
 
 function redHeimdallrSelectIntel(bssid) {
