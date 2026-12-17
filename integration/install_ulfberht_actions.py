@@ -948,7 +948,7 @@ def main() -> int:
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     if SCRIPT_RE.search(new_html):
-        new_html = SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261217-heimdallr-tabs-v4"></script>', new_html, count=1)
+        new_html = SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261217-heimdallr-tabs-v5"></script>', new_html, count=1)
 
     new_app = app
     if not has_runner_routes:

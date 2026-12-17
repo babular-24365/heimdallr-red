@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.30",
+  "latest": "0.1.31",
   "releases": [
     {
       "version": "0.1.2",
@@ -170,6 +170,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.30.patch",
       "sha256": "b283f2198c754e184fdf3d863db4010889e98e594a5eec5f923e744ca1c18781",
       "note": "Rebase the deployed Heimdallr overlay onto Ragnar 08a5adb while retaining Ragnar current scripts and the working Heimdallr tabs."
+    },
+    {
+      "version": "0.1.31",
+      "ragnar_commit": "08a5adb8916156f8f95f11242a07de73f2f7798e",
+      "patch": "integration/ulfberht-ragnar-0.1.31.patch",
+      "sha256": "d00d704649592a39de823657b4874e4580fdb5cdc7bd5a9839db17ac215b0c12",
+      "note": "Add local Recon search, band/security/age filters, and browser-local saved views without changing the selected radio or action scope."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."

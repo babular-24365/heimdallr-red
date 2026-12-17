@@ -1,9 +1,12 @@
-// ES2019-compatible build from the sibling .src.js file (esbuild target: chrome70).
+// ES2019-compatible build from ulfberht-heimdallr-view.src.js (esbuild target: chrome70).
 let _redHeimdallrTimer = null;
 let _redHeimdallrIntel = [];
 let _redHeimdallrIntelLoaded = false;
 let _redHeimdallrIntelAvailable = false;
 let _redHeimdallrIntelSelected = "";
+let _redHeimdallrReconViews = [];
+let _redHeimdallrReconViewsLoaded = false;
+const _redHeimdallrReconViewsKey = "heimdallr.recon.savedViews.v1";
 const _redHeimdallrSelection = {
   aps: [],
   clients: [],
@@ -36,6 +39,145 @@ function _redHeimdallrEmpty(message) {
 }
 function _redHeimdallrSelectedAp() {
   return _redHeimdallrSelection.aps.find((ap) => ap.bssid === _redHeimdallrSelection.bssid) || null;
+}
+function _redHeimdallrReconFilterValues() {
+  const value = (id) => {
+    const control = document.getElementById(id);
+    return control ? control.value : "";
+  };
+  return {
+    query: value("red-heimdallr-ap-search").trim(),
+    band: value("red-heimdallr-ap-band"),
+    security: value("red-heimdallr-ap-security"),
+    age: value("red-heimdallr-ap-age") || "all"
+  };
+}
+function _redHeimdallrFilteredAps() {
+  const filters = _redHeimdallrReconFilterValues();
+  const query = filters.query.toLocaleLowerCase();
+  return _redHeimdallrSelection.aps.filter((ap) => {
+    if (query && ![ap.ssid, ap.bssid].some((value) => String(value || "").toLocaleLowerCase().includes(query))) return false;
+    if (filters.band && _redHeimdallrBand(ap.channel) !== filters.band) return false;
+    const security = String(ap.security || "unknown").trim() || "unknown";
+    if (filters.security && security.toLocaleLowerCase() !== filters.security.toLocaleLowerCase()) return false;
+    const age = ap.age_seconds;
+    if (filters.age === "unknown") return age === null || age === void 0 || typeof age !== "number";
+    if (filters.age === "5m") return typeof age === "number" && age <= 300;
+    if (filters.age === "1h") return typeof age === "number" && age <= 3600;
+    if (filters.age === "24h") return typeof age === "number" && age <= 86400;
+    if (filters.age === "older") return typeof age === "number" && age > 86400;
+    return true;
+  });
+}
+function _redHeimdallrReconViewMessage(message) {
+  const box = document.getElementById("red-heimdallr-ap-view-message");
+  if (box) box.textContent = message || "";
+}
+function _redHeimdallrPersistReconViews() {
+  try {
+    window.localStorage.setItem(_redHeimdallrReconViewsKey, JSON.stringify(_redHeimdallrReconViews));
+    return true;
+  } catch (error) {
+    _redHeimdallrReconViewMessage("Saved views could not be stored in this browser.");
+    return false;
+  }
+}
+function _redHeimdallrRenderReconViews() {
+  const select = document.getElementById("red-heimdallr-ap-view-select");
+  if (!select) return;
+  const current = select.value;
+  select.innerHTML = '<option value="">Saved views\u2026</option>' + _redHeimdallrReconViews.map((view) => `<option value="${escapeHtml(view.id)}">${escapeHtml(view.name)}</option>`).join("");
+  select.value = _redHeimdallrReconViews.some((view) => view.id === current) ? current : "";
+  const remove = document.getElementById("red-heimdallr-ap-view-delete");
+  if (remove) remove.disabled = !select.value;
+}
+function _redHeimdallrLoadReconViews() {
+  if (_redHeimdallrReconViewsLoaded) return;
+  _redHeimdallrReconViewsLoaded = true;
+  try {
+    const raw = window.localStorage.getItem(_redHeimdallrReconViewsKey);
+    const parsed = raw ? JSON.parse(raw) : [];
+    _redHeimdallrReconViews = Array.isArray(parsed) ? parsed.filter((view) => view && typeof view.id === "string" && typeof view.name === "string" && view.filters && typeof view.filters.query === "string" && typeof view.filters.band === "string" && typeof view.filters.security === "string" && typeof view.filters.age === "string").slice(0, 30) : [];
+  } catch (error) {
+    _redHeimdallrReconViews = [];
+    _redHeimdallrReconViewMessage("Saved views are unavailable in this browser.");
+  }
+  _redHeimdallrRenderReconViews();
+}
+function redHeimdallrSaveReconView() {
+  _redHeimdallrLoadReconViews();
+  const nameControl = document.getElementById("red-heimdallr-ap-view-name");
+  const name = nameControl ? nameControl.value.trim() : "";
+  if (!name) {
+    _redHeimdallrReconViewMessage("Enter a name for this saved view.");
+    if (nameControl) nameControl.focus();
+    return;
+  }
+  const existing = _redHeimdallrReconViews.find((view2) => view2.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+  if (!existing && _redHeimdallrReconViews.length >= 30) {
+    _redHeimdallrReconViewMessage("This browser already has 30 saved views. Delete one before adding another.");
+    return;
+  }
+  const view = { id: existing ? existing.id : "view-" + Date.now(), name, filters: _redHeimdallrReconFilterValues() };
+  if (existing) _redHeimdallrReconViews = _redHeimdallrReconViews.map((item) => item.id === existing.id ? view : item);
+  else _redHeimdallrReconViews.push(view);
+  if (!_redHeimdallrPersistReconViews()) return;
+  _redHeimdallrRenderReconViews();
+  const select = document.getElementById("red-heimdallr-ap-view-select");
+  if (select) {
+    select.value = view.id;
+    const remove = document.getElementById("red-heimdallr-ap-view-delete");
+    if (remove) remove.disabled = false;
+  }
+  _redHeimdallrReconViewMessage(existing ? "Saved view updated." : "Saved view added on this browser.");
+}
+function redHeimdallrLoadReconView(id) {
+  _redHeimdallrLoadReconViews();
+  const view = _redHeimdallrReconViews.find((item) => item.id === id);
+  if (!view) return;
+  const values = {
+    "red-heimdallr-ap-search": view.filters.query,
+    "red-heimdallr-ap-band": view.filters.band,
+    "red-heimdallr-ap-security": view.filters.security,
+    "red-heimdallr-ap-age": view.filters.age
+  };
+  Object.keys(values).forEach((key) => {
+    const control = document.getElementById(key);
+    if (control) control.value = values[key];
+  });
+  _redHeimdallrReconViewMessage("Saved view loaded. The selected radio and action scope were not changed.");
+  _redHeimdallrRenderSelection();
+}
+function redHeimdallrDeleteReconView() {
+  _redHeimdallrLoadReconViews();
+  const select = document.getElementById("red-heimdallr-ap-view-select");
+  const id = select ? select.value : "";
+  if (!id) return;
+  _redHeimdallrReconViews = _redHeimdallrReconViews.filter((view) => view.id !== id);
+  if (!_redHeimdallrPersistReconViews()) return;
+  _redHeimdallrRenderReconViews();
+  _redHeimdallrReconViewMessage("Saved view deleted. Current filters remain in place.");
+}
+function redHeimdallrClearReconFilters() {
+  ["red-heimdallr-ap-search", "red-heimdallr-ap-band", "red-heimdallr-ap-security"].forEach((id) => {
+    const control = document.getElementById(id);
+    if (control) control.value = "";
+  });
+  const age = document.getElementById("red-heimdallr-ap-age");
+  if (age) age.value = "all";
+  const saved = document.getElementById("red-heimdallr-ap-view-select");
+  if (saved) saved.value = "";
+  _redHeimdallrReconViewMessage("Filters cleared. The selected radio and action scope were not changed.");
+  _redHeimdallrRenderSelection();
+}
+function _redHeimdallrSyncSecurityOptions() {
+  const select = document.getElementById("red-heimdallr-ap-security");
+  if (!select) return;
+  const selected = select.value;
+  const values = Array.from(new Set(_redHeimdallrSelection.aps.map((ap) => String(ap.security || "unknown").trim() || "unknown"))).sort((a, b) => a.localeCompare(b));
+  if (selected && !values.some((value) => value.toLocaleLowerCase() === selected.toLocaleLowerCase())) values.unshift(selected);
+  select.innerHTML = '<option value="">All security</option>' + values.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join("");
+  select.value = selected;
 }
 function _redHeimdallrScopedAps() {
   const selected = _redHeimdallrSelectedAp();
@@ -89,7 +231,7 @@ function redHeimdallrBroadcastChanged() {
   _redHeimdallrRenderSelection();
 }
 function _redHeimdallrRenderSelection() {
-  var _a, _b, _c;
+  var _a, _b, _c, _d;
   const apBox = document.getElementById("red-heimdallr-aps");
   const clientBox = document.getElementById("red-heimdallr-clients");
   const apCount = document.getElementById("red-heimdallr-ap-count");
@@ -98,15 +240,33 @@ function _redHeimdallrRenderSelection() {
   const context = document.getElementById("red-heimdallr-client-context");
   const selected = _redHeimdallrSelectedAp();
   if (!apBox || !clientBox) return;
+  _redHeimdallrLoadReconViews();
+  _redHeimdallrSyncSecurityOptions();
+  const allAps = _redHeimdallrSelection.aps;
+  const visibleAps = _redHeimdallrFilteredAps();
+  const selectedVisible = visibleAps.some((ap) => ap.bssid === _redHeimdallrSelection.bssid);
+  const selectedPinned = document.getElementById("red-heimdallr-ap-selected");
+  if (selectedPinned) {
+    if (selected && !selectedVisible) {
+      selectedPinned.classList.remove("hidden");
+      selectedPinned.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2"><span><b>Selected radio (outside current filters):</b> ${escapeHtml(selected.ssid || "(hidden or unknown)")} \xB7 ${escapeHtml(selected.bssid)} \xB7 ${escapeHtml(_redHeimdallrBand(selected.channel))} ch ${escapeHtml(String((_a = selected.channel) != null ? _a : "?"))}</span><button type="button" onclick="redHeimdallrClearReconFilters()" class="underline text-sky-300">Clear filters to show</button></div>`;
+    } else {
+      selectedPinned.classList.add("hidden");
+      selectedPinned.textContent = "";
+    }
+  }
   const groups = /* @__PURE__ */ new Map();
-  _redHeimdallrSelection.aps.forEach((ap) => {
+  visibleAps.forEach((ap) => {
     const name = ap.ssid_known ? ap.ssid : `(hidden or unknown) \xB7 ${ap.bssid}`;
     const key = ap.ssid_known ? `ssid:${ap.ssid}` : `bssid:${ap.bssid}`;
     if (!groups.has(key)) groups.set(key, { name, radios: [] });
     groups.get(key).radios.push(ap);
   });
   const groupEntries = Array.from(groups.entries());
-  if (apCount) apCount.textContent = `${groupEntries.length} groups \xB7 ${_redHeimdallrSelection.aps.length} radios`;
+  const allGroups = new Set(allAps.map((ap) => ap.ssid_known ? `ssid:${ap.ssid}` : `bssid:${ap.bssid}`));
+  const filters = _redHeimdallrReconFilterValues();
+  const filtersActive = !!(filters.query || filters.band || filters.security || filters.age !== "all");
+  if (apCount) apCount.textContent = filtersActive ? `${groupEntries.length}/${allGroups.size} groups \xB7 ${visibleAps.length}/${allAps.length} radios` : `${allGroups.size} groups \xB7 ${allAps.length} radios`;
   apBox.innerHTML = groupEntries.length ? groupEntries.map(([, group], groupIndex) => {
     const { name: ssid, radios } = group;
     const expanded = radios.some((ap) => ap.bssid === _redHeimdallrSelection.bssid) || !selected && groupIndex === 0;
@@ -126,11 +286,11 @@ function _redHeimdallrRenderSelection() {
                 <span class="font-semibold">${expanded ? "\u2304" : "\u203A"} ${escapeHtml(ssid)}</span><span class="text-xs text-gray-400">${radios.length} ${radios.length === 1 ? "radio" : "radios"}</span>
             </button><div class="${expanded ? "" : "hidden"} p-1 space-y-1">${radioRows}</div>
         </div>`;
-  }).join("") : _redHeimdallrEmpty("No access points have been observed yet.");
+  }).join("") : allAps.length ? `<div class="p-3 text-gray-400">No radios match these filters. <button type="button" onclick="redHeimdallrClearReconFilters()" class="underline text-sky-300">Clear filters</button></div>` : _redHeimdallrEmpty("No access points have been observed yet.");
   const scopeAps = _redHeimdallrScopedAps();
   const clients = _redHeimdallrScopedClients();
   if (subtitle) subtitle.textContent = selected ? `Observed for ${selected.ssid || "(hidden or unknown)"} \xB7 ${_redHeimdallrSelection.siblings && selected.ssid_known ? "all observed radios" : "selected radio"}` : "Choose an access point radio.";
-  if (context) context.textContent = !selected ? "Select a radio to review its client observations." : _redHeimdallrSelection.siblings && selected.ssid_known ? `Showing observations across radios for ${selected.ssid || "(hidden or unknown)"}` : `Showing client observations for ${selected.bssid} \xB7 channel ${(_a = selected.channel) != null ? _a : "?"}`;
+  if (context) context.textContent = !selected ? "Select a radio to review its client observations." : _redHeimdallrSelection.siblings && selected.ssid_known ? `Showing observations across radios for ${selected.ssid || "(hidden or unknown)"}` : `Showing client observations for ${selected.bssid} \xB7 channel ${(_b = selected.channel) != null ? _b : "?"}`;
   if (clientCount) clientCount.textContent = `${clients.length} ${clients.length === 1 ? "client" : "clients"} shown`;
   clientBox.innerHTML = !selected ? _redHeimdallrEmpty("Select an access point radio to see observed clients.") : clients.length ? clients.map((client) => {
     var _a2;
@@ -152,7 +312,7 @@ function _redHeimdallrRenderSelection() {
   const continueButton = document.getElementById("red-heimdallr-continue");
   const message = document.getElementById("red-heimdallr-handoff-msg");
   if (sumSsid) sumSsid.textContent = selected ? selected.ssid || "(hidden or unknown)" : "Choose an AP";
-  if (sumRadio) sumRadio.textContent = !selected ? "Choose a radio" : _redHeimdallrSelection.siblings && scopeAps.length > 1 ? `Run on ${selected.bssid} ch ${(_b = selected.channel) != null ? _b : "?"} \xB7 ${scopeAps.length} radio${scopeAps.length === 1 ? "" : "s"} in view` : `${selected.bssid} \xB7 ${_redHeimdallrBand(selected.channel)} ch ${(_c = selected.channel) != null ? _c : "?"}`;
+  if (sumRadio) sumRadio.textContent = !selected ? "Choose a radio" : _redHeimdallrSelection.siblings && scopeAps.length > 1 ? `Run on ${selected.bssid} ch ${(_c = selected.channel) != null ? _c : "?"} \xB7 ${scopeAps.length} radio${scopeAps.length === 1 ? "" : "s"} in view` : `${selected.bssid} \xB7 ${_redHeimdallrBand(selected.channel)} ch ${(_d = selected.channel) != null ? _d : "?"}`;
   if (sumClient) sumClient.textContent = _redHeimdallrSelection.broadcast ? "Broadcast" : _redHeimdallrSelection.client || "Choose a client";
   const ready = !!selected && (_redHeimdallrSelection.broadcast || !!_redHeimdallrSelection.client);
   if (continueButton) continueButton.disabled = !ready;
