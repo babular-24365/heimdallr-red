@@ -1,9 +1,9 @@
 diff --git a/heimdallr_ulfberht_view.py b/heimdallr_ulfberht_view.py
 new file mode 100644
-index 0000000..9054f31
+index 0000000..928df89
 --- /dev/null
 +++ b/heimdallr_ulfberht_view.py
-@@ -0,0 +1,200 @@
+@@ -0,0 +1,193 @@
 +"""Read-only Heimdallr status and passive inventory for Ulfberht's Mesh tab."""
 +
 +import json
@@ -136,15 +136,8 @@ index 0000000..9054f31
 +        if not MAC_RE.match(mac):
 +            continue
 +        last_seen = raw.get("last_seen")
-+        identity = raw.get("identity")
-+        identity = identity if isinstance(identity, dict) else {}
-+        display_name = identity.get("display_name")
-+        if not isinstance(display_name, str) or not display_name.strip():
-+            display_name = None
 +        clients.append({
 +            "mac": mac,
-+            "display_name": display_name,
-+            "identity_source": identity.get("source") if display_name else None,
 +            "ssid": raw.get("ssid") or "",
 +            "bssid": str(raw.get("bssid") or "").lower(),
 +            "channel": raw.get("ch"),
@@ -335,7 +328,7 @@ index a2b75b1..5d01215 100755
      else:
          A("<h2>Hosts &amp; services</h2>")
 diff --git a/web/index_modern.html b/web/index_modern.html
-index d885278..e464aff 100644
+index d885278..c86efdb 100644
 --- a/web/index_modern.html
 +++ b/web/index_modern.html
 @@ -4512,6 +4512,203 @@
@@ -561,17 +554,17 @@ index d885278..e464aff 100644
 -
 -
 -
-+                    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261217-target-history-v1"></script>
-+                    <script src="/web/scripts/heimdallr_actions.js?v=20261217-target-history-v1"></script>
++                    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261217-heimdallr-tabs-v7"></script>
++                    <script src="/web/scripts/heimdallr_actions.js?v=20261217-red-enrichment-v1"></script>
  <script>
  // UPS Lite telemetry, written by ups_api.py to /battery.json. The card stays
  // hidden unless that service is running, so boards without a UPS show nothing.
 diff --git a/web/scripts/heimdallr_actions.js b/web/scripts/heimdallr_actions.js
 new file mode 100644
-index 0000000..8499f05
+index 0000000..4b6ce49
 --- /dev/null
 +++ b/web/scripts/heimdallr_actions.js
-@@ -0,0 +1,1204 @@
+@@ -0,0 +1,1198 @@
 +// ES2019-compatible build from the sibling .src.js file (esbuild target: chrome70).
 +(() => {
 +  let loaded = false;
@@ -740,14 +733,12 @@ index 0000000..8499f05
 +    var _a, _b, _c;
 +    const button = $("red-heimdallr-action-run");
 +    const resultBox = $("red-heimdallr-action-run-result");
-+      const historyButton = $("red-heimdallr-action-run-open-intel");
 +    try {
 +      const request = actionRequest();
 +      if (resultBox) {
 +        resultBox.classList.add("hidden");
 +        resultBox.textContent = "";
 +      }
-+        if (historyButton) historyButton.classList.add("hidden");
 +      setRunStatus("Preparing the exact-scope confirmation\u2026");
 +      button.disabled = true;
 +      const previewResponse = await fetch("/api/ulfberht/heimdallr/action-preview", {
@@ -792,10 +783,6 @@ index 0000000..8499f05
 +          ...(run.events || []).slice(-6)
 +        ].filter(Boolean).join("\n");
 +        resultBox.classList.remove("hidden");
-+      }
-+      if (historyButton && run.target_intel_published && typeof redHeimdallrOpenIntelRun === "function") {
-+        historyButton.onclick = () => redHeimdallrOpenIntelRun(request.bssid, run.engagement_id);
-+        historyButton.classList.remove("hidden");
 +      }
 +      if (run.status === "fire-failed") {
 +        setRunStatus("Attempt recorded, but the attack command failed. Review the fire-error result and interface setup.", "error");
@@ -1778,16 +1765,15 @@ index 0000000..8499f05
 +})();
 diff --git a/web/scripts/heimdallr_ulfberht.js b/web/scripts/heimdallr_ulfberht.js
 new file mode 100644
-index 0000000..6facdc1
+index 0000000..b87e3a3
 --- /dev/null
 +++ b/web/scripts/heimdallr_ulfberht.js
-@@ -0,0 +1,631 @@
+@@ -0,0 +1,612 @@
 +let _redHeimdallrTimer = null;
 +let _redHeimdallrIntel = [];
 +let _redHeimdallrIntelLoaded = false;
 +let _redHeimdallrIntelAvailable = false;
 +let _redHeimdallrIntelSelected = "";
-+let _redHeimdallrIntelRunFocus = "";
 +let _redHeimdallrReconViews = [];
 +let _redHeimdallrReconViewsLoaded = false;
 +const _redHeimdallrReconViewsKey = "heimdallr.recon.savedViews.v1";
@@ -2348,19 +2334,8 @@ index 0000000..6facdc1
 +}
 +function redHeimdallrSelectIntel(bssid) {
 +  _redHeimdallrIntelSelected = bssid;
-+  _redHeimdallrIntelRunFocus = "";
 +  redHeimdallrRenderIntelList();
 +  redHeimdallrRenderIntelDetail();
-+}
-+function redHeimdallrOpenIntelRun(bssid, engagementId) {
-+  if (typeof bssid !== "string" || !bssid || typeof engagementId !== "string" || !engagementId) return;
-+  _redHeimdallrIntelSelected = bssid;
-+  _redHeimdallrIntelRunFocus = engagementId;
-+  redHeimdallrShowSection("intel");
-+  if (_redHeimdallrIntelLoaded) {
-+    redHeimdallrRenderIntelList();
-+    redHeimdallrRenderIntelDetail();
-+  }
 +}
 +function redHeimdallrRenderIntelDetail() {
 +  var _a, _b, _c;
@@ -2379,9 +2354,7 @@ index 0000000..6facdc1
 +  const runRows = runs.slice().reverse().map((run) => {
 +    var _a2, _b2;
 +    const extra = ((_a2 = run.radio_transition_observed) == null ? void 0 : _a2.length) ? "client transition observed" : ((_b2 = run.client_events) == null ? void 0 : _b2.length) ? "client join/roam observed" : "no client join/roam event recorded";
-+    const focused = run.id === _redHeimdallrIntelRunFocus;
-+    const timestamp = typeof run.ts === "number" && Number.isFinite(run.ts) ? new Date(run.ts * 1e3).toLocaleString() : "time unknown";
-+    return `<li data-red-heimdallr-run="${escapeHtml(run.id || "")}" class="py-2 border-b border-slate-800 ${focused ? "rounded border border-sky-500 bg-sky-950/30 px-2" : ""}"><b>${escapeHtml(run.id || "run")}</b> \xB7 ${escapeHtml(run.verdict || "unknown")} \xB7 ${escapeHtml(run.broadcast ? "broadcast client" : run.client || "client unknown")}<div class="text-gray-500 mt-1">${escapeHtml(timestamp)} \xB7 ${escapeHtml(_redHeimdallrAge(Math.max(0, Date.now() / 1e3 - (run.ts || 0))))}</div><div class="text-gray-500 mt-1">${Number(run.true_count || 0)} observed frames \xB7 ${Number(run.harvests || 0)} harvests \xB7 ${escapeHtml(extra)}</div></li>`;
++    return `<li class="py-2 border-b border-slate-800"><b>${escapeHtml(run.id || "run")}</b> \xB7 ${escapeHtml(run.verdict || "unknown")} \xB7 ${escapeHtml(run.broadcast ? "broadcast client" : run.client || "client unknown")} \xB7 ${escapeHtml(_redHeimdallrAge(Math.max(0, Date.now() / 1e3 - (run.ts || 0))))}<div class="text-gray-500 mt-1">${Number(run.true_count || 0)} observed frames \xB7 ${Number(run.harvests || 0)} harvests \xB7 ${escapeHtml(extra)}</div></li>`;
 +  }).join("");
 +  box.innerHTML = `<div class="flex flex-wrap items-start justify-between gap-3"><div><h4 class="text-lg font-semibold">${escapeHtml(target.ssid || "(not observed)")}</h4><div class="font-mono text-xs text-gray-400 mt-1">${escapeHtml(target.bssid)}</div></div><button onclick="redHeimdallrUseIntelInRecon('${escapeHtml(target.bssid)}')" class="bg-Ragnar-600 hover:bg-Ragnar-700 text-white px-3 py-2 rounded-lg text-xs">Use this radio in Recon</button></div>
 +        <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-2 mt-4">
@@ -2396,11 +2369,6 @@ index 0000000..6facdc1
 +    var _a2;
 +    return `<li class="py-2 border-b border-slate-800 font-mono">${escapeHtml(radio.bssid)} \xB7 ch ${escapeHtml(String((_a2 = radio.channel) != null ? _a2 : "?"))} \xB7 PMF ${escapeHtml(radio.pmf || "unknown")} \xB7 ${Number(radio.engagement_count || 0)} runs</li>`;
 +  }).join("") : '<li class="text-gray-500 py-2">No sibling radios recorded.</li>'}</ul><h5 class="font-semibold text-sm mt-4">Broadcast history</h5><p class="text-xs text-gray-400 mt-2">${Number(((_b = target.broadcast_history) == null ? void 0 : _b.engagement_count) || 0)} runs \xB7 ${escapeHtml(Object.entries(((_c = target.broadcast_history) == null ? void 0 : _c.outcomes) || {}).map(([name, count]) => `${escapeHtml(name)} ${Number(count)}`).join(" \xB7 ") || "no saved runs")}</p><h5 class="font-semibold text-sm mt-4">Recent runs</h5><ul class="text-xs text-gray-300 mt-2">${runRows || '<li class="text-gray-500 py-2">No saved runs for this radio.</li>'}</ul></section></div>`;
-+  if (_redHeimdallrIntelRunFocus) {
-+    const focusedRun = Array.from(box.querySelectorAll("[data-red-heimdallr-run]"))
-+      .find((row) => row.dataset.redHeimdallrRun === _redHeimdallrIntelRunFocus);
-+    if (focusedRun) focusedRun.scrollIntoView({ behavior: "smooth", block: "center" });
-+  }
 +}
 +function redHeimdallrUseIntelInRecon(bssid) {
 +  const ap = _redHeimdallrSelection.aps.find((row) => row.bssid === bssid);

@@ -1,9 +1,9 @@
 diff --git a/heimdallr_ulfberht_view.py b/heimdallr_ulfberht_view.py
 new file mode 100644
-index 0000000..9054f31
+index 0000000..928df89
 --- /dev/null
 +++ b/heimdallr_ulfberht_view.py
-@@ -0,0 +1,200 @@
+@@ -0,0 +1,193 @@
 +"""Read-only Heimdallr status and passive inventory for Ulfberht's Mesh tab."""
 +
 +import json
@@ -136,15 +136,8 @@ index 0000000..9054f31
 +        if not MAC_RE.match(mac):
 +            continue
 +        last_seen = raw.get("last_seen")
-+        identity = raw.get("identity")
-+        identity = identity if isinstance(identity, dict) else {}
-+        display_name = identity.get("display_name")
-+        if not isinstance(display_name, str) or not display_name.strip():
-+            display_name = None
 +        clients.append({
 +            "mac": mac,
-+            "display_name": display_name,
-+            "identity_source": identity.get("source") if display_name else None,
 +            "ssid": raw.get("ssid") or "",
 +            "bssid": str(raw.get("bssid") or "").lower(),
 +            "channel": raw.get("ch"),
