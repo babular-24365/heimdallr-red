@@ -186,6 +186,10 @@ Ragnar endpoint is read-only and surfaces the snapshot timestamp and observation
 snapshots produce a clear empty state with the publish command.
 Recon remains usable if the report snapshot has not been created.
 
+Target Intel can open a print-ready report for the selected radio. BSSIDs and client MAC addresses
+are masked by default; the browser print dialog can save the report as a local PDF. This export is
+generated in the browser and does not write files into Ragnar's Files area.
+
 ## Follow-up integration
 
 The standalone `ops recon`, `ops engage` and `ops report` commands remain available alongside the

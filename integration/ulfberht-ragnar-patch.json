@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.36",
+  "latest": "0.1.37",
   "releases": [
     {
       "version": "0.1.2",
@@ -212,6 +212,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.36.patch",
       "sha256": "f4b2d8669333c03919774f4966d2cdf0929d3d0ae4e3d43fc1c99d5b5c99ffca",
       "note": "Keep Settings readiness badges stable while a release check is running; refresh UI script cache keys."
+    },
+    {
+      "version": "0.1.37",
+      "ragnar_commit": "08a5adb8916156f8f95f11242a07de73f2f7798e",
+      "patch": "integration/ulfberht-ragnar-0.1.37.patch",
+      "sha256": "680fb478d2b1ac2d82c424ffab80b97e7126130a4fbf2eced0857ed1c7983feb",
+      "note": "Add a print-ready Target Intel report for the selected radio, with BSSID and client MAC masking by default."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."

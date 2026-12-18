@@ -599,7 +599,7 @@ function redHeimdallrRenderIntelDetail() {
     const timestamp = typeof run.ts === "number" && Number.isFinite(run.ts) ? new Date(run.ts * 1e3).toLocaleString() : "time unknown";
     return `<li data-red-heimdallr-run="${escapeHtml(run.id || "")}" class="py-2 border-b border-slate-800 ${focused ? "rounded border border-sky-500 bg-sky-950/30 px-2" : ""}"><b>${escapeHtml(run.id || "run")}</b> \xB7 ${escapeHtml(run.verdict || "unknown")} \xB7 ${escapeHtml(run.broadcast ? "broadcast client" : run.client || "client unknown")}<div class="text-gray-500 mt-1">${escapeHtml(timestamp)} \xB7 ${escapeHtml(_redHeimdallrAge(Math.max(0, Date.now() / 1e3 - (run.ts || 0))))}</div><div class="text-gray-500 mt-1">${Number(run.true_count || 0)} observed frames \xB7 ${Number(run.harvests || 0)} harvests \xB7 ${escapeHtml(extra)}</div></li>`;
   }).join("");
-  box.innerHTML = `<div class="flex flex-wrap items-start justify-between gap-3"><div><h4 class="text-lg font-semibold">${escapeHtml(target.ssid || "(not observed)")}</h4><div class="font-mono text-xs text-gray-400 mt-1">${escapeHtml(target.bssid)}</div></div><button onclick="redHeimdallrUseIntelInRecon('${escapeHtml(target.bssid)}')" class="bg-Ragnar-600 hover:bg-Ragnar-700 text-white px-3 py-2 rounded-lg text-xs">Use this radio in Recon</button></div>
+  box.innerHTML = `<div class="flex flex-wrap items-start justify-between gap-3"><div><h4 class="text-lg font-semibold">${escapeHtml(target.ssid || "(not observed)")}</h4><div class="font-mono text-xs text-gray-400 mt-1">${escapeHtml(target.bssid)}</div></div><div class="flex flex-wrap gap-2"><button onclick="redHeimdallrPrintIntelReport()" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg text-xs">Print report</button><button onclick="redHeimdallrUseIntelInRecon('${escapeHtml(target.bssid)}')" class="bg-Ragnar-600 hover:bg-Ragnar-700 text-white px-3 py-2 rounded-lg text-xs">Use this radio in Recon</button></div></div>
         <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-2 mt-4">
           <div class="bg-slate-900/60 rounded p-3 text-xs"><span class="text-gray-500">Radio</span><div class="mt-1">${escapeHtml(_redHeimdallrBand(target.channel))} ch ${escapeHtml(String((_a = target.channel) != null ? _a : "?"))}</div></div>
           <div class="bg-slate-900/60 rounded p-3 text-xs"><span class="text-gray-500">Security / PMF</span><div class="mt-1">${escapeHtml(target.security || "unknown")} / ${escapeHtml(target.pmf || "unknown")}</div></div>
@@ -613,10 +613,47 @@ function redHeimdallrRenderIntelDetail() {
     return `<li class="py-2 border-b border-slate-800 font-mono">${escapeHtml(radio.bssid)} \xB7 ch ${escapeHtml(String((_a2 = radio.channel) != null ? _a2 : "?"))} \xB7 PMF ${escapeHtml(radio.pmf || "unknown")} \xB7 ${Number(radio.engagement_count || 0)} runs</li>`;
   }).join("") : '<li class="text-gray-500 py-2">No sibling radios recorded.</li>'}</ul><h5 class="font-semibold text-sm mt-4">Broadcast history</h5><p class="text-xs text-gray-400 mt-2">${Number(((_b = target.broadcast_history) == null ? void 0 : _b.engagement_count) || 0)} runs \xB7 ${escapeHtml(Object.entries(((_c = target.broadcast_history) == null ? void 0 : _c.outcomes) || {}).map(([name, count]) => `${escapeHtml(name)} ${Number(count)}`).join(" \xB7 ") || "no saved runs")}</p><h5 class="font-semibold text-sm mt-4">Recent runs</h5><ul class="text-xs text-gray-300 mt-2">${runRows || '<li class="text-gray-500 py-2">No saved runs for this radio.</li>'}</ul></section></div>`;
   if (_redHeimdallrIntelRunFocus) {
-    const focusedRun = Array.from(box.querySelectorAll("[data-red-heimdallr-run]"))
-      .find((row) => row.dataset.redHeimdallrRun === _redHeimdallrIntelRunFocus);
+    const focusedRun = Array.from(box.querySelectorAll("[data-red-heimdallr-run]")).find((row) => row.dataset.redHeimdallrRun === _redHeimdallrIntelRunFocus);
     if (focusedRun) focusedRun.scrollIntoView({ behavior: "smooth", block: "center" });
   }
+}
+function _redHeimdallrMaskAddress(value) {
+  const text = String(value || "");
+  return /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(text) ? `xx:xx:xx:${text.split(":").slice(3).join(":").toUpperCase()}` : "address unavailable";
+}
+function redHeimdallrPrintIntelReport() {
+  var _a;
+  const target = _redHeimdallrIntel.find((row) => row.bssid === _redHeimdallrIntelSelected);
+  if (!target) return;
+  const printWindow = window.open("", "_blank");
+  if (!printWindow) {
+    window.alert("The report window was blocked. Allow pop-ups for Ragnar, then try again.");
+    return;
+  }
+  const esc = (value) => escapeHtml(String(value != null ? value : ""));
+  const clients = target.client_history || [];
+  const siblings = (target.same_ssid_radios_observed || []).filter((row) => row.bssid !== target.bssid);
+  const runs = (target.engagements || []).slice().reverse();
+  const outcomes = Object.entries(target.outcomes || {}).map(([name, count]) => `${name}: ${Number(count)}`).join(" \xB7 ") || "No saved runs";
+  const clientRows = clients.length ? clients.map((client) => `<tr><td>${esc(client.display_name || "Unknown client")}</td><td>${esc(_redHeimdallrMaskAddress(client.mac))}</td><td>${esc(_redHeimdallrAge(client.last_observed_age_seconds))}</td><td>${Number(client.engagement_count || 0)}</td><td>${Number(client.harvests || 0)}</td></tr>`).join("") : '<tr><td colspan="5">No client history recorded.</td></tr>';
+  const siblingRows = siblings.length ? siblings.map((radio) => {
+    var _a2;
+    return `<tr><td>${esc(_redHeimdallrMaskAddress(radio.bssid))}</td><td>${esc(String((_a2 = radio.channel) != null ? _a2 : "?"))}</td><td>${esc(radio.pmf || "unknown")}</td><td>${Number(radio.engagement_count || 0)}</td></tr>`;
+  }).join("") : '<tr><td colspan="4">No sibling radios recorded.</td></tr>';
+  const runRows = runs.length ? runs.map((run) => {
+    var _a2, _b;
+    const timestamp = typeof run.ts === "number" && Number.isFinite(run.ts) ? new Date(run.ts * 1e3).toLocaleString() : "time unknown";
+    const rawClient = run.client || "Client unknown";
+    const client = run.broadcast ? "Broadcast client" : /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(rawClient) ? _redHeimdallrMaskAddress(rawClient) : rawClient;
+    const evidence = ((_a2 = run.radio_transition_observed) == null ? void 0 : _a2.length) ? "Client transition observed" : ((_b = run.client_events) == null ? void 0 : _b.length) ? "Client join/roam observed" : "No client join/roam event recorded";
+    return `<tr><td>${esc(run.id || "run")}</td><td>${esc(timestamp)}</td><td>${esc(run.verdict || "unknown")}</td><td>${esc(client)}</td><td>${Number(run.true_count || 0)}</td><td>${Number(run.harvests || 0)}</td><td>${esc(evidence)}</td></tr>`;
+  }).join("") : '<tr><td colspan="7">No engagement runs recorded.</td></tr>';
+  const created = (/* @__PURE__ */ new Date()).toLocaleString();
+  printWindow.document.open();
+  printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Heimdallr target report</title><style>
+      body{font:14px/1.45 Arial,sans-serif;color:#172033;margin:32px}h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:24px 0 8px}p,.muted{color:#586174}.meta{margin:0 0 20px}table{border-collapse:collapse;width:100%;margin:8px 0 18px;page-break-inside:auto}th,td{border:1px solid #cbd1dc;padding:7px;text-align:left;vertical-align:top}th{background:#edf0f5}tr{page-break-inside:avoid}.notice{border:1px solid #aeb8c8;padding:10px;margin:16px 0}@media print{body{margin:14mm}h2{break-after:avoid}}
+      </style></head><body><h1>Heimdallr target report</h1><p class="meta">Generated ${esc(created)} \xB7 Passive and historical observations</p><h2>Target radio</h2><table><tbody><tr><th>SSID</th><td>${esc(target.ssid || "(not observed)")}</td></tr><tr><th>BSSID</th><td>${esc(_redHeimdallrMaskAddress(target.bssid))} (masked)</td></tr><tr><th>Band / channel</th><td>${esc(_redHeimdallrBand(target.channel))} / ${esc(String((_a = target.channel) != null ? _a : "?"))}</td></tr><tr><th>Security / PMF</th><td>${esc(target.security || "unknown")} / ${esc(target.pmf || "unknown")}</td></tr><tr><th>Last observed</th><td>${esc(_redHeimdallrAge(target.last_observed_age_seconds))}</td></tr><tr><th>Saved outcomes</th><td>${esc(outcomes)}</td></tr><tr><th>Client reaction observed</th><td>${target.reaction_observed === null ? "No runs to assess" : target.reaction_observed ? "Yes" : "No"}</td></tr></tbody></table><h2>Client history</h2><table><thead><tr><th>Device name</th><th>Client MAC</th><th>Last seen</th><th>Directed runs</th><th>Harvests</th></tr></thead><tbody>${clientRows}</tbody></table><h2>Other radios observed with this SSID</h2><table><thead><tr><th>BSSID</th><th>Channel</th><th>PMF</th><th>Saved runs</th></tr></thead><tbody>${siblingRows}</tbody></table><h2>Engagement history</h2><table><thead><tr><th>Run</th><th>Time</th><th>Observed outcome</th><th>Scope</th><th>Frames</th><th>Harvests</th><th>Client evidence</th></tr></thead><tbody>${runRows}</tbody></table><p class="notice">Addresses are masked in this export. These records describe passive observations and past engagement outcomes; they do not confirm current association or predict future results.</p><p class="muted">Save or print this report using your browser\u2019s print dialog. The report is generated locally in this browser.</p><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),250));<\/script></body></html>`);
+  printWindow.document.close();
 }
 function redHeimdallrUseIntelInRecon(bssid) {
   const ap = _redHeimdallrSelection.aps.find((row) => row.bssid === bssid);
