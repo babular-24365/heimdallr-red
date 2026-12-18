@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.35",
+  "latest": "0.1.36",
   "releases": [
     {
       "version": "0.1.2",
@@ -205,6 +205,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.35.patch",
       "sha256": "21ba57dbf86f8c812de65bdc58b54df3c87bab664a11ff12671fe3a6a7c0ac45",
       "note": "Link completed Actions runs directly to their exact Target Intel history, with absolute timestamps and a highlighted observed result; refresh script cache keys for the new UI."
+    },
+    {
+      "version": "0.1.36",
+      "ragnar_commit": "08a5adb8916156f8f95f11242a07de73f2f7798e",
+      "patch": "integration/ulfberht-ragnar-0.1.36.patch",
+      "sha256": "f4b2d8669333c03919774f4966d2cdf0929d3d0ae4e3d43fc1c99d5b5c99ffca",
+      "note": "Keep Settings readiness badges stable while a release check is running; refresh UI script cache keys."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."

@@ -1028,7 +1028,6 @@ Start this Ragnar update?`);
       const deadline = Date.now() + 65e3;
       while (Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 2500));
-        await loadSettingsStatus();
         const statusResponse = await fetch("/api/ulfberht/heimdallr/settings-status", { cache: "no-store" });
         const status = await statusResponse.json();
         if (Number(((_b = status.updates) == null ? void 0 : _b.checked) || 0) > before) {

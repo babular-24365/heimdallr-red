@@ -957,7 +957,6 @@
             const deadline = Date.now() + 65000;
             while (Date.now() < deadline) {
                 await new Promise(resolve => setTimeout(resolve, 2500));
-                await loadSettingsStatus();
                 const statusResponse = await fetch('/api/ulfberht/heimdallr/settings-status', {cache: 'no-store'});
                 const status = await statusResponse.json();
                 if (Number(status.updates?.checked || 0) > before) {
