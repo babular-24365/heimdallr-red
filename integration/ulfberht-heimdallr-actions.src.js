@@ -73,7 +73,7 @@
         const button = $('red-heimdallr-start-fresh');
         const status = $('red-heimdallr-start-fresh-status');
         if (!button || !status || button.disabled) return;
-        const accepted = window.confirm('Start Fresh will clear learned access-point and client observations, PMF readiness, the timeline, and learned trust, then request a fresh sensor access-point table. Saved engagement reports, your trust choices, and device names will stay. Continue?');
+        const accepted = window.confirm('Start Fresh will clear learned access-point and client observations, PMF readiness, the timeline, learned trust, and site-specific inventory mappings, then request a fresh sensor access-point table. Saved engagement reports, your trust choices, manual device names, and the enrichment opt-in will stay. Continue?');
         if (!accepted) return;
         button.disabled = true;
         status.textContent = 'Sending the Start Fresh request to Heimdallr…';
@@ -97,8 +97,8 @@
                 if (check.ok && result.ok && Number.isFinite(appliedAt) && appliedAt >= requestedAt) {
                     if (typeof loadRedHeimdallr === 'function') loadRedHeimdallr(true);
                     status.textContent = result.sensor_connected
-                        ? 'Fresh start completed. The sensor table was requested; Recon is refreshing with new observations.'
-                        : 'Fresh start completed. The sensor is offline, so Recon will repopulate when it reconnects.';
+                        ? 'Fresh start completed. Old site inventory mappings were cleared; the sensor table was requested.'
+                        : 'Fresh start completed. Old site inventory mappings were cleared; Recon will repopulate when the sensor reconnects.';
                     return;
                 }
             }
@@ -572,6 +572,45 @@
         return settingsLoad;
     }
 
+    async function loadEnrichmentSetting() {
+        const checkbox = $('red-heimdallr-enrich-unmanaged');
+        const note = $('red-heimdallr-enrich-status');
+        if (!checkbox || !note) return;
+        try {
+            const response = await fetch('/api/ulfberht/heimdallr/inventory-settings', {cache: 'no-store'});
+            const data = await response.json();
+            if (!response.ok || !data.ok) throw new Error(data.error || 'Could not load enrichment setting.');
+            checkbox.checked = data.enrich_unmanaged === true;
+            note.textContent = checkbox.checked ? 'Enabled · persists until you turn it off.' : 'Disabled · unmanaged-network names are not enriched.';
+        } catch (error) {
+            checkbox.disabled = true;
+            note.textContent = error.message || 'Could not load enrichment setting.';
+        }
+    }
+
+    async function saveEnrichmentSetting(enabled) {
+        const checkbox = $('red-heimdallr-enrich-unmanaged');
+        const note = $('red-heimdallr-enrich-status');
+        if (!checkbox || !note) return;
+        checkbox.disabled = true;
+        note.textContent = 'Saving setting…';
+        try {
+            const response = await fetch('/api/ulfberht/heimdallr/inventory-settings', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({enrich_unmanaged: enabled})
+            });
+            const data = await response.json();
+            if (!response.ok || !data.ok || data.enrich_unmanaged !== enabled)
+                throw new Error(data.error || 'Could not save enrichment setting.');
+            note.textContent = enabled ? 'Enabled · persists until you turn it off.' : 'Disabled · unmanaged-network names are not enriched.';
+        } catch (error) {
+            checkbox.checked = !enabled;
+            note.textContent = error.message || 'Could not save enrichment setting.';
+        } finally {
+            checkbox.disabled = false;
+        }
+    }
+
     async function loadSettingsStatusOnce() {
         const note = $('red-heimdallr-settings-updated');
         try {
@@ -1007,6 +1046,8 @@
         $('red-heimdallr-actions-review')?.addEventListener('click', window.redHeimdallrActionsReview);
         $('red-heimdallr-actions-refresh')?.addEventListener('click', () => loadCatalogs(true));
         $('red-heimdallr-start-fresh')?.addEventListener('click', startFresh);
+        $('red-heimdallr-enrich-unmanaged')?.addEventListener('change', event => saveEnrichmentSetting(event.target.checked));
+        void loadEnrichmentSetting();
         ['software', 'firmware', 'ragnar'].forEach(key => {
             $(`red-heimdallr-settings-${key}-check`)?.addEventListener('click', requestUpdateCheck);
         });

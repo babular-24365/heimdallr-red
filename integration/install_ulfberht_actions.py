@@ -33,7 +33,7 @@ SETTINGS_TAB = '''                    <button id="red-heimdallr-tab-settings" ro
 START_FRESH_PANEL = '''
                     <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4">
                         <div class="flex flex-wrap items-center justify-between gap-3">
-                            <div><h3 class="font-semibold">Moved to a new location?</h3><p class="text-xs text-gray-400 mt-1">Clear learned radio, client, PMF and timeline data, then ask the sensor for a fresh access-point table. Saved engagement reports, trust choices and device names stay.</p></div>
+                            <div><h3 class="font-semibold">Moved to a new location?</h3><p class="text-xs text-gray-400 mt-1">Clear learned radio, client, PMF, timeline and site-specific inventory mappings, then ask the sensor for a fresh access-point table. Saved engagement reports, trust choices, manual device names and the enrichment opt-in stay.</p></div>
                             <button id="red-heimdallr-start-fresh" type="button" class="bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm">Start Fresh</button>
                         </div>
                         <p id="red-heimdallr-start-fresh-status" class="text-xs text-gray-400 mt-2" aria-live="polite"></p>
@@ -119,6 +119,7 @@ SETTINGS_SECTION = '''                <div id="red-heimdallr-section-settings" c
                         <div class="flex flex-wrap items-center gap-3"><label class="flex items-center gap-2 text-xs text-gray-300"><input id="red-heimdallr-settings-auto" type="checkbox" class="accent-blue-500">Check for updates automatically</label></div>
                     </div>
                     <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4 text-sm text-gray-300">Release checks do not install anything. Heimdallr software updates install the Bridge and matching Heimdallr patch together after readiness checks and confirmation. Sensor firmware and Ragnar updates remain separate actions.</div>
+                    <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4"><div class="font-semibold">Client identity enrichment</div><label class="flex items-start gap-2 text-sm mt-2"><input id="red-heimdallr-enrich-unmanaged" type="checkbox" class="accent-blue-500 mt-1"><span>Allow local device-name enrichment on unmanaged networks<span class="block text-xs text-gray-400 mt-1">Uses exact client MAC matches and any inventory sources explicitly mapped to the observed radio. This does not mark a network trusted or change findings and alerts.</span></span></label><p id="red-heimdallr-enrich-status" class="text-xs text-gray-400 mt-2" aria-live="polite">Loading enrichment setting…</p></div>
                     <div class="grid lg:grid-cols-3 gap-4">
                         <article class="glass rounded-xl p-5 flex flex-col"><div class="flex justify-between gap-2"><h4 class="font-semibold">Heimdallr software</h4><span id="red-heimdallr-settings-software-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">Bridge and Heimdallr patch</p><div id="red-heimdallr-settings-software-version" class="text-sm mt-1">—</div><button id="red-heimdallr-settings-software-check" type="button" class="w-full bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-4">Check for Updates</button><p id="red-heimdallr-settings-software-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p><button id="red-heimdallr-settings-software-install" type="button" class="hidden bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-3">Review Heimdallr update…</button><pre id="red-heimdallr-settings-software-progress" class="hidden whitespace-pre-wrap rounded bg-slate-950 p-3 mt-3 text-xs text-gray-300" aria-live="polite"></pre></article>
                         <article class="glass rounded-xl p-5 flex flex-col"><div class="flex justify-between gap-2"><h4 class="font-semibold">Sensor firmware</h4><span id="red-heimdallr-settings-firmware-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">XIAO sensor</p><div id="red-heimdallr-settings-firmware-version" class="text-sm mt-1">—</div><button id="red-heimdallr-settings-firmware-check" type="button" class="w-full bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-4">Check for Updates</button><p id="red-heimdallr-settings-firmware-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p><button id="red-heimdallr-settings-firmware-install" type="button" class="hidden bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-3">Review firmware update…</button><pre id="red-heimdallr-settings-firmware-progress" class="hidden whitespace-pre-wrap rounded bg-slate-950 p-3 mt-3 text-xs text-gray-300" aria-live="polite"></pre></article>
@@ -203,6 +204,29 @@ def ulfberht_heimdallr_fresh_start():
     if not isinstance(payload, dict) or set(payload) != {"confirmed"} or payload.get("confirmed") is not True:
         return jsonify({"ok": False, "error": "Explicit Start Fresh confirmation is required."}), 400
     return _ulf_heimdallr_runner_call({"op": "fresh-start", "confirmed": True})
+
+
+'''
+
+INVENTORY_SETTINGS_ROUTES = '''@app.route('/api/ulfberht/heimdallr/inventory-settings', methods=['GET'])
+def ulfberht_heimdallr_inventory_settings():
+    if not _ulf_enabled():
+        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
+    return _ulf_heimdallr_runner_call({"op": "inventory-settings"})
+
+
+@app.route('/api/ulfberht/heimdallr/inventory-settings', methods=['POST'])
+def ulfberht_heimdallr_inventory_settings_set():
+    from flask import request
+    if not _ulf_enabled():
+        return jsonify({"ok": False, "error": "Not the Ulfberht edition."}), 403
+    origin = request.headers.get("Origin")
+    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+        return jsonify({"ok": False, "error": "Cross-origin inventory setting request rejected."}), 403
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or set(payload) != {"enrich_unmanaged"} or type(payload.get("enrich_unmanaged")) is not bool:
+        return jsonify({"ok": False, "error": "A boolean enrichment setting is required."}), 400
+    return _ulf_heimdallr_runner_call({"op": "inventory-settings-set", "enabled": payload["enrich_unmanaged"]})
 
 
 '''
@@ -861,6 +885,7 @@ def main() -> int:
             'id="red-heimdallr-settings-firmware-install"',
             'id="red-heimdallr-settings-ragnar-install"',
             'id="red-heimdallr-settings-ragnar-progress"',
+            'id="red-heimdallr-enrich-unmanaged"',
             'Heimdallr software updates install the Bridge and matching Heimdallr patch together')):
         settings_start = new_html.find('<div id="red-heimdallr-section-settings"')
         recon_start = new_html.find(RECON_MARKER, settings_start)
@@ -940,21 +965,23 @@ def main() -> int:
         new_html,
     )
     if ACTION_SCRIPT_RE.search(new_html):
-        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261217-heimdallr-tabs-v4"></script>', new_html, count=1)
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261217-red-enrichment-v1"></script>', new_html, count=1)
     else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261217-heimdallr-tabs-v4"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261217-red-enrichment-v1"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     if SCRIPT_RE.search(new_html):
-        new_html = SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261217-heimdallr-tabs-v6"></script>', new_html, count=1)
+        new_html = SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261217-heimdallr-tabs-v7"></script>', new_html, count=1)
 
     new_app = app
     if not has_runner_routes:
         new_app = new_app.replace(RUNNER_ROUTE_MARKER, ACTION_RUNNER_ROUTES + RUNNER_ROUTE_MARKER, 1)
     if "def ulfberht_heimdallr_fresh_status():" not in new_app:
         new_app = new_app.replace(RUNNER_ROUTE_MARKER, FRESH_ROUTES + RUNNER_ROUTE_MARKER, 1)
+    if "def ulfberht_heimdallr_inventory_settings():" not in new_app:
+        new_app = new_app.replace(RUNNER_ROUTE_MARKER, INVENTORY_SETTINGS_ROUTES + RUNNER_ROUTE_MARKER, 1)
     status_route_anchor = "@app.route('/api/ulfberht/heimdallr/settings-status', methods=['GET'])"
     if status_route_anchor in new_app:
         route_start = new_app.find(status_route_anchor)

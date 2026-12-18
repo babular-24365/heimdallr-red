@@ -12,10 +12,10 @@ onboard radio can't gather while it's transmitting or carrying the uplink.
 Where Heimdallr on Ragnar OS answers *"who is attacking me?"*, Heimdallr on Ragnar OS-Ulfbehrt answers *"is my attack working,
 and where should I aim next?"* Same hardware, same telemetry stream, opposite meaning.
 
-> **Status: proof of concept in progress.** The Ragnar OS-Ulfbehrt-side `ops engage` CLI and passive `ops recon` inventory
-> are being developed here. Recon reads Ragnar OS's learned AP/client snapshots and labels clients by last
-> observation; it does not scan or transmit. See [docs/ENGAGEMENT-LAYER.md](docs/ENGAGEMENT-LAYER.md) for the
-> agreed workflow and phase order.
+> **Status: active development.** Red has its own Bridge release line, Heimdallr integration patch catalog,
+> and passive client identity enrichment controls. Recon reads learned AP/client snapshots and reports clients
+> by their last observation; it does not scan or transmit. Review the compatibility table and release notes
+> before updating a test installation.
 
 ## Authorization
 
@@ -29,7 +29,8 @@ scope you entered. The sensor must never be wired to bypass Ragnar's active-phas
 | Piece | Repo / source | Role here |
 |---|---|---|
 | XIAO sensor + firmware | [heimdallr](https://github.com/babular-24365/heimdallr) on Ragnar OS | Reused **unchanged** — streams management-frame detail over USB. |
-| Ops-mode bridge | this repo, `bridge/heimdallr_ops/` | Reinterprets that stream as attack telemetry, scopes it to the active engagement. |
+| Red Heimdallr Bridge | this repo, `bridge/heimdallr_bridge/` | Independent Red Bridge release line; adds opt-in local identity enrichment for unmanaged radios. |
+| Red ops integration | this repo, `bridge/heimdallr_ops/` and `integration/` | Connects the sensor to Ragnar Ulfberht, Heimdallr tabs, engagements and Red's independent patch catalog. |
 | Ragnar Ulfberht | [PierreGode/Ragnar](https://github.com/PierreGode/Ragnar) | The offensive Kali-based edition the sensor rides alongside. |
 
 Because the firmware is unchanged, the overwatch role needs **no reflash** — it reuses the sensor
@@ -37,20 +38,22 @@ you already have.
 
 ## Compatibility
 
-The following versions were observed together on the Ragnar OS-Ulfbehrt test Pi.
+The following versions define the current Red release target. Validate them together on a test Pi before broad deployment.
 
 | Component | Version |
 |---|---|
-| Heimdallr Bridge | 0.21.4 |
+| Red Heimdallr Bridge | 0.24.1 |
 | XIAO ESP32-C5 firmware | 0.7.1 |
-| Ragnar revision | `36120ff` |
-| Heimdallr patch | 0.1.28 |
+| Ragnar revision | `08a5adb` or newer when a matching patch is published |
+| Heimdallr patch | 0.1.33 |
 
 Ragnar and Heimdallr patch versions are tracked separately. The [patch catalog](integration/ulfberht-ragnar-patch.json)
 records each patch's source revision and checksum. Check patch readiness in
 **Ragnar Mesh → Heimdallr → Settings** before updating Ragnar. The test Pi reported a
-remote repository access error during a later readiness check, so future update
-checks still need verification on private repository installations.
+remote repository access error during an earlier readiness check. Red Bridge now
+checks its own repository manifest; the one-time migration to this release must
+be installed from the Red checkout before button-based Red Bridge updates can run.
+Follow the [Red Bridge migration guide](docs/RED-BRIDGE-MIGRATION.md) on the Red Pi.
 
 ## Auto engagement interface
 

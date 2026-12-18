@@ -115,6 +115,8 @@ def report_data(aps_data: object, records: list[dict], *, clients_data: object =
             seen = known_clients.get(client_mac, {})
             client_summaries.append({
                 "mac": client_mac,
+                "display_name": seen.get("display_name"),
+                "identity_source": seen.get("identity_source"),
                 "last_observed_age_seconds": seen.get("age_seconds"),
                 "last_observed_rssi": seen.get("rssi"),
                 "engagement_count": len(rows),

@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from . import engage, fresh, recon, report, wireless
+from . import engage, fresh, inventory_settings, recon, report, wireless
 from .engagement import ActiveEngagement
 
 CONFIG_FILE = Path("/etc/heimdallr-red/runner.json")
@@ -500,6 +500,12 @@ def main() -> int:
             return _fresh_status()
         if operation == "fresh-start":
             return _fresh_start(data)
+        if operation == "inventory-settings":
+            if set(data) != {"op"}:
+                raise ValueError("invalid inventory-settings request")
+            return _reply(True, **inventory_settings.read())
+        if operation == "inventory-settings-set":
+            return _reply(True, enrich_unmanaged=inventory_settings.set_unmanaged(data))
         if operation == "firmware-preview":
             if set(data) != {"op"}:
                 raise ValueError("invalid firmware preview request")

@@ -36,6 +36,9 @@ def start(data: dict[str, Any]) -> float:
         raise RuntimeError("Heimdallr Bridge configuration is invalid")
 
     request_at = round(time.time(), 3)
+    # Per-radio source mappings belong to the current site. Keep the local
+    # export files and hand-authored device aliases, but unlink old-site scopes.
+    config["client_inventory"] = {}
     config["fresh_request"] = {"at": request_at}
     old_stat = BRIDGE_CONFIG_FILE.stat() if BRIDGE_CONFIG_FILE.exists() else None
     BRIDGE_CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)

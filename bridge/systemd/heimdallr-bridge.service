@@ -1,0 +1,46 @@
+[Unit]
+# Heimdallr bridge: reads a Heimdallr deauth sensor on USB and writes named
+# findings to Ragnar's Watchtower (/var/log/ragnar/heimdallr.jsonl).
+# Starts and stops with Ragnar; finds the sensor again after a replug.
+#   sudo ./install.sh                 (installs this unit)
+#   journalctl -u heimdallr-bridge -f
+Description=Heimdallr bridge (deauth sensor to Ragnar Watchtower)
+After=ragnar.service
+PartOf=ragnar.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/heimdallr/bridge
+ExecStart=/usr/bin/python3 -m heimdallr_bridge --config /etc/ragnar/heimdallr.json
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+# Runs as root like Ragnar: it reads Ragnar's data, writes into Ragnar's log
+# folder and checks which processes hold a serial port before touching it.
+# Everything else is locked down. It never transmits Wi-Fi frames. Its only
+# network traffic is the update check: one small file from GitHub every 6 hours
+# (check_updates in the config; nothing is installed).
+StateDirectory=heimdallr
+# /run/heimdallr: Wi-Fi Defense capture requests from Ragnar and the sensor's
+# frame lines for them. In memory; Ragnar deletes each capture once read.
+RuntimeDirectory=heimdallr
+RuntimeDirectoryMode=0700
+ReadWritePaths=-/var/log/ragnar
+# install.sh adds a drop-in (heimdallr-bridge.service.d/ragnar-data.conf) allowing
+# <ragnar_dir>/data/networks, where SQLite may need to create its -shm file.
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+MemoryMax=128M
+Nice=5
+
+[Install]
+WantedBy=ragnar.service

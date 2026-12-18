@@ -70,8 +70,12 @@ def recon_report(aps_data: object, clients_data: object, *, bssid: Optional[str]
             if _mac(client.get("bssid")) != ap_mac:
                 continue
             client_seen = client.get("last_seen")
+            identity = client.get("identity")
+            identity = identity if isinstance(identity, dict) else {}
             clients_here.append({
                 "mac": client_mac,
+                "display_name": identity.get("display_name"),
+                "identity_source": identity.get("source"),
                 "ssid": client.get("ssid"),
                 "security": client.get("sec"),
                 "pmf": client.get("pmf"),
@@ -138,7 +142,9 @@ def render_text(report: dict) -> str:
         for client in clients:
             client_age = client.get("age_seconds")
             seen_text = "%ss ago" % client_age if isinstance(client_age, int) else "time unknown"
+            name = client.get("display_name")
+            label = "%s (%s)" % (name, client.get("mac")) if name else client.get("mac")
             lines.append("  client last observed: %s | %s | PMF %s | RSSI %s | %s" % (
-                client.get("mac"), client.get("security") or "security unknown",
+                label, client.get("security") or "security unknown",
                 client.get("pmf", "unknown"), client.get("rssi", "?"), seen_text))
     return "\n".join(lines)

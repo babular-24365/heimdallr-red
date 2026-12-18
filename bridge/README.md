@@ -42,6 +42,20 @@ confirm current association. Use `--aps` and `--clients` to read alternate snaps
 - **Firmware.** Unchanged from [Heimdallr (Ragnar OS)](https://github.com/babular-24365/heimdallr) — the
   sensor and its firmware are reused as-is, so there is no `firmware/` in this repo.
 
+## Red's Bridge
+
+This repository now carries Red's independent Heimdallr Bridge under
+[`heimdallr_bridge/`](heimdallr_bridge/) and its installer at [`install.sh`](install.sh).
+The initial Red line is based on Blue Bridge 0.24.0; Red's 0.24.1 adds an
+opt-in for local client-name enrichment on unmanaged radios. The setting is
+stored in `/etc/ragnar/heimdallr.json` and remains enabled until switched off.
+It does not change trust or alert decisions. Sensor firmware stays shared.
+
+See [Red Bridge details](HEIMDALLR-BRIDGE.md) and
+[client identity policy](CLIENT-IDENTITY.md). **Start Fresh** removes old
+site-specific radio-to-inventory mappings and learned observations while
+preserving manual names and the persistent opt-in.
+
 ## Quick start
 
 ```python

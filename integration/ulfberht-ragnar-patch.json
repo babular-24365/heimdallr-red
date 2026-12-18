@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.32",
+  "latest": "0.1.33",
   "releases": [
     {
       "version": "0.1.2",
@@ -184,6 +184,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.32.patch",
       "sha256": "d024a632292925223bf363d8a8833494d3fb6692d2906ada9caaf341c7760e91",
       "note": "Expand Engagement History search, date/outcome filters, sorting, and collapsed advanced band/security/PMF/run-scope filters."
+    },
+    {
+      "version": "0.1.33",
+      "ragnar_commit": "08a5adb8916156f8f95f11242a07de73f2f7798e",
+      "patch": "integration/ulfberht-ragnar-0.1.33.patch",
+      "sha256": "236615efb512f5cf4f0c71c4a0542d2f8af7e0f9531102ccfccdb86665e9e825",
+      "note": "Add Red-specific persistent unmanaged-network identity enrichment, show local client names in Recon and history, and clear radio-to-inventory mappings on Start Fresh."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."

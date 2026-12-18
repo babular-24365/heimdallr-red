@@ -1,8 +1,8 @@
-"""Ulfbehrt-aware Heimdallr Bridge and integration-patch updater.
+"""Ulfbehrt-aware Red Heimdallr Bridge and integration-patch updater.
 
-The Bridge source checkout is shared upstream code. Its stock self-updater also
-manages Ragnar OS's standard patch, so this worker updates the Bridge only and
-uses the Ulfbehrt patch catalog for Ragnar's overlay.
+Red owns its Bridge source and release manifest. This worker upgrades that
+Bridge together with Red's independent Ragnar integration patch; firmware
+artifacts remain on the shared Heimdallr release line.
 """
 from __future__ import annotations
 
@@ -387,7 +387,7 @@ def run_update(expected_bridge: str, expected_patch: str, request_at: float) -> 
             raise ValueError("Ulfbehrt integration source path is not configured.")
         _step(state, "integration", "running", "Refreshing the Ulfbehrt web runner from its reviewed main branch.")
         _refresh_integration_runner(red_repo, queued.get("release_revision"))
-        _step(state, "integration", "ok", "Ulfbehrt web runner and shared Bridge patch-channel config are current.")
+        _step(state, "integration", "ok", "Ulfbehrt web runner and Red Bridge patch-channel config are current.")
         plan = preview()
         if not plan.get("ok") or plan.get("bridge_latest") != expected_bridge or plan.get("patch_latest") != expected_patch:
             raise ValueError("Update readiness changed; run Check for Updates again. " + "; ".join(plan.get("blockers", [])))
