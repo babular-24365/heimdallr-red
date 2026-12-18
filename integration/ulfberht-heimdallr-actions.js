@@ -1,4 +1,3 @@
-// ES2019-compatible build from the sibling .src.js file (esbuild target: chrome70).
 (() => {
   let loaded = false;
   let edition = {};
@@ -166,14 +165,14 @@
     var _a, _b, _c;
     const button = $("red-heimdallr-action-run");
     const resultBox = $("red-heimdallr-action-run-result");
-      const historyButton = $("red-heimdallr-action-run-open-intel");
+    const historyButton = $("red-heimdallr-action-run-open-intel");
     try {
       const request = actionRequest();
       if (resultBox) {
         resultBox.classList.add("hidden");
         resultBox.textContent = "";
       }
-        if (historyButton) historyButton.classList.add("hidden");
+      if (historyButton) historyButton.classList.add("hidden");
       setRunStatus("Preparing the exact-scope confirmation\u2026");
       button.disabled = true;
       const previewResponse = await fetch("/api/ulfberht/heimdallr/action-preview", {
@@ -642,7 +641,7 @@ Reconnect dwell: ${request.dwell_s}s`;
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.error || "Could not load enrichment setting.");
       checkbox.checked = data.enrich_unmanaged === true;
-      note.textContent = checkbox.checked ? "Enabled · persists until you turn it off." : "Disabled · unmanaged-network names are not enriched.";
+      note.textContent = checkbox.checked ? "Enabled \xB7 persists until you turn it off." : "Disabled \xB7 unmanaged-network names are not enriched.";
     } catch (error) {
       checkbox.disabled = true;
       note.textContent = error.message || "Could not load enrichment setting.";
@@ -653,7 +652,7 @@ Reconnect dwell: ${request.dwell_s}s`;
     const note = $("red-heimdallr-enrich-status");
     if (!checkbox || !note) return;
     checkbox.disabled = true;
-    note.textContent = "Saving setting…";
+    note.textContent = "Saving setting\u2026";
     try {
       const response = await fetch("/api/ulfberht/heimdallr/inventory-settings", {
         method: "POST",
@@ -661,8 +660,9 @@ Reconnect dwell: ${request.dwell_s}s`;
         body: JSON.stringify({ enrich_unmanaged: enabled })
       });
       const data = await response.json();
-      if (!response.ok || !data.ok || data.enrich_unmanaged !== enabled) throw new Error(data.error || "Could not save enrichment setting.");
-      note.textContent = enabled ? "Enabled · persists until you turn it off." : "Disabled · unmanaged-network names are not enriched.";
+      if (!response.ok || !data.ok || data.enrich_unmanaged !== enabled)
+        throw new Error(data.error || "Could not save enrichment setting.");
+      note.textContent = enabled ? "Enabled \xB7 persists until you turn it off." : "Disabled \xB7 unmanaged-network names are not enriched.";
     } catch (error) {
       checkbox.checked = !enabled;
       note.textContent = error.message || "Could not save enrichment setting.";
@@ -1047,6 +1047,98 @@ Start this Ragnar update?`);
       syncReviewButtons();
     }
   }
+  function renderDiagnostics(rows) {
+    const container = $("red-heimdallr-diagnostics-results");
+    if (!container) return;
+    while (container.firstChild) container.removeChild(container.firstChild);
+    const styles = {
+      ok: "border-emerald-800 bg-emerald-950/30 text-emerald-200",
+      check: "border-amber-800 bg-amber-950/30 text-amber-200",
+      info: "border-slate-700 bg-slate-900/50 text-gray-300",
+      failed: "border-red-900 bg-red-950/30 text-red-200"
+    };
+    rows.forEach((row) => {
+      const card = document.createElement("div");
+      card.className = `rounded-lg border p-3 text-xs ${styles[row.state] || styles.info}`;
+      const heading = document.createElement("div");
+      heading.className = "font-semibold";
+      heading.textContent = `${row.state === "ok" ? "OK" : row.state === "failed" ? "Failed" : row.state === "check" ? "Check" : "Info"} \xB7 ${row.label}`;
+      const detail = document.createElement("p");
+      detail.className = "mt-1 opacity-90";
+      detail.textContent = row.detail;
+      card.append(heading, detail);
+      container.appendChild(card);
+    });
+  }
+  async function runSetupDiagnostics() {
+    const button = $("red-heimdallr-diagnostics-run");
+    const panel = $("red-heimdallr-diagnostics");
+    const note = $("red-heimdallr-diagnostics-note");
+    if (!button || button.disabled) return;
+    if (panel) panel.open = true;
+    button.disabled = true;
+    if (note) note.textContent = "Running read-only checks\u2026";
+    const read = async (path) => {
+      try {
+        const response = await fetch(path, { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
+        return { ok: true, data };
+      } catch (error) {
+        return { ok: false, error: error.message || "Request failed." };
+      }
+    };
+    try {
+      const [home, settings, runner, report] = await Promise.all([
+        read("/api/ulfberht/heimdallr"),
+        read("/api/ulfberht/heimdallr/settings-status"),
+        read("/api/ulfberht/heimdallr/action-interfaces"),
+        read("/api/ulfberht/heimdallr/target-intel")
+      ]);
+      const rows = [];
+      if (!home.ok || home.data.enabled === false) {
+        rows.push({ state: "failed", label: "Bridge status access", detail: home.error || home.data.error || "The Heimdallr status route is unavailable." });
+      } else if (!home.data.installed) {
+        rows.push({ state: "check", label: "Bridge status access", detail: "No Bridge status snapshot is available yet." });
+      } else {
+        rows.push({ state: "ok", label: "Bridge status access", detail: "Ragnar can read the Heimdallr status and inventory files." });
+        const sensor = home.data.sensor || {};
+        const sensorState = sensor.connected ? "connected" : sensor.stale ? "status is stale" : sensor.state || "not connected";
+        const sensorAge = sensor.age_seconds !== null && sensor.age_seconds !== void 0 && Number.isFinite(Number(sensor.age_seconds)) ? ` \xB7 last heard ${Math.round(Number(sensor.age_seconds))}s ago` : "";
+        rows.push({ state: sensor.connected ? "ok" : "check", label: "Sensor link", detail: `${sensorState}${sensorAge}.` });
+        rows.push({ state: sensor.bridge_version && sensor.firmware_version ? "ok" : "check", label: "Installed versions", detail: `Bridge ${sensor.bridge_version || "unknown"} \xB7 firmware ${sensor.firmware_version || "unknown"} \xB7 Heimdallr patch ${sensor.patch_version || "unknown"}.` });
+      }
+      if (!settings.ok || settings.data.enabled === false) {
+        rows.push({ state: "failed", label: "Settings and update metadata", detail: settings.error || settings.data.error || "Settings status is unavailable." });
+      } else {
+        const updates = settings.data.updates || {};
+        const checked = Number(updates.checked || 0);
+        const age = checked ? Math.max(0, Math.round(Date.now() / 1e3 - checked)) : null;
+        const releaseState = updates.ok === true ? "ok" : checked ? "check" : "info";
+        const releaseDetail = updates.ok === true ? `Last release check succeeded${age === null ? "" : ` ${age}s ago`}.` : checked ? `Last release check reported: ${updates.error || "an error"}.` : "No release check has completed yet; use Check for Updates to assess online releases.";
+        rows.push({ state: releaseState, label: "Release check", detail: releaseDetail });
+        rows.push({ state: settings.data.automatic_checks == null ? "check" : "ok", label: "Update configuration", detail: settings.data.automatic_checks == null ? "Could not read the Bridge update preference." : `Automatic release checks are ${settings.data.automatic_checks ? "on" : "off"}.` });
+      }
+      if (!runner.ok || runner.data.ok === false) {
+        rows.push({ state: "failed", label: "Scoped runner permission", detail: runner.error || runner.data.error || "The Ragnar web process could not reach its read-only runner check." });
+      } else {
+        rows.push({ state: "ok", label: "Scoped runner permission", detail: "The Ragnar web process can call the privileged runner through its scoped interface check." });
+      }
+      if (!report.ok) {
+        rows.push({ state: "check", label: "Target Intel report access", detail: report.error || "The published report could not be read." });
+      } else if (report.data.available) {
+        rows.push({ state: "ok", label: "Target Intel report access", detail: `Published report is readable \xB7 ${Number(report.data.target_count || 0)} radios.` });
+      } else {
+        rows.push({ state: "info", label: "Target Intel report access", detail: "No report is published yet. Recon and Settings can still operate normally." });
+      }
+      renderDiagnostics(rows);
+      if (note) note.textContent = "Read-only diagnostics complete. No scan or update was started.";
+    } catch (error) {
+      if (note) note.textContent = error.message || "Diagnostics could not complete.";
+    } finally {
+      button.disabled = false;
+    }
+  }
   async function updateFirmware() {
     const button = $("red-heimdallr-settings-firmware-install");
     const progress = $("red-heimdallr-settings-firmware-progress");
@@ -1118,7 +1210,7 @@ Start this firmware update?`;
     setMessage(`Review: ${s.ap.bssid} ch ${(_a = s.ap.channel) != null ? _a : "?"} \xB7 ${scope}${siblingNote} \xB7 ${steps.length} ordered steps. Starting a run remains a separate action in Engagements.`, "ok");
   };
   document.addEventListener("DOMContentLoaded", () => {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
     moveClientCardToIntel();
     installRagnarUpdateGuidance();
     (_a = $("red-heimdallr-actions-add")) == null ? void 0 : _a.addEventListener("click", addSelectedActions);
@@ -1129,31 +1221,31 @@ Start this firmware update?`;
     (_f = $("red-heimdallr-actions-review")) == null ? void 0 : _f.addEventListener("click", window.redHeimdallrActionsReview);
     (_g = $("red-heimdallr-actions-refresh")) == null ? void 0 : _g.addEventListener("click", () => loadCatalogs(true));
     (_h = $("red-heimdallr-start-fresh")) == null ? void 0 : _h.addEventListener("click", startFresh);
-    const enrichmentControl = $("red-heimdallr-enrich-unmanaged");
-    if (enrichmentControl) enrichmentControl.addEventListener("change", (event) => saveEnrichmentSetting(event.target.checked));
+    (_i = $("red-heimdallr-enrich-unmanaged")) == null ? void 0 : _i.addEventListener("change", (event) => saveEnrichmentSetting(event.target.checked));
+    (_j = $("red-heimdallr-diagnostics-run")) == null ? void 0 : _j.addEventListener("click", runSetupDiagnostics);
     void loadEnrichmentSetting();
     ["software", "firmware", "ragnar"].forEach((key) => {
       var _a2;
       (_a2 = $(`red-heimdallr-settings-${key}-check`)) == null ? void 0 : _a2.addEventListener("click", requestUpdateCheck);
     });
-    (_i = $("red-heimdallr-settings-software-install")) == null ? void 0 : _i.addEventListener("click", updateHeimdallrSoftware);
-    (_j = $("red-heimdallr-settings-firmware-install")) == null ? void 0 : _j.addEventListener("click", updateFirmware);
-    (_k = $("red-heimdallr-settings-ragnar-install")) == null ? void 0 : _k.addEventListener("click", updateRagnar);
-    (_l = $("red-heimdallr-settings-auto")) == null ? void 0 : _l.addEventListener("change", (event) => {
+    (_k = $("red-heimdallr-settings-software-install")) == null ? void 0 : _k.addEventListener("click", updateHeimdallrSoftware);
+    (_l = $("red-heimdallr-settings-firmware-install")) == null ? void 0 : _l.addEventListener("click", updateFirmware);
+    (_m = $("red-heimdallr-settings-ragnar-install")) == null ? void 0 : _m.addEventListener("click", updateRagnar);
+    (_n = $("red-heimdallr-settings-auto")) == null ? void 0 : _n.addEventListener("change", (event) => {
       saveAutoUpdateChecks(event.target.checked).catch((error) => {
         event.target.checked = !event.target.checked;
         const note = $("red-heimdallr-settings-updated");
         if (note) note.textContent = error.message || "Could not save the setting.";
       });
     });
-    (_m = $("red-heimdallr-action-run")) == null ? void 0 : _m.addEventListener("click", runScopedAction);
+    (_o = $("red-heimdallr-action-run")) == null ? void 0 : _o.addEventListener("click", runScopedAction);
     ["red-heimdallr-action-interface", "red-heimdallr-action-count", "red-heimdallr-action-dwell", "red-heimdallr-action-sweep"].forEach((id) => {
       var _a2;
       return (_a2 = $(id)) == null ? void 0 : _a2.addEventListener("change", updateRunButton);
     });
-    (_n = $("red-heimdallr-actions-tab-quick")) == null ? void 0 : _n.addEventListener("click", () => showActionMode("quick"));
-    (_o = $("red-heimdallr-actions-tab-sequence")) == null ? void 0 : _o.addEventListener("click", () => showActionMode("sequence"));
-    (_p = $("red-heimdallr-actions-filter")) == null ? void 0 : _p.addEventListener("input", (event) => {
+    (_p = $("red-heimdallr-actions-tab-quick")) == null ? void 0 : _p.addEventListener("click", () => showActionMode("quick"));
+    (_q = $("red-heimdallr-actions-tab-sequence")) == null ? void 0 : _q.addEventListener("click", () => showActionMode("sequence"));
+    (_r = $("red-heimdallr-actions-filter")) == null ? void 0 : _r.addEventListener("input", (event) => {
       const query = event.target.value.trim().toLowerCase();
       document.querySelectorAll("#red-heimdallr-actions-tools [data-action-tool]").forEach((row) => {
         row.closest("label").classList.toggle("hidden", !row.dataset.toolFilter.includes(query));

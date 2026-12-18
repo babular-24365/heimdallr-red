@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.38",
+  "latest": "0.1.39",
   "releases": [
     {
       "version": "0.1.2",
@@ -226,6 +226,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.38.patch",
       "sha256": "d461a993595c14e28b19098e30d456d624e0b239419075c667abc30b15ca0641",
       "note": "Set print-ready Target Intel PDFs to landscape orientation by default."
+    },
+    {
+      "note": "Add read-only Settings diagnostics for sensor status, installed versions, release-check metadata, scoped runner access, and Target Intel report access.",
+      "ragnar_commit": "08a5adb8916156f8f95f11242a07de73f2f7798e",
+      "version": "0.1.39",
+      "sha256": "3bd0e942ef82b57e9b7915a1d7b6256f3045a8ef9da257a75ca2b0d79066e827",
+      "patch": "integration/ulfberht-ragnar-0.1.39.patch"
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."

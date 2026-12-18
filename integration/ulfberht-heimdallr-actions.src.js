@@ -975,6 +975,104 @@
         }
     }
 
+    function renderDiagnostics(rows) {
+        const container = $('red-heimdallr-diagnostics-results');
+        if (!container) return;
+        while (container.firstChild) container.removeChild(container.firstChild);
+        const styles = {
+            ok: 'border-emerald-800 bg-emerald-950/30 text-emerald-200',
+            check: 'border-amber-800 bg-amber-950/30 text-amber-200',
+            info: 'border-slate-700 bg-slate-900/50 text-gray-300',
+            failed: 'border-red-900 bg-red-950/30 text-red-200'
+        };
+        rows.forEach(row => {
+            const card = document.createElement('div');
+            card.className = `rounded-lg border p-3 text-xs ${styles[row.state] || styles.info}`;
+            const heading = document.createElement('div');
+            heading.className = 'font-semibold';
+            heading.textContent = `${row.state === 'ok' ? 'OK' : row.state === 'failed' ? 'Failed' : row.state === 'check' ? 'Check' : 'Info'} · ${row.label}`;
+            const detail = document.createElement('p');
+            detail.className = 'mt-1 opacity-90';
+            detail.textContent = row.detail;
+            card.append(heading, detail);
+            container.appendChild(card);
+        });
+    }
+
+    async function runSetupDiagnostics() {
+        const button = $('red-heimdallr-diagnostics-run');
+        const panel = $('red-heimdallr-diagnostics');
+        const note = $('red-heimdallr-diagnostics-note');
+        if (!button || button.disabled) return;
+        if (panel) panel.open = true;
+        button.disabled = true;
+        if (note) note.textContent = 'Running read-only checks…';
+        const read = async path => {
+            try {
+                const response = await fetch(path, {cache: 'no-store'});
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
+                return {ok: true, data};
+            } catch (error) {
+                return {ok: false, error: error.message || 'Request failed.'};
+            }
+        };
+        try {
+            const [home, settings, runner, report] = await Promise.all([
+                read('/api/ulfberht/heimdallr'),
+                read('/api/ulfberht/heimdallr/settings-status'),
+                read('/api/ulfberht/heimdallr/action-interfaces'),
+                read('/api/ulfberht/heimdallr/target-intel')
+            ]);
+            const rows = [];
+            if (!home.ok || home.data.enabled === false) {
+                rows.push({state: 'failed', label: 'Bridge status access', detail: home.error || home.data.error || 'The Heimdallr status route is unavailable.'});
+            } else if (!home.data.installed) {
+                rows.push({state: 'check', label: 'Bridge status access', detail: 'No Bridge status snapshot is available yet.'});
+            } else {
+                rows.push({state: 'ok', label: 'Bridge status access', detail: 'Ragnar can read the Heimdallr status and inventory files.'});
+                const sensor = home.data.sensor || {};
+                const sensorState = sensor.connected ? 'connected' : sensor.stale ? 'status is stale' : (sensor.state || 'not connected');
+                const sensorAge = sensor.age_seconds !== null && sensor.age_seconds !== undefined && Number.isFinite(Number(sensor.age_seconds))
+                    ? ` · last heard ${Math.round(Number(sensor.age_seconds))}s ago` : '';
+                rows.push({state: sensor.connected ? 'ok' : 'check', label: 'Sensor link', detail: `${sensorState}${sensorAge}.`});
+                rows.push({state: sensor.bridge_version && sensor.firmware_version ? 'ok' : 'check', label: 'Installed versions', detail: `Bridge ${sensor.bridge_version || 'unknown'} · firmware ${sensor.firmware_version || 'unknown'} · Heimdallr patch ${sensor.patch_version || 'unknown'}.`});
+            }
+            if (!settings.ok || settings.data.enabled === false) {
+                rows.push({state: 'failed', label: 'Settings and update metadata', detail: settings.error || settings.data.error || 'Settings status is unavailable.'});
+            } else {
+                const updates = settings.data.updates || {};
+                const checked = Number(updates.checked || 0);
+                const age = checked ? Math.max(0, Math.round(Date.now() / 1000 - checked)) : null;
+                const releaseState = updates.ok === true ? 'ok' : checked ? 'check' : 'info';
+                const releaseDetail = updates.ok === true
+                    ? `Last release check succeeded${age === null ? '' : ` ${age}s ago`}.`
+                    : checked ? `Last release check reported: ${updates.error || 'an error'}.`
+                        : 'No release check has completed yet; use Check for Updates to assess online releases.';
+                rows.push({state: releaseState, label: 'Release check', detail: releaseDetail});
+                rows.push({state: settings.data.automatic_checks == null ? 'check' : 'ok', label: 'Update configuration', detail: settings.data.automatic_checks == null ? 'Could not read the Bridge update preference.' : `Automatic release checks are ${settings.data.automatic_checks ? 'on' : 'off'}.`});
+            }
+            if (!runner.ok || runner.data.ok === false) {
+                rows.push({state: 'failed', label: 'Scoped runner permission', detail: runner.error || runner.data.error || 'The Ragnar web process could not reach its read-only runner check.'});
+            } else {
+                rows.push({state: 'ok', label: 'Scoped runner permission', detail: 'The Ragnar web process can call the privileged runner through its scoped interface check.'});
+            }
+            if (!report.ok) {
+                rows.push({state: 'check', label: 'Target Intel report access', detail: report.error || 'The published report could not be read.'});
+            } else if (report.data.available) {
+                rows.push({state: 'ok', label: 'Target Intel report access', detail: `Published report is readable · ${Number(report.data.target_count || 0)} radios.`});
+            } else {
+                rows.push({state: 'info', label: 'Target Intel report access', detail: 'No report is published yet. Recon and Settings can still operate normally.'});
+            }
+            renderDiagnostics(rows);
+            if (note) note.textContent = 'Read-only diagnostics complete. No scan or update was started.';
+        } catch (error) {
+            if (note) note.textContent = error.message || 'Diagnostics could not complete.';
+        } finally {
+            button.disabled = false;
+        }
+    }
+
     async function updateFirmware() {
         const button = $('red-heimdallr-settings-firmware-install');
         const progress = $('red-heimdallr-settings-firmware-progress');
@@ -1052,6 +1150,7 @@
         $('red-heimdallr-actions-refresh')?.addEventListener('click', () => loadCatalogs(true));
         $('red-heimdallr-start-fresh')?.addEventListener('click', startFresh);
         $('red-heimdallr-enrich-unmanaged')?.addEventListener('change', event => saveEnrichmentSetting(event.target.checked));
+        $('red-heimdallr-diagnostics-run')?.addEventListener('click', runSetupDiagnostics);
         void loadEnrichmentSetting();
         ['software', 'firmware', 'ragnar'].forEach(key => {
             $(`red-heimdallr-settings-${key}-check`)?.addEventListener('click', requestUpdateCheck);

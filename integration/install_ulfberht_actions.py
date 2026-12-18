@@ -120,6 +120,7 @@ SETTINGS_SECTION = '''                <div id="red-heimdallr-section-settings" c
                         <div class="flex flex-wrap items-center gap-3"><label class="flex items-center gap-2 text-xs text-gray-300"><input id="red-heimdallr-settings-auto" type="checkbox" class="accent-blue-500">Check for updates automatically</label></div>
                     </div>
                     <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4 text-sm text-gray-300">Release checks do not install anything. Heimdallr software updates install the Bridge and matching Heimdallr patch together after readiness checks and confirmation. Sensor firmware and Ragnar updates remain separate actions.</div>
+                    <details id="red-heimdallr-diagnostics" class="glass rounded-xl p-4 mb-4"><summary class="cursor-pointer font-semibold">System diagnostics</summary><p class="text-xs text-gray-400 mt-2">Read-only checks for sensor status, version/update metadata, report access, and the scoped runner. No scan or update is started.</p><button id="red-heimdallr-diagnostics-run" type="button" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg text-xs mt-3">Run diagnostics</button><p id="red-heimdallr-diagnostics-note" class="text-xs text-gray-400 mt-2" aria-live="polite">Diagnostics have not been run.</p><div id="red-heimdallr-diagnostics-results" class="grid md:grid-cols-2 gap-2 mt-3"></div></details>
                     <div class="rounded-xl border border-slate-700 bg-slate-900/40 p-4 mb-4"><div class="font-semibold">Client identity enrichment</div><label class="flex items-start gap-2 text-sm mt-2"><input id="red-heimdallr-enrich-unmanaged" type="checkbox" class="accent-blue-500 mt-1"><span>Allow local device-name enrichment on unmanaged networks<span class="block text-xs text-gray-400 mt-1">Uses exact client MAC matches and any inventory sources explicitly mapped to the observed radio. This does not mark a network trusted or change findings and alerts.</span></span></label><p id="red-heimdallr-enrich-status" class="text-xs text-gray-400 mt-2" aria-live="polite">Loading enrichment setting…</p></div>
                     <div class="grid lg:grid-cols-3 gap-4">
                         <article class="glass rounded-xl p-5 flex flex-col"><div class="flex justify-between gap-2"><h4 class="font-semibold">Heimdallr software</h4><span id="red-heimdallr-settings-software-state" class="text-xs text-gray-400">Loading…</span></div><p class="text-xs text-gray-500 mt-3">Bridge and Heimdallr patch</p><div id="red-heimdallr-settings-software-version" class="text-sm mt-1">—</div><button id="red-heimdallr-settings-software-check" type="button" class="w-full bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-4">Check for Updates</button><p id="red-heimdallr-settings-software-note" class="text-xs text-gray-400 mt-3">Reading installed status…</p><button id="red-heimdallr-settings-software-install" type="button" class="hidden bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs mt-3">Review Heimdallr update…</button><pre id="red-heimdallr-settings-software-progress" class="hidden whitespace-pre-wrap rounded bg-slate-950 p-3 mt-3 text-xs text-gray-300" aria-live="polite"></pre></article>
@@ -887,6 +888,7 @@ def main() -> int:
             'id="red-heimdallr-settings-ragnar-install"',
             'id="red-heimdallr-settings-ragnar-progress"',
             'id="red-heimdallr-enrich-unmanaged"',
+            'id="red-heimdallr-diagnostics-run"',
             'Heimdallr software updates install the Bridge and matching Heimdallr patch together')):
         settings_start = new_html.find('<div id="red-heimdallr-section-settings"')
         recon_start = new_html.find(RECON_MARKER, settings_start)
@@ -966,15 +968,15 @@ def main() -> int:
         new_html,
     )
     if ACTION_SCRIPT_RE.search(new_html):
-        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=target-intel-print-v1"></script>', new_html, count=1)
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=system-diagnostics-v1"></script>', new_html, count=1)
     else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=target-intel-print-v1"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=system-diagnostics-v1"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     if SCRIPT_RE.search(new_html):
-        new_html = SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_ulfberht.js?v=target-intel-print-v1"></script>', new_html, count=1)
+        new_html = SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_ulfberht.js?v=system-diagnostics-v1"></script>', new_html, count=1)
 
     new_app = app
     if not has_runner_routes:
