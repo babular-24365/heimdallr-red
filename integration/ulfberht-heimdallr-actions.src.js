@@ -160,9 +160,11 @@
     async function runScopedAction() {
         const button = $('red-heimdallr-action-run');
         const resultBox = $('red-heimdallr-action-run-result');
+        const historyButton = $('red-heimdallr-action-run-open-intel');
         try {
             const request = actionRequest();
             if (resultBox) { resultBox.classList.add('hidden'); resultBox.textContent = ''; }
+            if (historyButton) historyButton.classList.add('hidden');
             setRunStatus('Preparing the exact-scope confirmation…');
             button.disabled = true;
             const previewResponse = await fetch('/api/ulfberht/heimdallr/action-preview', {
@@ -198,6 +200,10 @@
                     ...(run.events || []).slice(-6)
                 ].filter(Boolean).join('\n');
                 resultBox.classList.remove('hidden');
+            }
+            if (historyButton && run.target_intel_published && typeof redHeimdallrOpenIntelRun === 'function') {
+                historyButton.onclick = () => redHeimdallrOpenIntelRun(request.bssid, run.engagement_id);
+                historyButton.classList.remove('hidden');
             }
             if (run.status === 'fire-failed') {
                 setRunStatus('Attempt recorded, but the attack command failed. Review the fire-error result and interface setup.', 'error');

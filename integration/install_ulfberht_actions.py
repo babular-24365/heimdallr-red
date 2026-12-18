@@ -56,6 +56,7 @@ LIVE_ACTION_PANEL = '''
                             <label class="flex items-center gap-2 text-xs mt-3"><input id="red-heimdallr-action-sweep" type="checkbox" class="accent-blue-500"><span>Briefly sweep other channels after the initial burst</span></label>
                             <div class="flex flex-wrap items-center gap-3 mt-3"><button id="red-heimdallr-action-run" type="button" disabled class="bg-amber-700 hover:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-semibold">Review and run directed check</button><span id="red-heimdallr-action-run-status" class="text-xs text-gray-400" aria-live="polite"></span></div>
                             <pre id="red-heimdallr-action-run-result" class="hidden whitespace-pre-wrap rounded bg-slate-950 p-3 mt-3 text-xs text-gray-300"></pre>
+                            <button id="red-heimdallr-action-run-open-intel" type="button" class="hidden bg-Ragnar-600 hover:bg-Ragnar-700 text-white px-3 py-2 rounded-lg text-xs mt-2">Open this run in Target Intel</button>
                         </div>'''
 
 ACTION_SECTION = '''                <div id="red-heimdallr-section-actions" class="hidden">
@@ -965,15 +966,15 @@ def main() -> int:
         new_html,
     )
     if ACTION_SCRIPT_RE.search(new_html):
-        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261217-red-enrichment-v1"></script>', new_html, count=1)
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=20261217-target-history-v1"></script>', new_html, count=1)
     else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261217-red-enrichment-v1"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=20261217-target-history-v1"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     if SCRIPT_RE.search(new_html):
-        new_html = SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261217-heimdallr-tabs-v7"></script>', new_html, count=1)
+        new_html = SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_ulfberht.js?v=20261217-target-history-v1"></script>', new_html, count=1)
 
     new_app = app
     if not has_runner_routes:
