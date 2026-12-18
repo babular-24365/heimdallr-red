@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.37",
+  "latest": "0.1.38",
   "releases": [
     {
       "version": "0.1.2",
@@ -219,6 +219,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.37.patch",
       "sha256": "680fb478d2b1ac2d82c424ffab80b97e7126130a4fbf2eced0857ed1c7983feb",
       "note": "Add a print-ready Target Intel report for the selected radio, with BSSID and client MAC masking by default."
+    },
+    {
+      "version": "0.1.38",
+      "ragnar_commit": "08a5adb8916156f8f95f11242a07de73f2f7798e",
+      "patch": "integration/ulfberht-ragnar-0.1.38.patch",
+      "sha256": "d461a993595c14e28b19098e30d456d624e0b239419075c667abc30b15ca0641",
+      "note": "Set print-ready Target Intel PDFs to landscape orientation by default."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."
