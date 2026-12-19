@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.41",
+  "latest": "0.1.42",
   "releases": [
     {
       "version": "0.1.2",
@@ -247,6 +247,13 @@
       "ragnar_commit": "08a5adb8916156f8f95f11242a07de73f2f7798e",
       "patch": "integration/ulfberht-ragnar-0.1.41.patch",
       "version": "0.1.41"
+    },
+    {
+      "sha256": "334ed168bb2959ac7d2eb9579023744d3301c048bd487796726a7476b60535d4",
+      "version": "0.1.42",
+      "ragnar_commit": "08a5adb8916156f8f95f11242a07de73f2f7798e",
+      "patch": "integration/ulfberht-ragnar-0.1.42.patch",
+      "note": "Resolve the Heimdallr engagement link from the carried Target context when the BSSID form field is empty."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."

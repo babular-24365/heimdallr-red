@@ -1238,6 +1238,14 @@ Start this firmware update?`;
       bssidInput.addEventListener("change", syncRagnarRunHistoryLink);
       void syncRagnarRunHistoryLink();
     }
+    const targetContext = $("ulf-wireless-target-context");
+    if (targetContext && typeof MutationObserver === "function") {
+      new MutationObserver(syncRagnarRunHistoryLink).observe(targetContext, {
+        childList: true,
+        characterData: true,
+        subtree: true
+      });
+    }
     (_o = $("red-heimdallr-settings-auto")) == null ? void 0 : _o.addEventListener("change", (event) => {
       saveAutoUpdateChecks(event.target.checked).catch((error) => {
         event.target.checked = !event.target.checked;
@@ -1284,7 +1292,10 @@ Start this firmware update?`;
     const link = $("ulf-heimdallr-history");
     const bssidInput = $("ulf-bssid");
     if (!link) return;
-    const bssid = bssidInput ? bssidInput.value.trim().toLowerCase() : "";
+    const inputBssid = bssidInput ? bssidInput.value.trim() : "";
+    const targetContext = $("ulf-wireless-target-context");
+    const contextMatch = targetContext ? targetContext.textContent.match(/(?:^|\s)((?:[0-9a-f]{2}:){5}[0-9a-f]{2})(?=\s|$)/i) : null;
+    const bssid = (inputBssid || (contextMatch ? contextMatch[1] : "")).toLowerCase();
     link.classList.add("hidden");
     delete link.dataset.bssid;
     if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(bssid)) return;
