@@ -578,6 +578,19 @@ function redHeimdallrOpenIntelRun(bssid, engagementId) {
     redHeimdallrRenderIntelDetail();
   }
 }
+function redHeimdallrOpenIntelRadio(bssid) {
+  if (typeof bssid !== "string" || !/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(bssid)) return;
+  _redHeimdallrIntelSelected = bssid.toLowerCase();
+  _redHeimdallrIntelRunFocus = "";
+  if (typeof showTab === "function") showTab("mesh");
+  if (typeof showMeshView === "function") showMeshView("heimdallr");
+  redHeimdallrShowSection("intel");
+  if (_redHeimdallrIntelLoaded) {
+    redHeimdallrRenderIntelList();
+    redHeimdallrRenderIntelDetail();
+  }
+}
+window.redHeimdallrOpenIntelRadio = redHeimdallrOpenIntelRadio;
 function redHeimdallrRenderIntelDetail() {
   var _a, _b, _c;
   const box = document.getElementById("red-heimdallr-intel-detail");
@@ -666,3 +679,11 @@ function redHeimdallrUseIntelInRecon(bssid) {
   redHeimdallrShowSection("recon");
   redHeimdallrChooseAp(bssid);
 }
+document.addEventListener("DOMContentLoaded", () => {
+  const bssid = new URLSearchParams(window.location.search).get("heimdallr_bssid");
+  if (!bssid) return;
+  redHeimdallrOpenIntelRadio(bssid);
+  const url = new URL(window.location.href);
+  url.searchParams.delete("heimdallr_bssid");
+  window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+});

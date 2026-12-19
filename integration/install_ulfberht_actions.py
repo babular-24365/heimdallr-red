@@ -968,15 +968,22 @@ def main() -> int:
         new_html,
     )
     if ACTION_SCRIPT_RE.search(new_html):
-        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=system-diagnostics-v1"></script>', new_html, count=1)
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=report-navigation-v1"></script>', new_html, count=1)
     else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=system-diagnostics-v1"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=report-navigation-v1"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     if SCRIPT_RE.search(new_html):
-        new_html = SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_ulfberht.js?v=system-diagnostics-v1"></script>', new_html, count=1)
+        new_html = SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_ulfberht.js?v=report-navigation-v1"></script>', new_html, count=1)
+
+    if 'id="ulf-heimdallr-history"' not in new_html:
+        report_anchor = re.search(r'(?m)^\s*<a id="ulf-report-dl"[^>]*>Download \.md</a>\s*$', new_html)
+        if not report_anchor:
+            print("error: could not locate the Ragnar Engagements report controls; no files changed", file=sys.stderr)
+            return 2
+        new_html = new_html[:report_anchor.end()] + "\n                        <button id=\"ulf-heimdallr-history\" type=\"button\" class=\"hidden bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded text-xs\">Open radio history in Heimdallr</button>" + new_html[report_anchor.end():]
 
     new_app = app
     if not has_runner_routes:

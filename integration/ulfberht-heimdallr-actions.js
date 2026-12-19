@@ -1210,7 +1210,7 @@ Start this firmware update?`;
     setMessage(`Review: ${s.ap.bssid} ch ${(_a = s.ap.channel) != null ? _a : "?"} \xB7 ${scope}${siblingNote} \xB7 ${steps.length} ordered steps. Starting a run remains a separate action in Engagements.`, "ok");
   };
   document.addEventListener("DOMContentLoaded", () => {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s;
     moveClientCardToIntel();
     installRagnarUpdateGuidance();
     (_a = $("red-heimdallr-actions-add")) == null ? void 0 : _a.addEventListener("click", addSelectedActions);
@@ -1231,21 +1231,31 @@ Start this firmware update?`;
     (_k = $("red-heimdallr-settings-software-install")) == null ? void 0 : _k.addEventListener("click", updateHeimdallrSoftware);
     (_l = $("red-heimdallr-settings-firmware-install")) == null ? void 0 : _l.addEventListener("click", updateFirmware);
     (_m = $("red-heimdallr-settings-ragnar-install")) == null ? void 0 : _m.addEventListener("click", updateRagnar);
-    (_n = $("red-heimdallr-settings-auto")) == null ? void 0 : _n.addEventListener("change", (event) => {
+    (_n = $("ulf-heimdallr-history")) == null ? void 0 : _n.addEventListener("click", openRagnarRunHistory);
+    const runIdNode = $("ulf-run-id");
+    if (runIdNode && typeof MutationObserver === "function") {
+      new MutationObserver(syncRagnarRunHistoryLink).observe(runIdNode, {
+        childList: true,
+        characterData: true,
+        subtree: true
+      });
+      void syncRagnarRunHistoryLink();
+    }
+    (_o = $("red-heimdallr-settings-auto")) == null ? void 0 : _o.addEventListener("change", (event) => {
       saveAutoUpdateChecks(event.target.checked).catch((error) => {
         event.target.checked = !event.target.checked;
         const note = $("red-heimdallr-settings-updated");
         if (note) note.textContent = error.message || "Could not save the setting.";
       });
     });
-    (_o = $("red-heimdallr-action-run")) == null ? void 0 : _o.addEventListener("click", runScopedAction);
+    (_p = $("red-heimdallr-action-run")) == null ? void 0 : _p.addEventListener("click", runScopedAction);
     ["red-heimdallr-action-interface", "red-heimdallr-action-count", "red-heimdallr-action-dwell", "red-heimdallr-action-sweep"].forEach((id) => {
       var _a2;
       return (_a2 = $(id)) == null ? void 0 : _a2.addEventListener("change", updateRunButton);
     });
-    (_p = $("red-heimdallr-actions-tab-quick")) == null ? void 0 : _p.addEventListener("click", () => showActionMode("quick"));
-    (_q = $("red-heimdallr-actions-tab-sequence")) == null ? void 0 : _q.addEventListener("click", () => showActionMode("sequence"));
-    (_r = $("red-heimdallr-actions-filter")) == null ? void 0 : _r.addEventListener("input", (event) => {
+    (_q = $("red-heimdallr-actions-tab-quick")) == null ? void 0 : _q.addEventListener("click", () => showActionMode("quick"));
+    (_r = $("red-heimdallr-actions-tab-sequence")) == null ? void 0 : _r.addEventListener("click", () => showActionMode("sequence"));
+    (_s = $("red-heimdallr-actions-filter")) == null ? void 0 : _s.addEventListener("input", (event) => {
       const query = event.target.value.trim().toLowerCase();
       document.querySelectorAll("#red-heimdallr-actions-tools [data-action-tool]").forEach((row) => {
         row.closest("label").classList.toggle("hidden", !row.dataset.toolFilter.includes(query));
@@ -1272,6 +1282,34 @@ Start this firmware update?`;
     note.className = "text-xs text-amber-300 mt-2";
     note.textContent = "Ulfbehrt is installed: update Ragnar from Ragnar Mesh \u2192 Heimdallr \u2192 Settings \u2192 Ragnar card. That updater removes and reapplies the matching Heimdallr patch. Update System here bypasses that process and may remove the Heimdallr patch and tab.";
     updateButton.insertAdjacentElement("afterend", note);
+  }
+  let runHistoryLookup = 0;
+  async function syncRagnarRunHistoryLink() {
+    const link = $("ulf-heimdallr-history");
+    const runNode = $("ulf-run-id");
+    if (!link) return;
+    const runId = runNode ? runNode.textContent.trim() : "";
+    const requestId = ++runHistoryLookup;
+    link.classList.add("hidden");
+    delete link.dataset.bssid;
+    if (!runId) return;
+    try {
+      const response = await fetch("/api/ulfberht/run/" + encodeURIComponent(runId), { cache: "no-store" });
+      const run = await response.json();
+      if (requestId !== runHistoryLookup || !response.ok) return;
+      const bssid = String(run.bssid || "").trim().toLowerCase();
+      if (/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(bssid)) {
+        link.dataset.bssid = bssid;
+        link.classList.remove("hidden");
+      }
+    } catch (_) {
+    }
+  }
+  function openRagnarRunHistory() {
+    const link = $("ulf-heimdallr-history");
+    const bssid = link ? link.dataset.bssid : "";
+    if (!bssid || typeof window.redHeimdallrOpenIntelRadio !== "function") return;
+    window.redHeimdallrOpenIntelRadio(bssid);
   }
   function updateReconActionsButton() {
     const selection = currentSelection();

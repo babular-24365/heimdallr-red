@@ -1158,6 +1158,14 @@
         $('red-heimdallr-settings-software-install')?.addEventListener('click', updateHeimdallrSoftware);
         $('red-heimdallr-settings-firmware-install')?.addEventListener('click', updateFirmware);
         $('red-heimdallr-settings-ragnar-install')?.addEventListener('click', updateRagnar);
+        $('ulf-heimdallr-history')?.addEventListener('click', openRagnarRunHistory);
+        const runIdNode = $('ulf-run-id');
+        if (runIdNode && typeof MutationObserver === 'function') {
+            new MutationObserver(syncRagnarRunHistoryLink).observe(runIdNode, {
+                childList: true, characterData: true, subtree: true
+            });
+            void syncRagnarRunHistoryLink();
+        }
         $('red-heimdallr-settings-auto')?.addEventListener('change', event => {
             saveAutoUpdateChecks(event.target.checked).catch(error => {
                 event.target.checked = !event.target.checked;
@@ -1198,6 +1206,35 @@
         note.className = 'text-xs text-amber-300 mt-2';
         note.textContent = 'Ulfbehrt is installed: update Ragnar from Ragnar Mesh → Heimdallr → Settings → Ragnar card. That updater removes and reapplies the matching Heimdallr patch. Update System here bypasses that process and may remove the Heimdallr patch and tab.';
         updateButton.insertAdjacentElement('afterend', note);
+    }
+
+    let runHistoryLookup = 0;
+    async function syncRagnarRunHistoryLink() {
+        const link = $('ulf-heimdallr-history');
+        const runNode = $('ulf-run-id');
+        if (!link) return;
+        const runId = runNode ? runNode.textContent.trim() : '';
+        const requestId = ++runHistoryLookup;
+        link.classList.add('hidden');
+        delete link.dataset.bssid;
+        if (!runId) return;
+        try {
+            const response = await fetch('/api/ulfberht/run/' + encodeURIComponent(runId), {cache: 'no-store'});
+            const run = await response.json();
+            if (requestId !== runHistoryLookup || !response.ok) return;
+            const bssid = String(run.bssid || '').trim().toLowerCase();
+            if (/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(bssid)) {
+                link.dataset.bssid = bssid;
+                link.classList.remove('hidden');
+            }
+        } catch (_) {}
+    }
+
+    function openRagnarRunHistory() {
+        const link = $('ulf-heimdallr-history');
+        const bssid = link ? link.dataset.bssid : '';
+        if (!bssid || typeof window.redHeimdallrOpenIntelRadio !== 'function') return;
+        window.redHeimdallrOpenIntelRadio(bssid);
     }
 
     function updateReconActionsButton() {
