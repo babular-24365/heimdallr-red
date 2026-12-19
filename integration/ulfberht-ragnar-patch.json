@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.40",
+  "latest": "0.1.41",
   "releases": [
     {
       "version": "0.1.2",
@@ -240,6 +240,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.40.patch",
       "version": "0.1.40",
       "note": "Link Ragnar wireless engagement reports and run navigation to the matching Heimdallr Target Intel radio history."
+    },
+    {
+      "note": "Reveal Ragnar-to-Heimdallr radio navigation from the engagement BSSID field.",
+      "sha256": "5b2153727fe828f62ad5d9d7e37ac04021b16511d24429871e7e85ce6acf741a",
+      "ragnar_commit": "08a5adb8916156f8f95f11242a07de73f2f7798e",
+      "patch": "integration/ulfberht-ragnar-0.1.41.patch",
+      "version": "0.1.41"
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."

@@ -1159,11 +1159,10 @@
         $('red-heimdallr-settings-firmware-install')?.addEventListener('click', updateFirmware);
         $('red-heimdallr-settings-ragnar-install')?.addEventListener('click', updateRagnar);
         $('ulf-heimdallr-history')?.addEventListener('click', openRagnarRunHistory);
-        const runIdNode = $('ulf-run-id');
-        if (runIdNode && typeof MutationObserver === 'function') {
-            new MutationObserver(syncRagnarRunHistoryLink).observe(runIdNode, {
-                childList: true, characterData: true, subtree: true
-            });
+        const bssidInput = $('ulf-bssid');
+        if (bssidInput) {
+            bssidInput.addEventListener('input', syncRagnarRunHistoryLink);
+            bssidInput.addEventListener('change', syncRagnarRunHistoryLink);
             void syncRagnarRunHistoryLink();
         }
         $('red-heimdallr-settings-auto')?.addEventListener('change', event => {
@@ -1208,26 +1207,16 @@
         updateButton.insertAdjacentElement('afterend', note);
     }
 
-    let runHistoryLookup = 0;
     async function syncRagnarRunHistoryLink() {
         const link = $('ulf-heimdallr-history');
-        const runNode = $('ulf-run-id');
+        const bssidInput = $('ulf-bssid');
         if (!link) return;
-        const runId = runNode ? runNode.textContent.trim() : '';
-        const requestId = ++runHistoryLookup;
+        const bssid = bssidInput ? bssidInput.value.trim().toLowerCase() : '';
         link.classList.add('hidden');
         delete link.dataset.bssid;
-        if (!runId) return;
-        try {
-            const response = await fetch('/api/ulfberht/run/' + encodeURIComponent(runId), {cache: 'no-store'});
-            const run = await response.json();
-            if (requestId !== runHistoryLookup || !response.ok) return;
-            const bssid = String(run.bssid || '').trim().toLowerCase();
-            if (/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(bssid)) {
-                link.dataset.bssid = bssid;
-                link.classList.remove('hidden');
-            }
-        } catch (_) {}
+        if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(bssid)) return;
+        link.dataset.bssid = bssid;
+        link.classList.remove('hidden');
     }
 
     function openRagnarRunHistory() {
