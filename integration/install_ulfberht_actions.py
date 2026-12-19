@@ -983,7 +983,7 @@ def main() -> int:
         if not report_anchor:
             print("error: could not locate the Ragnar Engagements report controls; no files changed", file=sys.stderr)
             return 2
-        new_html = new_html[:report_anchor.end()] + "\n                        <button id=\"ulf-heimdallr-history\" type=\"button\" class=\"hidden bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded text-xs\">Open radio history in Heimdallr</button>" + new_html[report_anchor.end():]
+        new_html = new_html[:report_anchor.end()] + "\n                        <button id=\"ulf-heimdallr-history\" type=\"button\" onclick=\"window.redUlfOpenHeimdallrHistory && window.redUlfOpenHeimdallrHistory()\" class=\"bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded text-xs\">Open Heimdallr Target Intel</button>" + new_html[report_anchor.end():]
 
     new_app = app
     if not has_runner_routes:

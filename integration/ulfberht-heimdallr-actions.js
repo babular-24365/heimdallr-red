@@ -1210,7 +1210,7 @@ Start this firmware update?`;
     setMessage(`Review: ${s.ap.bssid} ch ${(_a = s.ap.channel) != null ? _a : "?"} \xB7 ${scope}${siblingNote} \xB7 ${steps.length} ordered steps. Starting a run remains a separate action in Engagements.`, "ok");
   };
   document.addEventListener("DOMContentLoaded", () => {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
     moveClientCardToIntel();
     installRagnarUpdateGuidance();
     (_a = $("red-heimdallr-actions-add")) == null ? void 0 : _a.addEventListener("click", addSelectedActions);
@@ -1231,36 +1231,21 @@ Start this firmware update?`;
     (_k = $("red-heimdallr-settings-software-install")) == null ? void 0 : _k.addEventListener("click", updateHeimdallrSoftware);
     (_l = $("red-heimdallr-settings-firmware-install")) == null ? void 0 : _l.addEventListener("click", updateFirmware);
     (_m = $("red-heimdallr-settings-ragnar-install")) == null ? void 0 : _m.addEventListener("click", updateRagnar);
-    (_n = $("ulf-heimdallr-history")) == null ? void 0 : _n.addEventListener("click", openRagnarRunHistory);
-    const bssidInput = $("ulf-bssid");
-    if (bssidInput) {
-      bssidInput.addEventListener("input", syncRagnarRunHistoryLink);
-      bssidInput.addEventListener("change", syncRagnarRunHistoryLink);
-      void syncRagnarRunHistoryLink();
-    }
-    const targetContext = $("ulf-wireless-target-context");
-    if (targetContext && typeof MutationObserver === "function") {
-      new MutationObserver(syncRagnarRunHistoryLink).observe(targetContext, {
-        childList: true,
-        characterData: true,
-        subtree: true
-      });
-    }
-    (_o = $("red-heimdallr-settings-auto")) == null ? void 0 : _o.addEventListener("change", (event) => {
+    (_n = $("red-heimdallr-settings-auto")) == null ? void 0 : _n.addEventListener("change", (event) => {
       saveAutoUpdateChecks(event.target.checked).catch((error) => {
         event.target.checked = !event.target.checked;
         const note = $("red-heimdallr-settings-updated");
         if (note) note.textContent = error.message || "Could not save the setting.";
       });
     });
-    (_p = $("red-heimdallr-action-run")) == null ? void 0 : _p.addEventListener("click", runScopedAction);
+    (_o = $("red-heimdallr-action-run")) == null ? void 0 : _o.addEventListener("click", runScopedAction);
     ["red-heimdallr-action-interface", "red-heimdallr-action-count", "red-heimdallr-action-dwell", "red-heimdallr-action-sweep"].forEach((id) => {
       var _a2;
       return (_a2 = $(id)) == null ? void 0 : _a2.addEventListener("change", updateRunButton);
     });
-    (_q = $("red-heimdallr-actions-tab-quick")) == null ? void 0 : _q.addEventListener("click", () => showActionMode("quick"));
-    (_r = $("red-heimdallr-actions-tab-sequence")) == null ? void 0 : _r.addEventListener("click", () => showActionMode("sequence"));
-    (_s = $("red-heimdallr-actions-filter")) == null ? void 0 : _s.addEventListener("input", (event) => {
+    (_p = $("red-heimdallr-actions-tab-quick")) == null ? void 0 : _p.addEventListener("click", () => showActionMode("quick"));
+    (_q = $("red-heimdallr-actions-tab-sequence")) == null ? void 0 : _q.addEventListener("click", () => showActionMode("sequence"));
+    (_r = $("red-heimdallr-actions-filter")) == null ? void 0 : _r.addEventListener("input", (event) => {
       const query = event.target.value.trim().toLowerCase();
       document.querySelectorAll("#red-heimdallr-actions-tools [data-action-tool]").forEach((row) => {
         row.closest("label").classList.toggle("hidden", !row.dataset.toolFilter.includes(query));
@@ -1288,26 +1273,20 @@ Start this firmware update?`;
     note.textContent = "Ulfbehrt is installed: update Ragnar from Ragnar Mesh \u2192 Heimdallr \u2192 Settings \u2192 Ragnar card. That updater removes and reapplies the matching Heimdallr patch. Update System here bypasses that process and may remove the Heimdallr patch and tab.";
     updateButton.insertAdjacentElement("afterend", note);
   }
-  async function syncRagnarRunHistoryLink() {
-    const link = $("ulf-heimdallr-history");
+  window.redUlfOpenHeimdallrHistory = function() {
     const bssidInput = $("ulf-bssid");
-    if (!link) return;
-    const inputBssid = bssidInput ? bssidInput.value.trim() : "";
+    const inputBssid = bssidInput ? bssidInput.value.trim().toLowerCase() : "";
     const targetContext = $("ulf-wireless-target-context");
     const contextMatch = targetContext ? targetContext.textContent.match(/(?:^|\s)((?:[0-9a-f]{2}:){5}[0-9a-f]{2})(?=\s|$)/i) : null;
-    const bssid = (inputBssid || (contextMatch ? contextMatch[1] : "")).toLowerCase();
-    link.classList.add("hidden");
-    delete link.dataset.bssid;
-    if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(bssid)) return;
-    link.dataset.bssid = bssid;
-    link.classList.remove("hidden");
-  }
-  function openRagnarRunHistory() {
-    const link = $("ulf-heimdallr-history");
-    const bssid = link ? link.dataset.bssid : "";
-    if (!bssid || typeof window.redHeimdallrOpenIntelRadio !== "function") return;
-    window.redHeimdallrOpenIntelRadio(bssid);
-  }
+    const bssid = /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(inputBssid) ? inputBssid : contextMatch ? contextMatch[1].toLowerCase() : "";
+    if (/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(bssid) && typeof window.redHeimdallrOpenIntelRadio === "function") {
+      window.redHeimdallrOpenIntelRadio(bssid);
+      return;
+    }
+    if (typeof window.showTab === "function") window.showTab("mesh");
+    if (typeof window.showMeshView === "function") window.showMeshView("heimdallr");
+    if (typeof window.redHeimdallrShowSection === "function") window.redHeimdallrShowSection("intel");
+  };
   function updateReconActionsButton() {
     const selection = currentSelection();
     const reconButton = $("red-heimdallr-continue");

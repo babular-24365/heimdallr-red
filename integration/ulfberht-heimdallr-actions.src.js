@@ -1158,19 +1158,6 @@
         $('red-heimdallr-settings-software-install')?.addEventListener('click', updateHeimdallrSoftware);
         $('red-heimdallr-settings-firmware-install')?.addEventListener('click', updateFirmware);
         $('red-heimdallr-settings-ragnar-install')?.addEventListener('click', updateRagnar);
-        $('ulf-heimdallr-history')?.addEventListener('click', openRagnarRunHistory);
-        const bssidInput = $('ulf-bssid');
-        if (bssidInput) {
-            bssidInput.addEventListener('input', syncRagnarRunHistoryLink);
-            bssidInput.addEventListener('change', syncRagnarRunHistoryLink);
-            void syncRagnarRunHistoryLink();
-        }
-        const targetContext = $('ulf-wireless-target-context');
-        if (targetContext && typeof MutationObserver === 'function') {
-            new MutationObserver(syncRagnarRunHistoryLink).observe(targetContext, {
-                childList: true, characterData: true, subtree: true
-            });
-        }
         $('red-heimdallr-settings-auto')?.addEventListener('change', event => {
             saveAutoUpdateChecks(event.target.checked).catch(error => {
                 event.target.checked = !event.target.checked;
@@ -1213,29 +1200,24 @@
         updateButton.insertAdjacentElement('afterend', note);
     }
 
-    async function syncRagnarRunHistoryLink() {
-        const link = $('ulf-heimdallr-history');
+    window.redUlfOpenHeimdallrHistory = function() {
         const bssidInput = $('ulf-bssid');
-        if (!link) return;
-        const inputBssid = bssidInput ? bssidInput.value.trim() : '';
+        const inputBssid = bssidInput ? bssidInput.value.trim().toLowerCase() : '';
         const targetContext = $('ulf-wireless-target-context');
         const contextMatch = targetContext
             ? targetContext.textContent.match(/(?:^|\s)((?:[0-9a-f]{2}:){5}[0-9a-f]{2})(?=\s|$)/i)
             : null;
-        const bssid = (inputBssid || (contextMatch ? contextMatch[1] : '')).toLowerCase();
-        link.classList.add('hidden');
-        delete link.dataset.bssid;
-        if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(bssid)) return;
-        link.dataset.bssid = bssid;
-        link.classList.remove('hidden');
-    }
-
-    function openRagnarRunHistory() {
-        const link = $('ulf-heimdallr-history');
-        const bssid = link ? link.dataset.bssid : '';
-        if (!bssid || typeof window.redHeimdallrOpenIntelRadio !== 'function') return;
-        window.redHeimdallrOpenIntelRadio(bssid);
-    }
+        const bssid = /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(inputBssid)
+            ? inputBssid
+            : (contextMatch ? contextMatch[1].toLowerCase() : '');
+        if (/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(bssid) && typeof window.redHeimdallrOpenIntelRadio === 'function') {
+            window.redHeimdallrOpenIntelRadio(bssid);
+            return;
+        }
+        if (typeof window.showTab === 'function') window.showTab('mesh');
+        if (typeof window.showMeshView === 'function') window.showMeshView('heimdallr');
+        if (typeof window.redHeimdallrShowSection === 'function') window.redHeimdallrShowSection('intel');
+    };
 
     function updateReconActionsButton() {
         const selection = currentSelection();
