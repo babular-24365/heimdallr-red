@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.55",
+  "latest": "0.1.56",
   "releases": [
     {
       "version": "0.1.2",
@@ -345,6 +345,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.55.patch",
       "sha256": "7973eed35ab2106e40f3f96ec4d021abbea7e179dca1a9e8cfd090402db4c7b1",
       "note": "Make Engagement History collapsible with a live radio count in its heading, keeping Passive Transition Watch separate below."
+    },
+    {
+      "version": "0.1.56",
+      "ragnar_commit": "355971338bbfe82addb4a021e99a27f71654bcf8",
+      "patch": "integration/ulfberht-ragnar-0.1.56.patch",
+      "sha256": "0cd4c40e055c28976e6b33a3b0f11602c55a13ca1f9645e12ce09a60bede067e",
+      "note": "Compact the empty Clients panel and restore the native disclosure caret on Engagement History."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."
