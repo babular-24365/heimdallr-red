@@ -26,8 +26,7 @@ def test_latest_patch_contains_ulfberht_runtime_files_and_valid_checksum():
     assert "_installed_patch_version()" in patch
     assert "Bridge / firmware / Heimdallr Patch" in patch
     assert "redHeimdallrActionsShowSection" in patch
-    assert "20261217-heimdallr-tabs-v4" in patch
-    assert "20261217-heimdallr-tabs-v6" in patch
+    assert "redacted-export-v1" in patch
     for section in ("recon", "intel", "actions", "settings"):
         assert f"onclick=\"redHeimdallrActionsShowSection('{section}')\"" in patch
     for script in ("web/scripts/heimdallr_actions.js", "web/scripts/heimdallr_ulfberht.js"):

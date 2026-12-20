@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.44",
+  "latest": "0.1.45",
   "releases": [
     {
       "version": "0.1.2",
@@ -268,6 +268,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.44.patch",
       "version": "0.1.44",
       "sha256": "4213102933c98f2d09369e472fa0596165f66e6ab1c5740899df5c44709006d2"
+    },
+    {
+      "version": "0.1.45",
+      "ragnar_commit": "de74c442def75532136ab0c05e126b8496cb5911",
+      "patch": "integration/ulfberht-ragnar-0.1.45.patch",
+      "sha256": "fe3323adb2b1ccc6138f797e4e77ccdc394dd8d661795b067144d704e05532ca",
+      "note": "Rebase the Heimdallr integration and reviewed Target Intel report export onto Ragnar de74c44; update the script anchor for Ragnar’s Linux Guard release."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."
