@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.51",
+  "latest": "0.1.52",
   "releases": [
     {
       "version": "0.1.2",
@@ -317,6 +317,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.51.patch",
       "sha256": "23cb7b7581ebb9404549a4fdc7048b2a4df05e46af10b1bdf82e67f60670436d",
       "note": "Add standalone IEEE vendor-list refresh and expose the passive client transition timeline in Target Intel."
+    },
+    {
+      "version": "0.1.52",
+      "ragnar_commit": "de74c442def75532136ab0c05e126b8496cb5911",
+      "patch": "integration/ulfberht-ragnar-0.1.52.patch",
+      "sha256": "81ccfa7c2f23d81bba5a4a073197f0b7b0c7148bc0bb7d2e7b72b9a5df8f92f3",
+      "note": "Rebase the IEEE refresh and Target Intel passive transition watch patch on Ragnar de74c44 and correct updater compatibility."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."
