@@ -27,6 +27,11 @@ function _redHeimdallrBand(channel) {
   if (channel === null || channel === void 0 || channel === "" || !Number.isFinite(number)) return "band unknown";
   return number <= 14 ? "2.4 GHz" : "5 GHz";
 }
+function _redHeimdallrManufacturer(ap) {
+  if (ap && ap.manufacturer_status === "locally_administered") return "Locally administered \xB7 manufacturer unknown";
+  if (ap && ap.manufacturer_status === "matched" && ap.manufacturer) return `Likely manufacturer: ${ap.manufacturer}`;
+  return "Manufacturer unknown";
+}
 function _redHeimdallrTile(label, value, detail) {
   return `<div class="bg-slate-900/50 rounded-lg p-3">
         <div class="text-xs uppercase tracking-wide text-gray-500">${escapeHtml(label)}</div>
@@ -56,7 +61,7 @@ function _redHeimdallrFilteredAps() {
   const filters = _redHeimdallrReconFilterValues();
   const query = filters.query.toLocaleLowerCase();
   return _redHeimdallrSelection.aps.filter((ap) => {
-    if (query && ![ap.ssid, ap.bssid].some((value) => String(value || "").toLocaleLowerCase().includes(query))) return false;
+    if (query && ![ap.ssid, ap.bssid, ap.manufacturer].some((value) => String(value || "").toLocaleLowerCase().includes(query))) return false;
     if (filters.band && _redHeimdallrBand(ap.channel) !== filters.band) return false;
     const security = String(ap.security || "unknown").trim() || "unknown";
     if (filters.security && security.toLocaleLowerCase() !== filters.security.toLocaleLowerCase()) return false;
@@ -277,7 +282,7 @@ function _redHeimdallrRenderSelection() {
       const age = _redHeimdallrAge(ap.age_seconds);
       return `<label class="flex items-center gap-3 rounded-lg border px-3 py-3 cursor-pointer ${checked ? "border-blue-500 bg-blue-950/40" : "border-transparent hover:bg-slate-800/70"}">
                 <input type="radio" name="red-heimdallr-radio" value="${escapeHtml(ap.bssid)}" ${checked ? "checked" : ""} onchange="redHeimdallrChooseAp(this.value)" class="accent-blue-500">
-                <span class="min-w-0 flex-1"><span class="font-semibold">${escapeHtml(band)}</span><span class="text-xs text-teal-300 ml-2">\u25CF ${escapeHtml(age)}</span><span class="block text-xs text-gray-400 font-mono mt-1">${escapeHtml(ap.bssid)} \xB7 ch ${escapeHtml(String((_a2 = ap.channel) != null ? _a2 : "?"))} \xB7 ${escapeHtml(ap.security || "unknown")} \xB7 PMF ${escapeHtml(ap.pmf_label || "unknown")}</span></span>
+                <span class="min-w-0 flex-1"><span class="font-semibold">${escapeHtml(band)}</span><span class="text-xs text-teal-300 ml-2">\u25CF ${escapeHtml(age)}</span><span class="block text-xs text-gray-400 font-mono mt-1">${escapeHtml(ap.bssid)} \xB7 ch ${escapeHtml(String((_a2 = ap.channel) != null ? _a2 : "?"))} \xB7 ${escapeHtml(ap.security || "unknown")} \xB7 PMF ${escapeHtml(ap.pmf_label || "unknown")}</span><span class="block text-xs text-gray-400 mt-1">${escapeHtml(_redHeimdallrManufacturer(ap))}</span></span>
                 <span class="text-xs text-gray-400 whitespace-nowrap">${ap.rssi == null ? "?" : escapeHtml(String(ap.rssi) + " dBm")}</span>
             </label>`;
     }).join("");
@@ -528,6 +533,7 @@ function redHeimdallrRenderIntelList() {
     const searchValues = [
       row.ssid,
       row.bssid,
+      row.manufacturer,
       ...(row.client_history || []).map((client) => client.mac),
       ...runs.flatMap((run) => [run.id, run.verdict, run.client, run.mode])
     ];
@@ -558,6 +564,7 @@ function redHeimdallrRenderIntelList() {
     return `<button type="button" onclick="redHeimdallrSelectIntel('${escapeHtml(row.bssid)}')" class="w-full text-left rounded-lg border px-3 py-3 ${selected ? "border-blue-500 bg-blue-950/40" : "border-slate-700 hover:bg-slate-800/70"}">
             <span class="block font-semibold">${escapeHtml(row.ssid || "(not observed)")}</span>
             <span class="block text-xs text-gray-400 font-mono mt-1">${escapeHtml(row.bssid)} \xB7 ${escapeHtml(_redHeimdallrBand(row.channel))} ch ${escapeHtml(String((_a = row.channel) != null ? _a : "?"))}</span>
+            <span class="block text-xs text-gray-400 mt-1">${escapeHtml(_redHeimdallrManufacturer(row))}</span>
             <span class="block text-xs text-gray-500 mt-1">${Number(row.engagement_count || 0)} saved runs \xB7 AP last heard ${escapeHtml(_redHeimdallrAge(row.last_observed_age_seconds))}</span>
         </button>`;
   }).join("") : '<div class="text-sm text-gray-400 p-2">No radios match these filters. <button type="button" onclick="redHeimdallrClearIntelFilters()" class="underline text-sky-300">Clear filters</button></div>';
@@ -612,7 +619,7 @@ function redHeimdallrRenderIntelDetail() {
     const timestamp = typeof run.ts === "number" && Number.isFinite(run.ts) ? new Date(run.ts * 1e3).toLocaleString() : "time unknown";
     return `<li data-red-heimdallr-run="${escapeHtml(run.id || "")}" class="py-2 border-b border-slate-800 ${focused ? "rounded border border-sky-500 bg-sky-950/30 px-2" : ""}"><b>${escapeHtml(run.id || "run")}</b> \xB7 ${escapeHtml(run.verdict || "unknown")} \xB7 ${escapeHtml(run.broadcast ? "broadcast client" : run.client || "client unknown")}<div class="text-gray-500 mt-1">${escapeHtml(timestamp)} \xB7 ${escapeHtml(_redHeimdallrAge(Math.max(0, Date.now() / 1e3 - (run.ts || 0))))}</div><div class="text-gray-500 mt-1">${Number(run.true_count || 0)} observed frames \xB7 ${Number(run.harvests || 0)} harvests \xB7 ${escapeHtml(extra)}</div></li>`;
   }).join("");
-  box.innerHTML = `<div class="flex flex-wrap items-start justify-between gap-3"><div><h4 class="text-lg font-semibold">${escapeHtml(target.ssid || "(not observed)")}</h4><div class="font-mono text-xs text-gray-400 mt-1">${escapeHtml(target.bssid)}</div></div><div class="flex flex-wrap gap-2"><button onclick="redHeimdallrPrintIntelReport()" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg text-xs">Print report</button><button onclick="redHeimdallrUseIntelInRecon('${escapeHtml(target.bssid)}')" class="bg-Ragnar-600 hover:bg-Ragnar-700 text-white px-3 py-2 rounded-lg text-xs">Use this radio in Recon</button></div></div>
+  box.innerHTML = `<div class="flex flex-wrap items-start justify-between gap-3"><div><h4 class="text-lg font-semibold">${escapeHtml(target.ssid || "(not observed)")}</h4><div class="font-mono text-xs text-gray-400 mt-1">${escapeHtml(target.bssid)}</div><div class="text-xs text-gray-400 mt-1">${escapeHtml(_redHeimdallrManufacturer(target))}</div></div><div class="flex flex-wrap gap-2"><button onclick="redHeimdallrPrintIntelReport()" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg text-xs">Print report</button><button onclick="redHeimdallrUseIntelInRecon('${escapeHtml(target.bssid)}')" class="bg-Ragnar-600 hover:bg-Ragnar-700 text-white px-3 py-2 rounded-lg text-xs">Use this radio in Recon</button></div></div>
         <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-2 mt-4">
           <div class="bg-slate-900/60 rounded p-3 text-xs"><span class="text-gray-500">Radio</span><div class="mt-1">${escapeHtml(_redHeimdallrBand(target.channel))} ch ${escapeHtml(String((_a = target.channel) != null ? _a : "?"))}</div></div>
           <div class="bg-slate-900/60 rounded p-3 text-xs"><span class="text-gray-500">Security / PMF</span><div class="mt-1">${escapeHtml(target.security || "unknown")} / ${escapeHtml(target.pmf || "unknown")}</div></div>

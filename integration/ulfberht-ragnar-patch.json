@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.47",
+  "latest": "0.1.48",
   "releases": [
     {
       "version": "0.1.2",
@@ -289,6 +289,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.47.patch",
       "sha256": "2dc73bf4409dd344d296e5e73fbb214dba6e1dab06b89d41305db44915f39f00",
       "note": "Identify the installed Heimdallr patch by content across compatible Ragnar revisions, even after Ragnar advances beyond the patch source commit."
+    },
+    {
+      "version": "0.1.48",
+      "ragnar_commit": "08a5adb8916156f8f95f11242a07de73f2f7798e",
+      "patch": "integration/ulfberht-ragnar-0.1.48.patch",
+      "sha256": "3d4b72fd6d621b01a1b07e6617ba930e792c273284f4e8f62277c6cf9c60262c",
+      "note": "Add offline BSSID manufacturer estimates from Ragnar's bundled OUI snapshot to Recon and Target Intel, labeling locally administered and unmatched radios appropriately."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."
