@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.52",
+  "latest": "0.1.53",
   "releases": [
     {
       "version": "0.1.2",
@@ -274,7 +274,7 @@
       "ragnar_commit": "de74c442def75532136ab0c05e126b8496cb5911",
       "patch": "integration/ulfberht-ragnar-0.1.45.patch",
       "sha256": "fe3323adb2b1ccc6138f797e4e77ccdc394dd8d661795b067144d704e05532ca",
-      "note": "Rebase the Heimdallr integration and reviewed Target Intel report export onto Ragnar de74c44; update the script anchor for Ragnar’s Linux Guard release."
+      "note": "Rebase the Heimdallr integration and reviewed Target Intel report export onto Ragnar de74c44; update the script anchor for Ragnar\u2019s Linux Guard release."
     },
     {
       "version": "0.1.46",
@@ -302,14 +302,14 @@
       "ragnar_commit": "08a5adb8916156f8f95f11242a07de73f2f7798e",
       "patch": "integration/ulfberht-ragnar-0.1.49.patch",
       "sha256": "b0d7b9ee22d3994a7b81a6a3a54f586ce0200dc584ce59e51749a800a17a2a7d",
-      "note": "Add Ubiquiti OUI fallback entries missing from Ragnar’s bundled snapshot; retain explicit unknown status for locally administered BSSIDs."
+      "note": "Add Ubiquiti OUI fallback entries missing from Ragnar\u2019s bundled snapshot; retain explicit unknown status for locally administered BSSIDs."
     },
     {
       "version": "0.1.50",
       "ragnar_commit": "08a5adb8916156f8f95f11242a07de73f2f7798e",
       "patch": "integration/ulfberht-ragnar-0.1.50.patch",
       "sha256": "1fdf5d62d8870d2b4cab2ca5541b66a1022bd916c6bc163217d930812592fa34",
-      "note": "Use Heimdallr Red’s own compressed IEEE MA-L, MA-M, and MA-S lookup snapshot with longest-prefix matching and source metadata."
+      "note": "Use Heimdallr Red\u2019s own compressed IEEE MA-L, MA-M, and MA-S lookup snapshot with longest-prefix matching and source metadata."
     },
     {
       "version": "0.1.51",
@@ -324,6 +324,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.52.patch",
       "sha256": "81ccfa7c2f23d81bba5a4a073197f0b7b0c7148bc0bb7d2e7b72b9a5df8f92f3",
       "note": "Rebase the IEEE refresh and Target Intel passive transition watch patch on Ragnar de74c44 and correct updater compatibility."
+    },
+    {
+      "version": "0.1.53",
+      "ragnar_commit": "355971338bbfe82addb4a021e99a27f71654bcf8",
+      "patch": "integration/ulfberht-ragnar-0.1.53.patch",
+      "sha256": "4d370c1e510eef29b7918f143728c69dff60c3cb35f79777c2607cf89ebfa0fd",
+      "note": "Add browser-local saved filter presets to Target Intel without changing selected radio or action scope."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."

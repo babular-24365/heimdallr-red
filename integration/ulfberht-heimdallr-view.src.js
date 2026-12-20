@@ -10,6 +10,9 @@ let _redHeimdallrIntelRunFocus = '';
 let _redHeimdallrReconViews = [];
 let _redHeimdallrReconViewsLoaded = false;
 const _redHeimdallrReconViewsKey = 'heimdallr.recon.savedViews.v1';
+let _redHeimdallrIntelViews = [];
+let _redHeimdallrIntelViewsLoaded = false;
+const _redHeimdallrIntelViewsKey = 'heimdallr.targetIntel.savedViews.v1';
 const _redHeimdallrSelection = {
     aps: [], clients: [], bssid: '', client: '', siblings: false, broadcast: false
 };
@@ -559,6 +562,112 @@ function _redHeimdallrIntelFilterValues() {
     };
 }
 
+function _redHeimdallrIntelViewMessage(message) {
+    const box = document.getElementById('red-heimdallr-intel-view-message');
+    if (box) box.textContent = message || '';
+}
+
+function _redHeimdallrPersistIntelViews() {
+    try {
+        window.localStorage.setItem(_redHeimdallrIntelViewsKey, JSON.stringify(_redHeimdallrIntelViews));
+        return true;
+    } catch (error) {
+        _redHeimdallrIntelViewMessage('Saved views could not be stored in this browser.');
+        return false;
+    }
+}
+
+function _redHeimdallrRenderIntelViews() {
+    const select = document.getElementById('red-heimdallr-intel-view-select');
+    if (!select) return;
+    const current = select.value;
+    select.innerHTML = '<option value="">Saved views…</option>' + _redHeimdallrIntelViews.map(view =>
+        `<option value="${escapeHtml(view.id)}">${escapeHtml(view.name)}</option>`).join('');
+    select.value = _redHeimdallrIntelViews.some(view => view.id === current) ? current : '';
+    const remove = document.getElementById('red-heimdallr-intel-view-delete');
+    if (remove) remove.disabled = !select.value;
+}
+
+function _redHeimdallrLoadIntelViews() {
+    if (_redHeimdallrIntelViewsLoaded) return;
+    _redHeimdallrIntelViewsLoaded = true;
+    try {
+        const raw = window.localStorage.getItem(_redHeimdallrIntelViewsKey);
+        const parsed = raw ? JSON.parse(raw) : [];
+        _redHeimdallrIntelViews = Array.isArray(parsed) ? parsed.filter(view => view &&
+            typeof view.id === 'string' && typeof view.name === 'string' && view.filters &&
+            typeof view.filters.query === 'string' && typeof view.filters.time === 'string' &&
+            typeof view.filters.outcome === 'string' && typeof view.filters.band === 'string' &&
+            typeof view.filters.security === 'string' && typeof view.filters.pmf === 'string' &&
+            typeof view.filters.scope === 'string' && typeof view.filters.sort === 'string').slice(0, 30) : [];
+    } catch (error) {
+        _redHeimdallrIntelViews = [];
+        _redHeimdallrIntelViewMessage('Saved views are unavailable in this browser.');
+    }
+    _redHeimdallrRenderIntelViews();
+}
+
+function redHeimdallrSaveIntelView() {
+    _redHeimdallrLoadIntelViews();
+    const nameControl = document.getElementById('red-heimdallr-intel-view-name');
+    const name = nameControl ? nameControl.value.trim() : '';
+    if (!name) {
+        _redHeimdallrIntelViewMessage('Enter a name for this saved view.');
+        if (nameControl) nameControl.focus();
+        return;
+    }
+    const existing = _redHeimdallrIntelViews.find(view => view.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+    if (!existing && _redHeimdallrIntelViews.length >= 30) {
+        _redHeimdallrIntelViewMessage('This browser already has 30 saved views. Delete one before adding another.');
+        return;
+    }
+    const view = {id: existing ? existing.id : 'view-' + Date.now(), name, filters: _redHeimdallrIntelFilterValues()};
+    if (existing) _redHeimdallrIntelViews = _redHeimdallrIntelViews.map(item => item.id === existing.id ? view : item);
+    else _redHeimdallrIntelViews.push(view);
+    if (!_redHeimdallrPersistIntelViews()) return;
+    _redHeimdallrRenderIntelViews();
+    const select = document.getElementById('red-heimdallr-intel-view-select');
+    if (select) {
+        select.value = view.id;
+        const remove = document.getElementById('red-heimdallr-intel-view-delete');
+        if (remove) remove.disabled = false;
+    }
+    _redHeimdallrIntelViewMessage(existing ? 'Saved view updated.' : 'Saved view added on this browser.');
+}
+
+function redHeimdallrLoadIntelView(id) {
+    _redHeimdallrLoadIntelViews();
+    const view = _redHeimdallrIntelViews.find(item => item.id === id);
+    if (!view) return;
+    const values = {
+        'red-heimdallr-intel-search': view.filters.query,
+        'red-heimdallr-intel-time': view.filters.time,
+        'red-heimdallr-intel-outcome': view.filters.outcome,
+        'red-heimdallr-intel-band': view.filters.band,
+        'red-heimdallr-intel-security': view.filters.security,
+        'red-heimdallr-intel-pmf': view.filters.pmf,
+        'red-heimdallr-intel-scope': view.filters.scope,
+        'red-heimdallr-intel-sort': view.filters.sort
+    };
+    Object.keys(values).forEach(id => {
+        const control = document.getElementById(id);
+        if (control) control.value = values[id];
+    });
+    _redHeimdallrIntelViewMessage('Saved view loaded. The selected radio and action scope were not changed.');
+    redHeimdallrRenderIntelList();
+}
+
+function redHeimdallrDeleteIntelView() {
+    _redHeimdallrLoadIntelViews();
+    const select = document.getElementById('red-heimdallr-intel-view-select');
+    const id = select ? select.value : '';
+    if (!id) return;
+    _redHeimdallrIntelViews = _redHeimdallrIntelViews.filter(view => view.id !== id);
+    if (!_redHeimdallrPersistIntelViews()) return;
+    _redHeimdallrRenderIntelViews();
+    _redHeimdallrIntelViewMessage('Saved view deleted. Current filters remain in place.');
+}
+
 function _redHeimdallrSyncIntelOptions(id, values, label) {
     const select = document.getElementById(id);
     if (!select) return;
@@ -623,10 +732,14 @@ function redHeimdallrClearIntelFilters() {
     });
     const advanced = document.getElementById('red-heimdallr-intel-advanced');
     if (advanced) advanced.open = false;
+    const saved = document.getElementById('red-heimdallr-intel-view-select');
+    if (saved) saved.value = '';
+    _redHeimdallrIntelViewMessage('Filters cleared. The selected radio and action scope were not changed.');
     redHeimdallrRenderIntelList();
 }
 
 function redHeimdallrRenderIntelList() {
+    _redHeimdallrLoadIntelViews();
     const box = document.getElementById('red-heimdallr-intel-list');
     if (!box) return;
     if (!_redHeimdallrIntelLoaded) {
