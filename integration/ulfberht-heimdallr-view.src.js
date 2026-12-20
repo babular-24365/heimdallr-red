@@ -3,6 +3,7 @@ let _redHeimdallrTimer = null;
 let _redHeimdallrIntel = [];
 let _redHeimdallrIntelLoaded = false;
 let _redHeimdallrIntelAvailable = false;
+let _redHeimdallrManufacturerDatabase = null;
 let _redHeimdallrIntelSelected = '';
 let _redHeimdallrIntelRunFocus = '';
 let _redHeimdallrReconViews = [];
@@ -303,6 +304,12 @@ function _redHeimdallrRenderSelection() {
     if (apCount) apCount.textContent = filtersActive
         ? `${groupEntries.length}/${allGroups.size} groups · ${visibleAps.length}/${allAps.length} radios`
         : `${allGroups.size} groups · ${allAps.length} radios`;
+    if (apCount) {
+        const database = _redHeimdallrManufacturerDatabase;
+        apCount.title = database && database.available
+            ? `${database.source} · snapshot ${database.generated} · ${database.records} prefixes`
+            : 'IEEE manufacturer snapshot unavailable';
+    }
     apBox.innerHTML = groupEntries.length ? groupEntries.map(([, group], groupIndex) => {
         const {name: ssid, radios} = group;
         const expanded = radios.some(ap => ap.bssid === _redHeimdallrSelection.bssid) || (!selected && groupIndex === 0);
@@ -429,7 +436,11 @@ function loadRedHeimdallr(force) {
             if (!response.ok) throw new Error('Heimdallr data is unavailable (' + response.status + ').');
             return response.json();
         })
-        .then(data => _redHeimdallrRender(data || {}))
+        .then(data => {
+            data = data || {};
+            _redHeimdallrManufacturerDatabase = data.manufacturer_database || null;
+            _redHeimdallrRender(data);
+        })
         .catch(error => {
             status.innerHTML = `<div class="col-span-full text-sm text-amber-300">${escapeHtml(error.message || 'Could not load Heimdallr data.')}</div>`;
         });
@@ -482,9 +493,11 @@ function redHeimdallrLoadIntel(force) {
             _redHeimdallrIntelLoaded = true;
             _redHeimdallrIntelAvailable = !!(data && data.available && Array.isArray(data.targets));
             _redHeimdallrIntel = _redHeimdallrIntelAvailable ? data.targets : [];
+            const database = data && data.manufacturer_database;
+            const vendorNote = database && database.available ? ` · IEEE vendor list ${database.generated}` : '';
             if (stamp) stamp.textContent = data && data.available && data.generated_at
-                ? `Report generated ${new Date(data.generated_at * 1000).toLocaleString()} · ${data.target_count} radios`
-                : 'No published report';
+                ? `Report generated ${new Date(data.generated_at * 1000).toLocaleString()} · ${data.target_count} radios${vendorNote}`
+                : `No published report${vendorNote}`;
             if (!_redHeimdallrIntel.some(row => row.bssid === _redHeimdallrIntelSelected)) _redHeimdallrIntelSelected = '';
             redHeimdallrRenderIntelList();
             redHeimdallrRenderIntelDetail();
