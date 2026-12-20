@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.50",
+  "latest": "0.1.51",
   "releases": [
     {
       "version": "0.1.2",
@@ -310,6 +310,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.50.patch",
       "sha256": "1fdf5d62d8870d2b4cab2ca5541b66a1022bd916c6bc163217d930812592fa34",
       "note": "Use Heimdallr Red’s own compressed IEEE MA-L, MA-M, and MA-S lookup snapshot with longest-prefix matching and source metadata."
+    },
+    {
+      "version": "0.1.51",
+      "ragnar_commit": "08a5adb8916156f8f95f11242a07de73f2f7798e",
+      "patch": "integration/ulfberht-ragnar-0.1.51.patch",
+      "sha256": "23cb7b7581ebb9404549a4fdc7048b2a4df05e46af10b1bdf82e67f60670436d",
+      "note": "Add standalone IEEE vendor-list refresh and expose the passive client transition timeline in Target Intel."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."

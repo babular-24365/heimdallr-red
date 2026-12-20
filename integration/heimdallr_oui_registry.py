@@ -12,14 +12,20 @@ RECORD_LEN = 128
 KEY_LEN = 11
 _TABLE = None
 _INFO = None
+_MTIME_NS = None
 
 
 def _load():
-    global _TABLE, _INFO
-    if _INFO is not None:
+    global _TABLE, _INFO, _MTIME_NS
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), SNAPSHOT_NAME)
+    try:
+        mtime_ns = os.stat(path).st_mtime_ns
+    except OSError:
+        mtime_ns = None
+    if _INFO is not None and mtime_ns == _MTIME_NS:
         return _TABLE, _INFO
     _INFO = {"available": False, "source": "IEEE Registration Authority (MA-L, MA-M, MA-S)"}
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), SNAPSHOT_NAME)
+    _MTIME_NS = mtime_ns
     try:
         with open(path, "rb") as stream:
             raw = gzip.decompress(stream.read())

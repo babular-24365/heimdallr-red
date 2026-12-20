@@ -329,6 +329,22 @@ def _software_update_start(data: dict[str, Any]) -> int:
     return _reply(True, request_at=request_at)
 
 
+def _oui_refresh(data: dict[str, Any]) -> int:
+    if set(data) != {"op"}:
+        raise ValueError("invalid IEEE manufacturer-list refresh request")
+    update = _json_file(Path("/var/lib/heimdallr-red/software-update-status.json"))
+    if update.get("state") in {"queued", "running"}:
+        raise ValueError("wait for the Heimdallr software update to finish before refreshing the IEEE list")
+    config = _config()
+    ragnar_dir = config.get("ragnar_dir")
+    if not isinstance(ragnar_dir, str) or not Path(ragnar_dir).is_absolute():
+        raise RuntimeError("the configured Ragnar directory is invalid")
+    target = Path(ragnar_dir) / "heimdallr_red_oui_snapshot.bin.gz"
+    from . import oui_refresh
+    result = oui_refresh.refresh(target)
+    return _reply(True, refresh=result)
+
+
 def _validated_target(data: dict[str, Any], config: dict[str, str]) -> tuple[ActiveEngagement, str | None, bool, dict[str, Any]]:
     bssid = str(data.get("bssid") or "").strip().lower()
     if not _unicast_mac(bssid) or bssid == BROADCAST_MAC:
@@ -536,6 +552,8 @@ def main() -> int:
             return _software_update_status()
         if operation == "software-update-start":
             return _software_update_start(data)
+        if operation == "oui-refresh":
+            return _oui_refresh(data)
         if operation == "preview":
             return _preview(data)
         if operation == "run":

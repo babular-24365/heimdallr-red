@@ -3,6 +3,7 @@ let _redHeimdallrIntel = [];
 let _redHeimdallrIntelLoaded = false;
 let _redHeimdallrIntelAvailable = false;
 let _redHeimdallrManufacturerDatabase = null;
+let _redHeimdallrTransitions = { available: false, transitions: [] };
 let _redHeimdallrIntelSelected = "";
 let _redHeimdallrIntelRunFocus = "";
 let _redHeimdallrReconViews = [];
@@ -432,6 +433,8 @@ function redHeimdallrLoadIntel(force) {
     _redHeimdallrIntelLoaded = true;
     _redHeimdallrIntelAvailable = !!(data && data.available && Array.isArray(data.targets));
     _redHeimdallrIntel = _redHeimdallrIntelAvailable ? data.targets : [];
+      _redHeimdallrTransitions = data && data.transition_watch || { available: false, transitions: [] };
+      redHeimdallrRenderTransitions();
     const database = data && data.manufacturer_database;
     const vendorNote = database && database.available ? ` · IEEE vendor list ${database.generated}` : '';
     if (stamp) stamp.textContent = data && data.available && data.generated_at
@@ -444,6 +447,39 @@ function redHeimdallrLoadIntel(force) {
     _redHeimdallrIntelLoaded = false;
     list.innerHTML = `<div class="text-sm text-amber-300 p-2">${escapeHtml(error.message || "Could not load Target Intel.")}</div>`;
   });
+}
+function redHeimdallrRenderTransitions() {
+  const status = document.getElementById("red-heimdallr-transition-status");
+  const list = document.getElementById("red-heimdallr-transition-list");
+  if (!status || !list) return;
+  if (!_redHeimdallrTransitions.available) {
+    status.textContent = _redHeimdallrTransitions.reason || "Timeline history is unavailable.";
+    list.innerHTML = "";
+    return;
+  }
+  const query = (document.getElementById("red-heimdallr-transition-search")?.value || "").trim().toLocaleLowerCase();
+  const windowValue = document.getElementById("red-heimdallr-transition-time")?.value || "7d";
+  const maxAge = windowValue === "24h" ? 86400 : 7 * 86400;
+  const now = Date.now() / 1000;
+  const events = (_redHeimdallrTransitions.transitions || []).filter((event) => {
+    if (now - Number(event.ts) > maxAge) return false;
+    return !query || [event.client, event.client_name, event.bssid, event.from_bssid, event.ssid]
+      .some((value) => String(value || "").toLocaleLowerCase().includes(query));
+  });
+  status.textContent = `${events.length} of ${Number(_redHeimdallrTransitions.event_count || 0)} timeline events · ${windowValue === "24h" ? "previous 24 hours" : "previous 7 days"}`;
+  if (!events.length) {
+    list.innerHTML = '<li class="text-xs text-gray-500 py-3">No matching transition events were recorded. Channel hopping can leave gaps in the observed history.</li>';
+    return;
+  }
+  const labels = { roam: "Roam observed", join: "AP join observed", kicked: "Disconnect by AP observed", left: "Client disconnect observed" };
+  list.innerHTML = events.map((event) => {
+    const date = Number.isFinite(Number(event.ts)) ? new Date(Number(event.ts) * 1000).toLocaleString() : "time unknown";
+    const client = event.client_name || event.client || "Client identity unavailable";
+    const move = event.from_bssid ? `${event.from_bssid} → ${event.bssid}` : event.bssid;
+    const extra = [event.ssid, event.channel != null ? `ch ${event.channel}` : "", event.rssi != null ? `${event.rssi} dBm` : ""]
+      .filter(Boolean).join(" · ");
+    return `<li class="py-3 text-xs"><div class="flex flex-wrap justify-between gap-x-4 gap-y-1"><span class="font-semibold text-gray-200">${escapeHtml(labels[event.kind] || "Passive event")} · ${escapeHtml(client)}</span><time class="text-gray-500">${escapeHtml(date)}</time></div><div class="font-mono text-gray-300 mt-1">${escapeHtml(move)}</div>${extra ? `<div class="text-gray-500 mt-1">${escapeHtml(extra)}</div>` : ""}${event.why ? `<div class="text-gray-400 mt-1">${escapeHtml(event.why)}</div>` : ""}</li>`;
+  }).join("");
 }
 function _redHeimdallrIntelFilterValues() {
   const value = (id) => {
@@ -712,6 +748,8 @@ function redHeimdallrUseIntelInRecon(bssid) {
   redHeimdallrChooseAp(bssid);
 }
 document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("red-heimdallr-transition-search")?.addEventListener("input", redHeimdallrRenderTransitions);
+  document.getElementById("red-heimdallr-transition-time")?.addEventListener("change", redHeimdallrRenderTransitions);
   const bssid = new URLSearchParams(window.location.search).get("heimdallr_bssid");
   if (!bssid) return;
   redHeimdallrOpenIntelRadio(bssid);

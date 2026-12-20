@@ -816,6 +816,34 @@
         }
     }
 
+    async function refreshIeeeManufacturerList() {
+        const button = $('red-heimdallr-settings-oui-refresh');
+        const note = $('red-heimdallr-settings-oui-note');
+        if (!button || button.disabled) return;
+        button.disabled = true;
+        button.textContent = 'Refreshing IEEE list…';
+        if (note) note.textContent = 'Downloading and validating IEEE MA-L, MA-M, and MA-S assignments…';
+        try {
+            const response = await fetch('/api/ulfberht/heimdallr/settings/oui-refresh', {
+                method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'
+            });
+            const data = await response.json();
+            if (!response.ok || !data.ok) throw new Error(data.error || 'IEEE manufacturer-list refresh failed.');
+            const result = data.refresh || {};
+            const counts = result.counts || {};
+            if (note) note.textContent = (result.changed ? 'IEEE snapshot refreshed · ' : 'IEEE snapshot is already current · ') +
+                (result.generated || 'unknown date') + ' · MA-L ' + (counts['MA-L'] || 0).toLocaleString() +
+                ' · MA-M ' + (counts['MA-M'] || 0).toLocaleString() + ' · MA-S ' + (counts['MA-S'] || 0).toLocaleString() +
+                ' · ' + Number(result.records || 0).toLocaleString() + ' prefixes. Existing list was kept if refresh failed.';
+            if (typeof loadRedHeimdallr === 'function') loadRedHeimdallr(true);
+        } catch (error) {
+            if (note) note.textContent = uiLabel('IEEE snapshot was not changed: ' + (error.message || 'refresh failed'));
+        } finally {
+            button.disabled = false;
+            button.textContent = 'Refresh IEEE manufacturer list';
+        }
+    }
+
     async function loadRagnarUpdatePreview(settings) {
         const button = $('red-heimdallr-settings-ragnar-install');
         const ready = $('red-heimdallr-settings-ragnar-ready');
@@ -1156,6 +1184,7 @@
             $(`red-heimdallr-settings-${key}-check`)?.addEventListener('click', requestUpdateCheck);
         });
         $('red-heimdallr-settings-software-install')?.addEventListener('click', updateHeimdallrSoftware);
+        $('red-heimdallr-settings-oui-refresh')?.addEventListener('click', refreshIeeeManufacturerList);
         $('red-heimdallr-settings-firmware-install')?.addEventListener('click', updateFirmware);
         $('red-heimdallr-settings-ragnar-install')?.addEventListener('click', updateRagnar);
         $('red-heimdallr-settings-auto')?.addEventListener('change', event => {
