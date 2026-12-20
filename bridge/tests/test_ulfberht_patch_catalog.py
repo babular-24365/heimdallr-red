@@ -29,6 +29,7 @@ def test_latest_patch_contains_ulfberht_runtime_files_and_valid_checksum():
     assert "redacted-export-v1" in patch
     assert "UPS Lite telemetry, written by ups_api.py" in patch
     assert "ragnar_modern.js?v=20261220-linux-guard" not in patch
+    assert 'release.get("ragnar_commit") != head.stdout.strip()' not in patch
     for section in ("recon", "intel", "actions", "settings"):
         assert f"onclick=\"redHeimdallrActionsShowSection('{section}')\"" in patch
     for script in ("web/scripts/heimdallr_actions.js", "web/scripts/heimdallr_ulfberht.js"):

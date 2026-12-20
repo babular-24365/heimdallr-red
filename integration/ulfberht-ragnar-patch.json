@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.46",
+  "latest": "0.1.47",
   "releases": [
     {
       "version": "0.1.2",
@@ -282,6 +282,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.46.patch",
       "sha256": "da0cee820fe524f99d6edb30199943015c16bd3e449ebb63d411bf026779d21e",
       "note": "Keep the Heimdallr report export compatible with Ragnar 08a5adb and de74c44 by anchoring its script insertion to the unchanged UPS block."
+    },
+    {
+      "version": "0.1.47",
+      "ragnar_commit": "08a5adb8916156f8f95f11242a07de73f2f7798e",
+      "patch": "integration/ulfberht-ragnar-0.1.47.patch",
+      "sha256": "2dc73bf4409dd344d296e5e73fbb214dba6e1dab06b89d41305db44915f39f00",
+      "note": "Identify the installed Heimdallr patch by content across compatible Ragnar revisions, even after Ragnar advances beyond the patch source commit."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."
