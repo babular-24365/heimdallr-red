@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.57",
+  "latest": "0.1.58",
   "releases": [
     {
       "version": "0.1.2",
@@ -359,6 +359,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.57.patch",
       "sha256": "f798b98556d42b7fab6b55d6cdce61a586759a9c96d6feb5ce91f8e21a02aa39",
       "note": "Prevent the empty Clients card from stretching across the Recon grid and align Engagement History\u2019s disclosure chevron beside its heading."
+    },
+    {
+      "version": "0.1.58",
+      "ragnar_commit": "355971338bbfe82addb4a021e99a27f71654bcf8",
+      "patch": "integration/ulfberht-ragnar-0.1.58.patch",
+      "sha256": "53ff2a1c7a99cfd17f038bab95bf8d857f01596a928e17f6e228e1b7d45410a4",
+      "note": "Let the empty Clients list collapse naturally and cap populated client history with an internal scrollbar."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."
