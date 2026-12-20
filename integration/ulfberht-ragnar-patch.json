@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.53",
+  "latest": "0.1.54",
   "releases": [
     {
       "version": "0.1.2",
@@ -331,6 +331,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.53.patch",
       "sha256": "4d370c1e510eef29b7918f143728c69dff60c3cb35f79777c2607cf89ebfa0fd",
       "note": "Add browser-local saved filter presets to Target Intel without changing selected radio or action scope."
+    },
+    {
+      "version": "0.1.54",
+      "ragnar_commit": "355971338bbfe82addb4a021e99a27f71654bcf8",
+      "patch": "integration/ulfberht-ragnar-0.1.54.patch",
+      "sha256": "5387d7e10c3e025e0a40787c6941e737428403bead75297fc5ffc1c5211c9a76",
+      "note": "Reduce Target Intel clutter by prioritizing engagement history, collapsing saved-view management, and moving Passive Transition Watch below results collapsed by default."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."
