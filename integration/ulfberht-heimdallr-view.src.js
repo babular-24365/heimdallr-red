@@ -686,13 +686,6 @@ function redHeimdallrRenderIntelDetail() {
     }
 }
 
-function _redHeimdallrMaskAddress(value) {
-    const text = String(value || '');
-    return /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(text)
-        ? `xx:xx:xx:${text.split(':').slice(3).join(':').toUpperCase()}`
-        : 'address unavailable';
-}
-
 function redHeimdallrPrintIntelReport() {
     const target = _redHeimdallrIntel.find(row => row.bssid === _redHeimdallrIntelSelected);
     if (!target) return;
@@ -702,24 +695,44 @@ function redHeimdallrPrintIntelReport() {
         return;
     }
     const esc = value => escapeHtml(String(value ?? ''));
+    const labels = {radio: new Map(), client: new Map()};
+    const addressLabel = (value, kind) => {
+        const text = String(value || '').trim().toLowerCase();
+        if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(text)) return kind === 'radio' ? 'Radio identity unavailable' : 'Device identity unavailable';
+        const map = labels[kind];
+        if (!map.has(text)) map.set(text, `${kind === 'radio' ? 'Radio' : 'Client'} ${String(map.size + 1).padStart(3, '0')}`);
+        return map.get(text);
+    };
     const clients = target.client_history || [];
     const siblings = (target.same_ssid_radios_observed || []).filter(row => row.bssid !== target.bssid);
     const runs = (target.engagements || []).slice().reverse();
     const outcomes = Object.entries(target.outcomes || {}).map(([name, count]) => `${name}: ${Number(count)}`).join(' · ') || 'No saved runs';
-    const clientRows = clients.length ? clients.map(client => `<tr><td>${esc(client.display_name || 'Unknown client')}</td><td>${esc(_redHeimdallrMaskAddress(client.mac))}</td><td>${esc(_redHeimdallrAge(client.last_observed_age_seconds))}</td><td>${Number(client.engagement_count || 0)}</td><td>${Number(client.harvests || 0)}</td></tr>`).join('') : '<tr><td colspan="5">No client history recorded.</td></tr>';
-    const siblingRows = siblings.length ? siblings.map(radio => `<tr><td>${esc(_redHeimdallrMaskAddress(radio.bssid))}</td><td>${esc(String(radio.channel ?? '?'))}</td><td>${esc(radio.pmf || 'unknown')}</td><td>${Number(radio.engagement_count || 0)}</td></tr>`).join('') : '<tr><td colspan="4">No sibling radios recorded.</td></tr>';
-    const runRows = runs.length ? runs.map(run => {
-        const timestamp = typeof run.ts === 'number' && Number.isFinite(run.ts) ? new Date(run.ts * 1000).toLocaleString() : 'time unknown';
-        const rawClient = run.client || 'Client unknown';
-        const client = run.broadcast ? 'Broadcast client' : (/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(rawClient) ? _redHeimdallrMaskAddress(rawClient) : rawClient);
-        const evidence = run.radio_transition_observed?.length ? 'Client transition observed' : (run.client_events?.length ? 'Client join/roam observed' : 'No client join/roam event recorded');
-        return `<tr><td>${esc(run.id || 'run')}</td><td>${esc(timestamp)}</td><td>${esc(run.verdict || 'unknown')}</td><td>${esc(client)}</td><td>${Number(run.true_count || 0)}</td><td>${Number(run.harvests || 0)}</td><td>${esc(evidence)}</td></tr>`;
-    }).join('') : '<tr><td colspan="7">No engagement runs recorded.</td></tr>';
     const created = new Date().toLocaleString();
+    const variants = {};
+    for (const includeNames of [false, true]) for (const includeSsids of [false, true]) {
+        const networkName = includeSsids ? (target.ssid || '(not observed)') : 'Network name hidden';
+        const clientRows = clients.length ? clients.map(client => {
+            const label = addressLabel(client.mac, 'client');
+            return `<tr><td>${esc(includeNames && client.display_name ? client.display_name : label)}</td><td>${esc(label)}</td><td>${esc(_redHeimdallrAge(client.last_observed_age_seconds))}</td><td>${Number(client.engagement_count || 0)}</td><td>${Number(client.harvests || 0)}</td></tr>`;
+        }).join('') : '<tr><td colspan="5">No client history recorded.</td></tr>';
+        const siblingRows = siblings.length ? siblings.map(radio => `<tr><td>${esc(addressLabel(radio.bssid, 'radio'))}</td><td>${esc(includeSsids ? (radio.ssid || networkName) : 'Network name hidden')}</td><td>${esc(String(radio.channel ?? '?'))}</td><td>${esc(radio.pmf || 'unknown')}</td><td>${Number(radio.engagement_count || 0)}</td></tr>`).join('') : '<tr><td colspan="5">No sibling radios recorded.</td></tr>';
+        const runRows = runs.length ? runs.map(run => {
+            const timestamp = typeof run.ts === 'number' && Number.isFinite(run.ts) ? new Date(run.ts * 1000).toLocaleString() : 'time unknown';
+            const rawClient = run.client || '';
+            const client = run.broadcast ? 'Broadcast client' : addressLabel(rawClient, 'client');
+            const matchingClient = clients.find(item => String(item.mac || '').toLowerCase() === String(rawClient).toLowerCase());
+            const clientText = includeNames && matchingClient?.display_name ? `${matchingClient.display_name} (${client})` : client;
+            const evidence = run.radio_transition_observed?.length ? 'Client transition observed' : (run.client_events?.length ? 'Client join/roam observed' : 'No client join/roam event recorded');
+            return `<tr><td>${esc(run.id || 'run')}</td><td>${esc(timestamp)}</td><td>${esc(run.verdict || 'unknown')}</td><td>${esc(clientText)}</td><td>${Number(run.true_count || 0)}</td><td>${Number(run.harvests || 0)}</td><td>${esc(evidence)}</td></tr>`;
+        }).join('') : '<tr><td colspan="7">No engagement runs recorded.</td></tr>';
+        const key = `${includeNames ? 1 : 0}${includeSsids ? 1 : 0}`;
+        variants[key] = `<h1>Heimdallr target report</h1><p class="meta">Generated ${esc(created)} · Passive and historical observations</p><h2>Target radio</h2><table><tbody><tr><th>SSID</th><td>${esc(networkName)}</td></tr><tr><th>Radio</th><td>${esc(addressLabel(target.bssid, 'radio'))}</td></tr><tr><th>Band / channel</th><td>${esc(_redHeimdallrBand(target.channel))} / ${esc(String(target.channel ?? '?'))}</td></tr><tr><th>Security / PMF</th><td>${esc(target.security || 'unknown')} / ${esc(target.pmf || 'unknown')}</td></tr><tr><th>Last observed</th><td>${esc(_redHeimdallrAge(target.last_observed_age_seconds))}</td></tr><tr><th>Saved outcomes</th><td>${esc(outcomes)}</td></tr><tr><th>Client reaction observed</th><td>${target.reaction_observed === null ? 'No runs to assess' : target.reaction_observed ? 'Yes' : 'No'}</td></tr></tbody></table><h2>Client history</h2><table><thead><tr><th>Device name</th><th>Client label</th><th>Last seen</th><th>Directed runs</th><th>Harvests</th></tr></thead><tbody>${clientRows}</tbody></table><h2>Other radios observed with this network</h2><table><thead><tr><th>Radio label</th><th>SSID</th><th>Channel</th><th>PMF</th><th>Saved runs</th></tr></thead><tbody>${siblingRows}</tbody></table><h2>Engagement history</h2><table><thead><tr><th>Run</th><th>Time</th><th>Observed outcome</th><th>Client</th><th>Frames</th><th>Harvests</th><th>Client evidence</th></tr></thead><tbody>${runRows}</tbody></table><p class="notice">Addresses are pseudonymized consistently within this report. Network names and device names follow the selections above. These records describe passive observations and past engagement outcomes; they do not confirm current association or predict future results.</p><p class="muted">This preview is generated locally in this browser. Use Print / Save as PDF when ready; no report is saved to Ragnar automatically.</p>`;
+    }
+    const serializedVariants = JSON.stringify(variants).replace(/</g, '\\u003c');
     printWindow.document.open();
     printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Heimdallr target report</title><style>
-      @page{size:landscape;margin:12mm}body{font:14px/1.45 Arial,sans-serif;color:#172033;margin:32px}h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:24px 0 8px}p,.muted{color:#586174}.meta{margin:0 0 20px}table{border-collapse:collapse;width:100%;margin:8px 0 18px;page-break-inside:auto}th,td{border:1px solid #cbd1dc;padding:7px;text-align:left;vertical-align:top}th{background:#edf0f5}tr{page-break-inside:avoid}.notice{border:1px solid #aeb8c8;padding:10px;margin:16px 0}@media print{body{margin:0}h2{break-after:avoid}}
-      </style></head><body><h1>Heimdallr target report</h1><p class="meta">Generated ${esc(created)} · Passive and historical observations</p><h2>Target radio</h2><table><tbody><tr><th>SSID</th><td>${esc(target.ssid || '(not observed)')}</td></tr><tr><th>BSSID</th><td>${esc(_redHeimdallrMaskAddress(target.bssid))} (masked)</td></tr><tr><th>Band / channel</th><td>${esc(_redHeimdallrBand(target.channel))} / ${esc(String(target.channel ?? '?'))}</td></tr><tr><th>Security / PMF</th><td>${esc(target.security || 'unknown')} / ${esc(target.pmf || 'unknown')}</td></tr><tr><th>Last observed</th><td>${esc(_redHeimdallrAge(target.last_observed_age_seconds))}</td></tr><tr><th>Saved outcomes</th><td>${esc(outcomes)}</td></tr><tr><th>Client reaction observed</th><td>${target.reaction_observed === null ? 'No runs to assess' : target.reaction_observed ? 'Yes' : 'No'}</td></tr></tbody></table><h2>Client history</h2><table><thead><tr><th>Device name</th><th>Client MAC</th><th>Last seen</th><th>Directed runs</th><th>Harvests</th></tr></thead><tbody>${clientRows}</tbody></table><h2>Other radios observed with this SSID</h2><table><thead><tr><th>BSSID</th><th>Channel</th><th>PMF</th><th>Saved runs</th></tr></thead><tbody>${siblingRows}</tbody></table><h2>Engagement history</h2><table><thead><tr><th>Run</th><th>Time</th><th>Observed outcome</th><th>Scope</th><th>Frames</th><th>Harvests</th><th>Client evidence</th></tr></thead><tbody>${runRows}</tbody></table><p class="notice">Addresses are masked in this export. These records describe passive observations and past engagement outcomes; they do not confirm current association or predict future results.</p><p class="muted">Save or print this report using your browser’s print dialog. The report is generated locally in this browser.</p><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),250));</script></body></html>`);
+      @page{size:landscape;margin:12mm}body{font:14px/1.45 Arial,sans-serif;color:#172033;margin:32px;background:#f2f4f8}.toolbar{position:sticky;top:0;background:#fff;border:1px solid #cbd1dc;padding:14px;margin:-16px -16px 22px;box-shadow:0 2px 8px #0002}.toolbar label{margin-right:20px}.toolbar button{padding:8px 14px;margin-right:8px}#report{background:#fff;padding:24px;border:1px solid #d5d9e0}h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:24px 0 8px}p,.muted{color:#586174}.meta{margin:0 0 20px}table{border-collapse:collapse;width:100%;margin:8px 0 18px;page-break-inside:auto}th,td{border:1px solid #cbd1dc;padding:7px;text-align:left;vertical-align:top}th{background:#edf0f5}tr{page-break-inside:avoid}.notice{border:1px solid #aeb8c8;padding:10px;margin:16px 0}@media print{body{margin:0;background:#fff}.toolbar{display:none}#report{border:0;padding:0}h2{break-after:avoid}}
+      </style></head><body><div class="toolbar"><strong>Review privacy choices</strong><p class="muted">Addresses use consistent report-local labels. Names and SSIDs are hidden unless included below.</p><label><input id="include-names" type="checkbox"> Include device names</label><label><input id="include-ssids" type="checkbox"> Include SSIDs</label><button id="print-report" type="button">Print / Save as PDF</button><button type="button" onclick="window.close()">Close</button></div><main id="report"></main><script>const variants=${serializedVariants};const names=document.getElementById('include-names');const ssids=document.getElementById('include-ssids');const report=document.getElementById('report');function updatePreview(){report.innerHTML=variants[(names.checked?'1':'0')+(ssids.checked?'1':'0')];}names.addEventListener('change',updatePreview);ssids.addEventListener('change',updatePreview);document.getElementById('print-report').addEventListener('click',()=>window.print());updatePreview();</script></body></html>`);
     printWindow.document.close();
 }
 

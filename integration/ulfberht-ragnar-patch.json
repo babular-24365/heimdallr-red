@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.43",
+  "latest": "0.1.44",
   "releases": [
     {
       "version": "0.1.2",
@@ -261,6 +261,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.43.patch",
       "version": "0.1.43",
       "sha256": "0e02dea59a3f9f36af9997705715f6712173bf07711fabece7b02617a7eded42"
+    },
+    {
+      "ragnar_commit": "08a5adb8916156f8f95f11242a07de73f2f7798e",
+      "note": "Add a reviewed local Target Intel print export with consistent report-local address labels and optional names/SSIDs.",
+      "patch": "integration/ulfberht-ragnar-0.1.44.patch",
+      "version": "0.1.44",
+      "sha256": "4213102933c98f2d09369e472fa0596165f66e6ab1c5740899df5c44709006d2"
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."
