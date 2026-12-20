@@ -700,7 +700,7 @@ function redHeimdallrRenderIntelList() {
     return Number(b.last_engagement_ts || 0) - Number(a.last_engagement_ts || 0) || String(a.ssid || "").localeCompare(String(b.ssid || ""));
   });
   const count = document.getElementById("red-heimdallr-intel-count");
-  if (count) count.textContent = `Showing ${rows.length} of ${_redHeimdallrIntel.length} radios`;
+  if (count) count.textContent = `${rows.length} of ${_redHeimdallrIntel.length} radios`;
   const selectedMessage = document.getElementById("red-heimdallr-intel-selected-message");
   if (selectedMessage) {
     const selectedHidden = !!_redHeimdallrIntelSelected && !rows.some((row) => row.bssid === _redHeimdallrIntelSelected);
