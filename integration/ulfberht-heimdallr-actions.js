@@ -302,8 +302,9 @@ Reconnect dwell: ${request.dwell_s}s`;
     const card = clients == null ? void 0 : clients.closest(".glass");
     if (!card || !slot) return;
     slot.appendChild(card);
-    card.style.height = "min(42vh, 30rem)";
-    card.style.minHeight = "15rem";
+    card.style.height = "auto";
+    card.style.minHeight = "0";
+    card.style.maxHeight = "min(35vh, 18rem)";
     const grid = (_b = (_a = $("red-heimdallr-aps")) == null ? void 0 : _a.closest(".glass")) == null ? void 0 : _b.parentElement;
     if (grid) {
       grid.classList.remove("lg:grid-cols-2");

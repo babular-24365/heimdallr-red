@@ -281,8 +281,9 @@
         const card = clients?.closest('.glass');
         if (!card || !slot) return;
         slot.appendChild(card);
-        card.style.height = 'min(42vh, 30rem)';
-        card.style.minHeight = '15rem';
+        card.style.height = 'auto';
+        card.style.minHeight = '0';
+        card.style.maxHeight = 'min(35vh, 18rem)';
         const grid = $('red-heimdallr-aps')?.closest('.glass')?.parentElement;
         if (grid) {
             grid.classList.remove('lg:grid-cols-2');

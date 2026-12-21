@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.58",
+  "latest": "0.1.59",
   "releases": [
     {
       "version": "0.1.2",
@@ -366,6 +366,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.58.patch",
       "sha256": "53ff2a1c7a99cfd17f038bab95bf8d857f01596a928e17f6e228e1b7d45410a4",
       "note": "Let the empty Clients list collapse naturally and cap populated client history with an internal scrollbar."
+    },
+    {
+      "version": "0.1.59",
+      "ragnar_commit": "355971338bbfe82addb4a021e99a27f71654bcf8",
+      "patch": "integration/ulfberht-ragnar-0.1.59.patch",
+      "sha256": "173f69e13bab920d15826a4dbde7a266c556c4f8fda7805dbe2c9f7d4fd48122",
+      "note": "Match Engagement History\u2019s native disclosure caret and remove the stale inline minimum height that kept the moved Clients card tall."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."
