@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "channel": "ulfberht-ragnar",
-  "latest": "0.1.59",
+  "latest": "0.1.60",
   "releases": [
     {
       "version": "0.1.2",
@@ -373,6 +373,13 @@
       "patch": "integration/ulfberht-ragnar-0.1.59.patch",
       "sha256": "173f69e13bab920d15826a4dbde7a266c556c4f8fda7805dbe2c9f7d4fd48122",
       "note": "Match Engagement History\u2019s native disclosure caret and remove the stale inline minimum height that kept the moved Clients card tall."
+    },
+    {
+      "version": "0.1.60",
+      "ragnar_commit": "df8fce0d026485f38211ca288ba75f6c995ba193",
+      "patch": "integration/ulfberht-ragnar-0.1.60.patch",
+      "sha256": "509d3a0b4be9c23134560480231dd29a879f7247aaa615de6a2bfcf370322339",
+      "note": "Support Ragnar df8fce0 and remove optional chaining from the Transition Watch runtime for older browsers."
     }
   ],
   "note": "Ulfbehrt Heimdallr integration patch versions are independent releases. ragnar_commit records each patch's source base; the Heimdallr software updater identifies the installed patch by applied content and verifies the selected patch against the installed Ragnar tree."

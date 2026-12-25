@@ -982,15 +982,15 @@ def main() -> int:
         new_html,
     )
     if ACTION_SCRIPT_RE.search(new_html):
-        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=redacted-export-v1"></script>', new_html, count=1)
+        new_html = ACTION_SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_actions.js?v=targetintel-layout-v4"></script>', new_html, count=1)
     else:
         match = SCRIPT_RE.search(new_html)
         indent = re.match(r"\s*", match.group(1)).group(0)
-        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=redacted-export-v1"></script>'
+        script_tag = f'{indent}<script src="/web/scripts/heimdallr_actions.js?v=targetintel-layout-v4"></script>'
         new_html = new_html[:match.end()] + "\n" + script_tag + new_html[match.end():]
 
     if SCRIPT_RE.search(new_html):
-        new_html = SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_ulfberht.js?v=redacted-export-v1"></script>', new_html, count=1)
+        new_html = SCRIPT_RE.sub('                    <script src="/web/scripts/heimdallr_ulfberht.js?v=targetintel-browser-v2"></script>', new_html, count=1)
 
     if 'id="ulf-heimdallr-history"' not in new_html:
         report_anchor = re.search(r'(?m)^\s*<a id="ulf-report-dl"[^>]*>Download \.md</a>\s*$', new_html)

@@ -1,5 +1,11 @@
 # Heimdallr tab for Ragnar OS-Ulfbehrt
 
+The current catalog release is Heimdallr patch **0.1.60**, built against Ragnar
+`df8fce0d026485f38211ca288ba75f6c995ba193`. It retains Bridge 0.24.1 and
+firmware 0.7.1. The patch includes a browser syntax correction for Transition Watch.
+The catalog records the source revision and checksum for each release. Check the
+Heimdallr software card for readiness on the installed Ragnar checkout.
+
 This integration gives Ragnar OS-Ulfbehrt a Heimdallr home under **Ragnar Mesh**, organized into **Recon**,
 **Target Intel**, **Actions**, and **Settings** tabs under one shared sensor-health header. Recon shows learned AP radios and
 last-observed clients. Operators can select an exact radio and client (or explicit broadcast scope),

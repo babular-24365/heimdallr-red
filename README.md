@@ -44,8 +44,8 @@ The following versions define the current Red release target. Validate them toge
 |---|---|
 | Red Heimdallr Bridge | 0.24.1 |
 | XIAO ESP32-C5 firmware | 0.7.1 |
-| Ragnar revision | `08a5adb` or newer when a matching patch is published |
-| Heimdallr patch | 0.1.33 |
+| Ragnar revision | `df8fce0` (patch source revision) |
+| Heimdallr patch | 0.1.60 |
 
 Ragnar and Heimdallr patch versions are tracked separately. The [patch catalog](integration/ulfberht-ragnar-patch.json)
 records each patch's source revision and checksum. Check patch readiness in

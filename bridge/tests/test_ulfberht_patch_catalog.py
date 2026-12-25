@@ -26,7 +26,8 @@ def test_latest_patch_contains_ulfberht_runtime_files_and_valid_checksum():
     assert "_installed_patch_version()" in patch
     assert "Bridge / firmware / Heimdallr Patch" in patch
     assert "redHeimdallrActionsShowSection" in patch
-    assert "redacted-export-v1" in patch
+    assert 'heimdallr_ulfberht.js?v=targetintel-browser-v2' in patch
+    assert 'heimdallr_actions.js?v=targetintel-layout-v4' in patch
     assert "UPS Lite telemetry, written by ups_api.py" in patch
     assert "ragnar_modern.js?v=20261220-linux-guard" not in patch
     assert 'release.get("ragnar_commit") != head.stdout.strip()' not in patch

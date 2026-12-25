@@ -8,7 +8,12 @@ from heimdallr_ops import fresh
 
 def test_fresh_start_preserves_bridge_config_and_writes_request(monkeypatch, tmp_path):
     config_path = tmp_path / "heimdallr.json"
-    original = {"patch_channel": "ulfberht-ragnar", "own_ssids": ["Lab"], "focus_own_channels": True}
+    original = {
+        "patch_channel": "ulfberht-ragnar",
+        "own_ssids": ["Lab"],
+        "focus_own_channels": True,
+        "client_inventory": {"aa:bb:cc:dd:ee:ff": {"name": "old-site-device"}},
+    }
     config_path.write_text(json.dumps(original), encoding="utf-8")
     monkeypatch.setattr(fresh, "BRIDGE_CONFIG_FILE", config_path)
     monkeypatch.setattr(fresh.time, "time", lambda: 1234.5678)
@@ -17,7 +22,11 @@ def test_fresh_start_preserves_bridge_config_and_writes_request(monkeypatch, tmp
 
     updated = json.loads(config_path.read_text(encoding="utf-8"))
     assert request_at == 1234.568
-    assert updated == {**original, "fresh_request": {"at": 1234.568}}
+    assert updated == {
+        **original,
+        "client_inventory": {},
+        "fresh_request": {"at": 1234.568},
+    }
 
 
 def test_fresh_start_requires_explicit_confirmation():

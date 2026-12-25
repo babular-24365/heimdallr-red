@@ -460,8 +460,10 @@ function redHeimdallrRenderTransitions() {
     list.innerHTML = "";
     return;
   }
-  const query = (document.getElementById("red-heimdallr-transition-search")?.value || "").trim().toLocaleLowerCase();
-  const windowValue = document.getElementById("red-heimdallr-transition-time")?.value || "7d";
+  const searchInput = document.getElementById("red-heimdallr-transition-search");
+  const query = (searchInput ? searchInput.value : "").trim().toLocaleLowerCase();
+  const timeInput = document.getElementById("red-heimdallr-transition-time");
+  const windowValue = timeInput ? timeInput.value : "7d";
   const maxAge = windowValue === "24h" ? 86400 : 7 * 86400;
   const now = Date.now() / 1000;
   const events = (_redHeimdallrTransitions.transitions || []).filter((event) => {
@@ -848,8 +850,10 @@ function redHeimdallrUseIntelInRecon(bssid) {
   redHeimdallrChooseAp(bssid);
 }
 document.addEventListener("DOMContentLoaded", () => {
-  document.getElementById("red-heimdallr-transition-search")?.addEventListener("input", redHeimdallrRenderTransitions);
-  document.getElementById("red-heimdallr-transition-time")?.addEventListener("change", redHeimdallrRenderTransitions);
+  const transitionSearch = document.getElementById("red-heimdallr-transition-search");
+  if (transitionSearch) transitionSearch.addEventListener("input", redHeimdallrRenderTransitions);
+  const transitionTime = document.getElementById("red-heimdallr-transition-time");
+  if (transitionTime) transitionTime.addEventListener("change", redHeimdallrRenderTransitions);
   const bssid = new URLSearchParams(window.location.search).get("heimdallr_bssid");
   if (!bssid) return;
   redHeimdallrOpenIntelRadio(bssid);
