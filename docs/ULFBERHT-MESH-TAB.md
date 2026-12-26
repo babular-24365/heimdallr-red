@@ -6,6 +6,18 @@ firmware 0.7.1. The patch includes a browser syntax correction for Transition Wa
 The catalog records the source revision and checksum for each release. Check the
 Heimdallr software card for readiness on the installed Ragnar checkout.
 
+## Observed test Pi update
+
+The supplied Settings screenshot showed Ragnar `57c4613`, Heimdallr patch `0.1.60`,
+Bridge `0.24.1`, and sensor firmware `0.7.1`. All three update cards showed **Up to date**.
+The Ragnar update log reported that patch compatibility preflight passed, the new patch
+applied, touched Python files compiled, post-update tasks completed, and Ragnar restarted
+and was active. The Heimdallr log also reported an active, stable Ragnar service.
+
+This observation records the test Pi result. The 0.1.60 catalog source revision remains
+`df8fce0`; the screenshot alone does not establish the full commit ID for `57c4613` or
+publish a separate patch for that revision.
+
 This integration gives Ragnar OS-Ulfbehrt a Heimdallr home under **Ragnar Mesh**, organized into **Recon**,
 **Target Intel**, **Actions**, and **Settings** tabs under one shared sensor-health header. Recon shows learned AP radios and
 last-observed clients. Operators can select an exact radio and client (or explicit broadcast scope),
