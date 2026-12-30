@@ -36,6 +36,15 @@ The test Pi showed Ragnar `ad076fa`, patch `0.1.60`, Bridge `0.24.1`, and firmwa
 application, Python compilation, post-update tasks, and an active, stable service after
 restart. The catalog retains `df8fce0` as the patch source revision.
 
+## Ragnar ccff587 update
+
+Upstream `main` was verified at `ccff5877df25b8c2b400df881abbaee9dfaa28d1` (merge #1196).
+The published Heimdallr 0.1.60 patch passed `git apply --check` against that revision.
+The test Pi showed Ragnar `ccff587`, patch `0.1.60`, Bridge `0.24.1`, and firmware
+`0.7.1` as **Up to date**. The Ragnar update log reported a successful patch preflight,
+application, Python compilation, post-update tasks, and an active, stable service after
+restart. The catalog retains `df8fce0` as the patch source revision.
+
 ## Ragnar 8b4f4a4 update
 
 Upstream `main` was verified at `8b4f4a4949e6177550d63c80a8f164c255f239b1` (merge #1194).
