@@ -54,6 +54,15 @@ The test Pi showed Ragnar `8b4f4a4`, patch `0.1.60`, Bridge `0.24.1`, and firmwa
 application, Python compilation, post-update tasks, and an active, stable service after
 restart. The catalog retains `df8fce0` as the patch source revision.
 
+## Ragnar 086ccc7 update
+
+Upstream `main` was verified at `086ccc7dd983b39f43e7bc6161e3739bc0825475` (merge #1201).
+The published Heimdallr 0.1.60 patch passed `git apply --check` against that revision.
+The test Pi showed Ragnar `086ccc7`, patch `0.1.60`, Bridge `0.24.1`, and firmware
+`0.7.1` as **Up to date**. The Ragnar update log reported a successful patch preflight,
+application, Python compilation, post-update tasks, and an active, stable service after
+restart. The catalog retains `df8fce0` as the patch source revision.
+
 This integration gives Ragnar OS-Ulfbehrt a Heimdallr home under **Ragnar Mesh**, organized into **Recon**,
 **Target Intel**, **Actions**, and **Settings** tabs under one shared sensor-health header. Recon shows learned AP radios and
 last-observed clients. Operators can select an exact radio and client (or explicit broadcast scope),
